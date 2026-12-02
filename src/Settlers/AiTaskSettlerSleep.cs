@@ -63,7 +63,9 @@ public class AiTaskSettlerSleep : SettlerTaskBase
             {
                 manager!.BringHome(Colony!, who, lost, stopTasks: false);
             }
-            if (bedPos != null && (Arrived || NearBed(bedPos)))
+            // Bug 134: a settler whose walk failed lay down where it stood, though it had a bed. It goes into its bed
+            // whenever it has one: carried there if the way failed, as the comment on HelpedWhenStuck says.
+            if (bedPos != null && BedStillThere(bedPos))
             {
                 // Lie along the bed as a player does (on its own half of a furniture double bed).
                 (spot, spotYaw) = manager!.BedSpot(Colony!, Citizen!, bedPos);
@@ -77,6 +79,8 @@ public class AiTaskSettlerSleep : SettlerTaskBase
         else HoldStill();
         return true;
     }
+
+    bool BedStillThere(BlockPos bed) => entity.World.BlockAccessor.GetBlockEntity(bed) is { } be && ColonyManager.BedPlaces(be) > 0;
 
     /// <summary>Keeps a sleeper in its place and facing along the bed, so a bedmate or passer-by does not push it askew.</summary>
     void HoldStill()

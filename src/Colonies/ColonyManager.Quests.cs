@@ -306,15 +306,31 @@ public partial class ColonyManager
     }
 
     /// <summary>Takes up to count matching items from what the player carries; returns how many were taken.</summary>
-    static int TakeCarried(IPlayer player, string pattern, int count)
+    /// <summary>Gives a delivered thing to the settler who asked: into its inventory, else its hut, else the warehouse, else at its feet.</summary>
+    void HandToSettler(Colony colony, CitizenRecord asker, ItemStack stack)
+    {
+        AddToPack(colony, asker, stack);
+        if (stack.StackSize <= 0) return;
+        var hut = asker.WorkplacePos != null ? GetBuilding(colony, asker.WorkplacePos) : null;
+        var chests = (hut != null ? HutStorage(colony, hut) : Enumerable.Empty<BlockEntityContainer>()).Concat(WarehouseContainers(colony)).ToList();
+        foreach (var chest in chests)
+        {
+            if (stack.StackSize <= 0) return;
+            PutItems(chest, stack);
+        }
+        if (stack.StackSize > 0 && sapi.World.GetEntityById(asker.EntityId) is { } e) sapi.World.SpawnItemEntity(stack, e.Pos.XYZ.Add(0, 0.5, 0));
+    }
+
+    static int TakeCarried(IPlayer player, string pattern, int count, List<ItemStack>? took = null)
     {
         int taken = 0;
         foreach (var slot in CarriedSlots(player).ToList())
         {
             if (taken >= count || !QuestItems.Matches(pattern, slot.Itemstack.Collectible.Code)) continue;
             int take = Math.Min(count - taken, slot.Itemstack.StackSize);
-            slot.TakeOut(take);
+            var part = slot.TakeOut(take);
             slot.MarkDirty();
+            if (part != null) took?.Add(part);
             taken += take;
         }
         return taken;
@@ -349,9 +365,13 @@ public partial class ColonyManager
         if (Evaluate(player, colony, q, out _, out _) != QuestStatus.Complete) return "createacolony:quest-not-complete";
         if (q.PerColony && colony!.RoleOf(player.PlayerUID) < ColonyRole.Member) return "createacolony:denied-member";
 
+        // Bug 129: what a settler asked for goes to that settler (else its hut, else the warehouse), not into thin air.
+        var asker = q.Request && colony != null && OpenRequestOf(colony, q) is { } open ? colony.Citizens.Find(c => c.CitizenId == open.CitizenId && c.Alive) : null;
         foreach (var o in q.Objectives.Where(o => o.Type == ObjectiveTypes.Deliver))
         {
-            TakeCarried(player, o.Code, Math.Max(1, o.Count));
+            var taken = new List<ItemStack>();
+            TakeCarried(player, o.Code, Math.Max(1, o.Count), taken);
+            if (asker != null) foreach (var stack in taken) HandToSettler(colony!, asker, stack);
         }
         foreach (var reward in q.Rewards)
         {

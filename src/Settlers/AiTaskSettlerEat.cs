@@ -81,8 +81,12 @@ public class AiTaskSettlerEat : SettlerTaskBase
         eatTime = 0;
         seat = null;
         sitting = false;
-        WalkTo(containerPos!.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
+        // Beside the food chest, not on top of it (bug 150, like bug 153: a chest in a pit was never reached).
+        WalkTo(manager!.FreeSpotNear(entity, containerPos!, 2, minRadius: 1) ?? containerPos!.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
     }
+
+    /// <summary>The way to food close by failed: a hungry settler this close still gets to it (bug 150: 15 blocks from bread for days).</summary>
+    const double ReachAnywayRange = 16;
 
     public override bool ContinueExecute(float dt)
     {
@@ -100,7 +104,15 @@ public class AiTaskSettlerEat : SettlerTaskBase
             SitDown(onSeat);
             return true;
         }
-        if (PathFailed)
+        if (PathFailed && !eating && entity.Pos.SquareDistanceTo(containerPos!.X + 0.5, containerPos.Y + 0.5, containerPos.Z + 0.5) <= ReachAnywayRange * ReachAnywayRange)
+        {
+            StopWalking();
+            if (!TakeFood()) return false;
+            eating = true;
+            SitDown(false);
+            return true;
+        }
+        if (PathFailed && !eating)
         {
             // A hungry settler that cannot reach the nearest food used to try the same food again straight away,
             // forever, and never got back to work. Try other food (or work) first.

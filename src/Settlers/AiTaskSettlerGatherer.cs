@@ -47,7 +47,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         || (keepCuttings && manager!.IsCutting(stack));
 
     /// <summary>A knife in its hand or pack: for cutting grass and taking bush cuttings.</summary>
-    bool HasKnife(CitizenRecord citizen) => ColonyManager.IsKnife(Hand?.Itemstack) || manager!.PackItems(citizen).Any(ColonyManager.IsKnife);
+    bool HasKnife(CitizenRecord citizen) => ColonyManager.IsKnife(Hand?.Itemstack) || manager!.PackCount(citizen, s => ColonyManager.IsKnife(s)) > 0; // the tool bar too (bug 146: a delivered knife went there unseen)
 
     /// <summary>True while the colony's food is low and there are roots to roast.</summary>
     bool roasting;

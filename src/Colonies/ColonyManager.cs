@@ -201,6 +201,21 @@ public partial class ColonyManager : ModSystem
             if (config.MayorHutNeeds.TryGetValue("stonemason", out var mason) && mason.SequenceEqual(new[] { "quarry" }))
                 config.MayorHutNeeds["stonemason"] = fresh.MayorHutNeeds["stonemason"];
         }
+        if (config.ConfigVersion < 14)
+        {
+            // 0.206.0 (Aaron): the starting kit is off for now; the Gatherer is listed for what it picks up (bug 133);
+            // the Primitive Craftsman makes packed dirt (bug 127).
+            var fresh = new ColonyConfig();
+            if (config.StarterTools.SequenceEqual(new[] { "axe", "shovel", "hoe", "knife" })) config.StarterTools = fresh.StarterTools;
+            config.HutGathers ??= new();
+            var gathers = config.HutGathers.GetValueOrDefault("gatherer") ?? Array.Empty<string>();
+            config.HutGathers["gatherer"] = gathers.Union(fresh.HutGathers["gatherer"]).ToArray();
+            config.MayorMakers ??= new();
+            var crafts = config.MayorMakers.GetValueOrDefault("craftsman") ?? Array.Empty<string>();
+            config.MayorMakers["craftsman"] = crafts.Union(fresh.MayorMakers["craftsman"]).ToArray();
+            // Bug 125: one build at a time per builder.
+            if (config.MayorOrdersPerBuilder == 2) config.MayorOrdersPerBuilder = fresh.MayorOrdersPerBuilder;
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 
@@ -383,6 +398,7 @@ public partial class ColonyManager : ModSystem
             TickRequests(colony, now);
             EnsureMinStock(colony);
             TidyToolRequests(colony);
+            DropStaleStatuses(colony);
             TrackBuildWaits(colony);
             TickSpareFuel(colony);
             TickSettlerKit(colony);
@@ -460,7 +476,10 @@ public partial class ColonyManager : ModSystem
             Name = name,
             TownHallPos = townHallPos.Copy(),
             ClaimRadius = area.SizeX / 2,
-            FoundedTotalDays = sapi.World.Calendar.TotalDays
+            FoundedTotalDays = sapi.World.Calendar.TotalDays,
+            // Bug 123: a new colony hires and houses its settlers by itself; old saves keep their switches.
+            AutoHiring = true,
+            AutoHousing = true
         };
         colony.Members.Add(new ColonyMember { PlayerUid = founder.PlayerUID, LastKnownName = founder.PlayerName, Role = ColonyRole.Owner });
         colony.Events.Add(new ColonyEvent { TotalDays = colony.FoundedTotalDays, Key = "event-founded", Args = { founder.PlayerName } });
@@ -470,6 +489,16 @@ public partial class ColonyManager : ModSystem
         claim.AddArea(area);
         sapi.World.Claims.Add(claim);
 
+        // Bug 127: no hut could make packed dirt, which Aaron's builds need. The Primitive Craftsman knows it from the start (his idea: 6 soil, 6 packed dirt).
+        colony.CustomRecipes.Add(new CustomRecipe
+        {
+            Id = colony.NextCustomRecipeId++,
+            HutType = BuildingTypes.Craftsman,
+            Inputs = { new CustomRecipePart { Code = "game:soil-medium-none", IsBlock = true, Quantity = 6 } },
+            Output = new CustomRecipePart { Code = "game:packeddirt", IsBlock = true, Quantity = 6 },
+            AnyType = true,
+            TaughtBy = "Vintage Colonies"
+        });
         colonies[colony.ColonyId] = colony;
         AddBuilding(colony, BuildingTypes.TownHall, townHallPos, rotation ?? RotationFor(founder));
         SaveColony(colony);

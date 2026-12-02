@@ -27,6 +27,8 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
 
     protected override string Job => Jobs.Craftsman;
     protected override string HutType => BuildingTypes.Craftsman;
+    /// <summary>Tools first (bug 148: sticks asked for a spear went into wattle): knapping and hafting before the hut's recipes.</summary>
+    protected override bool WorkBeforeRecipes(Colony colony, Building hut) => true;
     protected override EnumTool Tool => EnumTool.Knife; // unused: knapping is done with a stone in hand
     protected override bool NeedsTool => false;
     protected override bool WorkNeedsTool => false;
@@ -106,6 +108,13 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
             if (m.CodeInWarehouse(colony, want.IsStone) is { } code)
             {
                 m.EnsureCraftRequest(colony, hut, code, batch);
+                SetStatus("craftsman-waiting-stone");
+                return false;
+            }
+            // Bug 142: none in the colony at all, and he asked nobody. Ask for flint: the Gatherer picks it up when asked.
+            if (entity.World.GetItem(new AssetLocation("game:flint")) is { } flint && want.IsStone(new ItemStack(flint)))
+            {
+                m.EnsureCraftRequest(colony, hut, "game:flint", batch);
                 SetStatus("craftsman-waiting-stone");
                 return false;
             }

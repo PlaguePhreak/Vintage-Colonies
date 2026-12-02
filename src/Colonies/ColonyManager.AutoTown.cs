@@ -7,7 +7,7 @@ using Vintagestory.API.MathTools;
 namespace CreateAColony.Colonies;
 
 /// <summary>
-/// Auto hiring and auto housing (0.185.0), the Town Hall's Settings switches, both off until an officer turns them on.
+/// Auto hiring and auto housing (0.185.0), the Town Hall's Settings switches, on in a new colony since 0.206.0 (bug 123).
 /// Auto hiring: each morning, every jobless grown settler takes an open place, the best fit first (skill, passion,
 /// trait, the way the Bailiff hands out jobs). Food comes first: Farmer, Cook and Bakery places fill before the rest,
 /// then huts nobody works at, then the others. Huts with Take auto hires off, the Church and the Bailiff's post are left
@@ -44,6 +44,28 @@ public partial class ColonyManager
         }
     }
 
+    /// <summary>Where a hut type is in the colony's start order (config MayorStartOrder, then the Courier); 99 for the rest.</summary>
+    int StartRank(string type)
+    {
+        int i = System.Array.IndexOf(Config.MayorStartOrder ?? System.Array.Empty<string>(), type);
+        if (i >= 0) return i;
+        return type == BuildingTypes.CourierStation ? 50 : 99;
+    }
+
+    /// <summary>True for a hut whose worker can't start without a tool the colony doesn't have anywhere (bug 124).</summary>
+    bool WaitsOnTool(Colony colony, Building hut)
+    {
+        System.Func<Vintagestory.API.Common.ItemStack, bool>? tool = hut.Type switch
+        {
+            BuildingTypes.Hunter => s => IsWeapon(s),
+            BuildingTypes.Fisher => s => IsFishingPole(s),
+            _ => null
+        };
+        if (tool == null) return false;
+        if (HutStorage(colony, hut).Any(c => c.Inventory.Any(sl => !sl.Empty && tool(sl.Itemstack)))) return false;
+        return SpareToolChest(colony, tool) == null;
+    }
+
     /// <summary>Hut types whose places auto hiring fills first.</summary>
     static bool IsFoodHut(string type) => type is BuildingTypes.Farmer or BuildingTypes.Cook or BuildingTypes.Bakery;
 
@@ -55,6 +77,9 @@ public partial class ColonyManager
         var huts = colony.Buildings
             .Where(b => AutoStaffable(b) && b.TakesAutoHires && !b.IsStation && JobOf(b.Type) is { } job && job != Jobs.Priest && job != Jobs.Bailiff && job != Jobs.Mayor)
             .OrderBy(b => IsGuardPost(b.Type)) // other huts first, guards after (0.198.0)
+            // Bug 124: huts whose worker can start now first (a Hunter with no spear waits), then the start huts in order.
+            .ThenBy(b => WaitsOnTool(colony, b))
+            .ThenBy(b => StartRank(b.Type))
             .ThenByDescending(b => IsFoodHut(b.Type))
             .ThenBy(b => WorkersAt(colony, b).Count > 0)
             .ThenBy(b => b.Level < 1)

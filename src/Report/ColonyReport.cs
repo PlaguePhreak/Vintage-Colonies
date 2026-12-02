@@ -343,6 +343,8 @@ public class ColonyReportSystem : ModSystem
                     else sb.AppendLine("    Not loaded");
                     // The pack by name, the last walks and why each ended, and what the settler keeps away from (0.200.0).
                     sb.AppendLine("    Pack: " + ColonyManager.StackList(manager.PackItems(c)) + $" ({manager.PackItems(c).Count} of {manager.PackSlots(c)} slots)");
+                    var bar = manager.ToolBarItems(c).OfType<ItemStack>().ToList();
+                    sb.AppendLine("    Tool bar: " + (bar.Count == 0 ? "empty" : ColonyManager.StackList(bar)));
                     foreach (var note in manager.WalkNotes(c.CitizenId))
                     {
                         sb.AppendLine($"    Walk, day {note.Hours / api.World.Calendar.HoursPerDay:0.00}: {note.Task}, {note.Result}"

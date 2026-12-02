@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 13;
+    public const int CurrentConfigVersion = 14;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -44,9 +44,10 @@ public class ColonyConfig
     public float SleepStartHour = 21f;
     /// <summary>
     /// A colony's starting kit (0.201.0): the first settler who needs one of these tools and finds none is handed a
-    /// flint one from the Town Hall, once per tool and colony. Empty: no kit.
+    /// flint one from the Town Hall, once per tool and colony. Empty: no kit. Off since 0.206.0 (Aaron: scrapped
+    /// for now; the code stays). Old kit list for a server that wants it back: axe, shovel, hoe, knife.
     /// </summary>
-    public string[] StarterTools = { "axe", "shovel", "hoe", "knife" };
+    public string[] StarterTools = System.Array.Empty<string>();
     /// <summary>
     /// Until the colony has a pickaxe or a Blacksmith, builders clear stone by hand, this many times slower (0.201.0).
     /// 0: they wait for a pickaxe as before.
@@ -1022,7 +1023,7 @@ public class ColonyConfig
     public System.Collections.Generic.Dictionary<string, string[]> HutGathers = new()
     {
         ["forester"] = new[] { "game:log-*" },
-        ["gatherer"] = new[] { "game:drygrass" },
+        ["gatherer"] = new[] { "game:drygrass", "game:stick", "game:flint", "game:stone-*", "game:clay-*", "game:peat*" },
         ["quarry"] = new[] { "game:rock-*", "game:stone-*" },
         ["miner"] = new[] { "game:ore-*", "game:stone-*" }
     };
@@ -1145,6 +1146,11 @@ public class ColonyConfig
     public bool GathererPicksHerbs = true;
     public string[] GathererHerbs = { "flower-horsetail-*" };
     public int GathererHerbKeep = 16;
+    /// <summary>
+    /// A gatherer leaves stones, sticks, clay, peat and the like nobody asked for once the colony (warehouse and its
+    /// hut) has this many of the thing (bug 128: the hut filled with 1,088 clay). 0: no limit.
+    /// </summary>
+    public int GathererItemKeep = 128;
     /// <summary>How many of each poultice a new Gatherer's Hut keeps on its Crafting recipes tab.</summary>
     public int GathererStartPoultices = 4;
 
@@ -1871,7 +1877,13 @@ public class ColonyConfig
     /// <summary>How many huts of one type the Mayor builds to meet a need.</summary>
     public int MayorMaxPerType = 2;
     /// <summary>The Mayor keeps this many work orders going for each builder: one in work and one queued (0.201.0).</summary>
-    public int MayorOrdersPerBuilder = 2;
+    public int MayorOrdersPerBuilder = 1;
+    /// <summary>The Mayor puts down no new hut while this many huts have no worker and nobody is free (bugs 125, 135).</summary>
+    public int MayorMaxUnstaffed = 1;
+    /// <summary>With this many settlers and requests waiting, the Mayor puts a Courier's Station down (bug 130). 0: off.</summary>
+    public int MayorCourierAtSettlers = 4;
+    /// <summary>Couriers bring at most this many full stacks of a thing nobody asked for to the warehouse (bug 138). 0: no limit.</summary>
+    public int WarehouseUnaskedStacks = 4;
     /// <summary>
     /// What every settlement starts with, in this order, before beds and the build order (0.201.0, Aaron): the
     /// Gatherer's Hut (the first food hut), the Builder's Hut, the Primitive Craftsman and the Warehouse.
@@ -1984,7 +1996,7 @@ public class ColonyConfig
         ["potter"] = new[] { "game:bowl-*", "game:crock-*", "game:storagevessel-*", "game:claypot-*", "game:crucible-*", "game:toolmold-*", "game:ingotmold-*", "game:mudbrick-*", "game:daubraw-*" },
         ["stonemason"] = new[] { "game:cobblestone-*", "game:cobblestonestairs-*", "game:cobblestoneslab-*", "game:stonepath-*", "game:forge" },
         ["charcoalburner"] = new[] { "game:charcoal" },
-        ["craftsman"] = new[] { "game:*head-flint", "game:*head-granite", "game:*-flint", "game:knife-*", "game:axe-*", "game:shovel-*", "game:hoe-*", "game:wattle-*", "game:basket*", "game:stationarybasket*", "game:door-crude*" },
+        ["craftsman"] = new[] { "game:*head-flint", "game:*head-granite", "game:*-flint", "game:knife-*", "game:axe-*", "game:shovel-*", "game:hoe-*", "game:wattle-*", "game:basket*", "game:stationarybasket*", "game:door-crude*", "game:packeddirt" },
         ["farmer"] = new[] { "game:grain-*", "game:vegetable-*", "game:seeds-*", "game:flaxfibers", "game:flaxtwine" },
         ["hunter"] = new[] { "game:redmeat-raw", "game:bushmeat-raw", "game:poultry-raw", "game:hide-*", "game:fat" },
         ["cook"] = new[] { "game:bread-*", "game:redmeat-cooked", "game:bushmeat-cooked", "game:poultry-cooked" },

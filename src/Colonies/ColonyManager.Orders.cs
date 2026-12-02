@@ -174,11 +174,22 @@ public partial class ColonyManager
             // Only work out what the hut needs when it has something that fits.
             var withIt = storage.Where(c => c.Inventory.Any(s => !s.Empty && match(s.Itemstack))).ToList();
             if (withIt.Count == 0) continue;
-            var spare = SpareAt(colony, hut);
+            // Bug 137: what another hut asks for beats this hut's own Crafting recipes tab (sticks sat in the Gatherer's Hut).
+            var spare = SpareForOthers(colony, hut);
             ItemMatch both = s => match(s) && spare(s);
             var chest = withIt.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && both(s.Itemstack)));
             if (chest != null) return (chest, both);
         }
         return null;
+    }
+
+    /// <summary>What a hut can give another hut that asked for it: as SpareAt, but a worker hut's recipe inputs go too (bug 137).</summary>
+    ItemMatch SpareForOthers(Colony colony, Building hut)
+    {
+        var spare = SpareAt(colony, hut);
+        if (!GatherHuts.TryGetValue(hut.Type, out var kind) || hut.PickupNow) return spare;
+        var worker = WorkerAt(colony, hut, kind.Job);
+        bool keepSeeds = worker != null && PackCount(worker, kind.Stock) < SeedReserve(kind.Job);
+        return s => spare(s) || (s.Collectible.Tool != kind.Tool && !kind.Keeps(s) && !(keepSeeds && kind.Stock(s)) && !IsMinStock(hut, s));
     }
 }

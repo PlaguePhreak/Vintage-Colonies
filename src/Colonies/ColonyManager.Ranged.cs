@@ -233,7 +233,7 @@ public partial class ColonyManager
         CountKill(colony, citizen);
         GainWorkXp(colony, citizen, Jobs.Guard, 5);
         if (citizen.JobCode == Jobs.Guard && TowerOf(colony, citizen) is { } tower) AddStat(tower, "kill:" + dead.Code.Path);
-        else if (citizen.JobCode != Jobs.Guard) LogEvent(colony, "event-fought-off", citizen.Name, dead.GetName());
+        else if (citizen.JobCode != Jobs.Guard) LogEvent(colony, "event-fought-off", citizen.Name, CreatureName(dead));
     }
 
     // ---- Picking arrows up --------------------------------------------------------------------

@@ -127,6 +127,26 @@ public partial class ColonyManager
     public readonly Dictionary<int, string> WorkStatus = new();
     /// <summary>The same for each worker, by citizen id, for huts with more than one (a Prospector's Hut).</summary>
     public readonly Dictionary<int, string> WorkerStatus = new();
+    /// <summary>The job each WorkerStatus was set under. A status left from an old job is dropped (bug 136).</summary>
+    public readonly Dictionary<int, string?> WorkerStatusJob = new();
+
+    /// <summary>Notes a worker's status along with the job it belongs to.</summary>
+    public void SetWorkerStatus(CitizenRecord citizen, string status)
+    {
+        WorkerStatus[citizen.CitizenId] = status;
+        WorkerStatusJob[citizen.CitizenId] = citizen.JobCode;
+    }
+
+    /// <summary>Drops statuses set under a job the settler no longer has (bug 136: "needs-handle" stayed after a move to Courier).</summary>
+    void DropStaleStatuses(Colony colony)
+    {
+        foreach (var c in colony.Citizens)
+        {
+            if (!WorkerStatusJob.TryGetValue(c.CitizenId, out var job) || job == c.JobCode) continue;
+            WorkerStatus.Remove(c.CitizenId);
+            WorkerStatusJob.Remove(c.CitizenId);
+        }
+    }
 
     /// <summary>How many seeds a job keeps on hand.</summary>
     public int SeedReserve(string job) => job switch
@@ -316,9 +336,16 @@ public partial class ColonyManager
             ? TraitMult(c, "toolWear") * (GetById(s.ColonyId) is { } home ? SkillPerk(home, c, "toolWear") : 1f) : 1f;
         double roll = sapi.World.Rand.NextDouble();
         if (wear < 1f && roll < 1f - wear) return;
+        string toolName = hand.Itemstack.GetName();
         hand.Itemstack.Collectible.DamageItem(worker.World, worker, hand);
         if (wear > 1f && roll < wear - 1f && hand.Itemstack != null) hand.Itemstack.Collectible.DamageItem(worker.World, worker, hand);
         hand.MarkDirty();
+        // A tool used up says so in the event log, so a player can tell broken from lost (bug 152).
+        if (hand.Itemstack == null && worker is EntitySettler settler && GetById(settler.ColonyId) is { } colony
+            && FindCitizen(settler.ColonyId, settler.CitizenId) is { } owner)
+        {
+            LogEvent(colony, "event-tool-broke", owner.Name, toolName);
+        }
     }
 
     /// <summary>Lines for a Forester's or Farmer's Hut window: who works here, what they are up to, and how the job works.</summary>

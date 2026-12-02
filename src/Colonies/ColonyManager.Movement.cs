@@ -151,11 +151,16 @@ public partial class ColonyManager
     /// The nearest spot around a position where the entity can stand: its body fits, there is floor under
     /// it, and it does not overlap the block at avoid. Null if there is none within the radius.
     /// </summary>
-    public Vec3d? FreeSpotNear(Entity entity, BlockPos around, int radius, BlockPos? avoid = null)
+    /// <remarks>
+    /// minRadius 1 leaves out the column of around itself: a courier stands beside a hut block, never on top of it
+    /// (bug 153: a raised Builder's Hut could never be reached that way). Then the spot may also be two lower, on the
+    /// ground beside a block raised on a pillar.
+    /// </remarks>
+    public Vec3d? FreeSpotNear(Entity entity, BlockPos around, int radius, BlockPos? avoid = null, int minRadius = 0)
     {
         var avoidBox = avoid == null ? null : new Cuboidd(avoid.X, avoid.Y, avoid.Z, avoid.X + 1, avoid.Y + 1, avoid.Z + 1);
-        int[] heights = { 0, 1, -1, 2 };
-        for (int r = 0; r <= radius; r++)
+        int[] heights = minRadius > 0 ? new[] { 0, -1, 1, -2, 2 } : new[] { 0, 1, -1, 2 };
+        for (int r = minRadius; r <= radius; r++)
         {
             Vec3d? best = null;
             double bestDist = double.MaxValue;

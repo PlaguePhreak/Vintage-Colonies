@@ -194,7 +194,7 @@ public partial class ColonyManager
         cropPests.Remove(pest.EntityId);
         CountKill(colony, citizen);
         AddStat(hut, "pests-killed");
-        LogEvent(colony, "event-pest-killed", citizen.Name, pest.GetName());
+        LogEvent(colony, "event-pest-killed", citizen.Name, CreatureName(pest));
     }
 }
 

@@ -22,6 +22,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     protected const long WaitRetryMs = 15_000;
     /// <summary>A spot that could not be reached is left alone for this long.</summary>
     const long UnreachableForgetMs = 300_000;
+    /// <summary>A work spot it could not get to is left for about a game day (bugs 139, 145: Cecily kept picking places she couldn't reach).</summary>
+    const long WorkUnreachableForgetMs = 2_400_000;
     /// <summary>If no path gets closer, a worker still works on things this close.</summary>
     const float StretchRange = 5f;
 
@@ -139,10 +141,10 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         if (PlanFirst(colony, citizen, hut)) return true;
 
         // Hands full: take the harvest home first.
-        if (manager.PackFull(citizen) && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
+        if (CanDeposit && manager.PackFull(citizen) && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
         // Passing the hut: drop off what it does not need (a harvest, things picked up) on the way.
         int near = manager.Config.DepositNearHut;
-        if (near > 0 && HasSurplus(citizen) && storage[0].Pos.DistanceSqTo(entity.Pos.X, entity.Pos.Y, entity.Pos.Z) < near * near)
+        if (near > 0 && CanDeposit && HasSurplus(citizen) && storage[0].Pos.DistanceSqTo(entity.Pos.X, entity.Pos.Y, entity.Pos.Z) < near * near)
         {
             return Go(Step.Deposit, storage[0].Pos);
         }
@@ -153,7 +155,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 // Not in the hut: one in the Town Hall's storage or the warehouse is fetched by the worker (0.201.0).
                 ?? manager.SpareToolChest(colony, s => IsToolStack(s));
             if (toolChest != null) return Go(Step.FetchTool, toolChest.Pos);
-            if (HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
+            if (CanDeposit && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
             // The colony's starting kit, handed out once per tool.
             if (manager.GiveStarterTool(colony, citizen, Tool, 0)) return Wait();
             RequestTool(colony, hut);
@@ -173,7 +175,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         }
 
         // Nothing left to do: bring the harvest home and wait for things to grow.
-        if (HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
+        if (CanDeposit && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
         return Wait();
     }
 
@@ -284,6 +286,10 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     protected bool IsRecipeTool(ItemStack stack) =>
         manager!.Config.HutRecipeTools.GetValueOrDefault(HutType) is { } kinds && kinds.Contains(ColonyManager.FirstPart(stack.Collectible.Code));
 
+    const long DepositRetryMs = 120_000;
+    long depositBlockedUntilMs;
+    bool CanDeposit => entity.World.ElapsedMilliseconds >= depositBlockedUntilMs;
+
     bool Wait()
     {
         nextSearchMs = entity.World.ElapsedMilliseconds + WaitRetryMs;
@@ -293,7 +299,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     protected void SetStatus(string status)
     {
         if (hutId != 0) manager!.WorkStatus[hutId] = status;
-        if (Citizen is { } citizen) manager!.WorkerStatus[citizen.CitizenId] = status;
+        if (Citizen is { } citizen) manager!.SetWorkerStatus(citizen, status);
     }
 
     bool Go(Step next, BlockPos pos)
@@ -306,7 +312,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     protected bool GoWork(BlockPos pos) => Go(Step.Work, pos);
 
     /// <summary>Walks to this chest of the hut to put away what the worker does not keep (into the hut storage, coolest first for food).</summary>
-    protected bool GoDeposit(BlockPos chest) => Go(Step.Deposit, chest);
+    protected bool GoDeposit(BlockPos chest) => CanDeposit && Go(Step.Deposit, chest);
 
     /// <summary>Walks to the chest to take up to want items the work needs.</summary>
     protected bool FetchSupplies(BlockPos chest, ItemMatch match, int want)
@@ -387,7 +393,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         walking = !(step == Step.Work && CloseEnough());
         if (!walking) return;
         if (step == Step.Work) WalkTo(WalkGoal(), workRange, WalkGoal);
-        else WalkTo(target.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
+        // Beside the chest, not on top of it (bug 153: a walk to the block itself ended on the hut block's roof).
+        else WalkTo(manager!.FreeSpotNear(entity, target, 2, minRadius: 1) ?? target.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
     }
 
     public override bool ContinueExecute(float dt)
@@ -398,7 +405,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             {
                 if (step != Step.Work || entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5)) > StretchRange)
                 {
-                    unreachable[target.Copy()] = entity.World.ElapsedMilliseconds + UnreachableForgetMs;
+                    unreachable[target.Copy()] = entity.World.ElapsedMilliseconds + (step == Step.Work ? WorkUnreachableForgetMs : UnreachableForgetMs);
                     SetStatus("unreachable");
                     nextSearchMs = entity.World.ElapsedMilliseconds + IdleRetryMs;
                     return false;
@@ -431,6 +438,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             case Step.Deposit:
                 if (!Deposit(colony, citizen, hut))
                 {
+                    // Bug 141: no walking back to a full chest again and again; work on and try later.
+                    depositBlockedUntilMs = entity.World.ElapsedMilliseconds + DepositRetryMs;
                     SetStatus("hut-chest-full");
                     return Wait();
                 }

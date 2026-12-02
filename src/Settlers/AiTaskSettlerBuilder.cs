@@ -28,6 +28,8 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
 
     Step step;
     BlockPos target = new BlockPos(0);
+    /// <summary>The Fetch step takes from the chest at the target (warehouse or another hut), not the builder's own hut (bug 130).</summary>
+    bool fetchAway;
     BuildStep buildStep;
     int orderId;
     /// <summary>The trader's house being taken down (TeardownOrder.Id), 0 while on a building's work order.</summary>
@@ -125,6 +127,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (source != null)
         {
             manager.BuildStatus[order.BuildingId] = "building";
+            fetchAway = false;
             return Go(Step.Fetch, source.Pos);
         }
 
@@ -137,7 +140,21 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             var otherCosts = manager.NextPlacement(colony, other.Step, other.Pos).Costs;
             if (otherCosts.All(c => manager.PackCount(citizen, ColonyManager.Matcher(c.Code)) >= c.Count)) return Go(Step.Work, other.Pos);
             var otherFits = otherCosts.Select(c => ColonyManager.Matcher(c.Code)).ToList();
-            if (hutStorage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && otherFits.Any(m => m(s.Itemstack)))) is { } chest) return Go(Step.Fetch, chest.Pos);
+            if (hutStorage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && otherFits.Any(m => m(s.Itemstack)))) is { } chest)
+            {
+                fetchAway = false;
+                return Go(Step.Fetch, chest.Pos);
+            }
+        }
+
+        // Bug 130: with no courier in the colony the builder fetches the materials himself, from the warehouse or another hut.
+        if (!colony.Citizens.Any(c => c.Alive && c.JobCode == Jobs.Courier)
+            && manager.WarehouseContainers(colony).Concat(colony.Buildings.Where(b => b != hut && b.Type != BuildingTypes.TownHall && ColonyManager.IsWorkerHut(b.Type)).SelectMany(b => manager.HutStorage(colony, b)))
+                .FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && fits.Any(m => m(s.Itemstack)))) is { } away)
+        {
+            manager.BuildStatus[order.BuildingId] = "building";
+            fetchAway = true;
+            return Go(Step.Fetch, away.Pos);
         }
 
         // Nothing to build with: ask couriers and wait.
@@ -417,26 +434,30 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (blueprint == null || costs.Count == 0) return;
 
         var storage = manager.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        // Fetched from away (bug 130): load from that chest; what is not needed still goes to the builder's own hut.
+        var from = fetchAway && entity.World.BlockAccessor.GetBlockEntity(target) is BlockEntityContainer away ? new List<BlockEntityContainer> { away } : storage;
+        fetchAway = false;
         var needs = manager.MaterialsNeeded(colony, order, blueprint);
         var matchers = needs.Keys.Select(ColonyManager.Matcher).ToList();
-        manager.UnloadPack(colony, citizen, storage, s => !matchers.Any(m => m(s)) && !ColonyManager.IsBuilderTool(s));
+        if (from == storage) manager.UnloadPack(colony, citizen, storage, s => !matchers.Any(m => m(s)) && !ColonyManager.IsBuilderTool(s));
 
         var nowMatchers = costs.Select(c => ColonyManager.Matcher(c.Code)).ToList();
         foreach (var cost in costs)
         {
             var current = ColonyManager.Matcher(cost.Code);
             int currentNeed = needs.TryGetValue(cost.Code, out var n) ? n.Count : cost.Count;
-            if (Load(colony, citizen, storage, current, currentNeed) == 0 && manager.PackCount(citizen, current) < cost.Count)
+            if (Load(colony, citizen, from, current, currentNeed) == 0 && manager.PackCount(citizen, current) < cost.Count)
             {
                 // Full of other materials: make room for what the next block needs right now.
+                if (from != storage) continue;
                 manager.UnloadPack(colony, citizen, storage, s => !nowMatchers.Any(m => m(s)) && !ColonyManager.IsBuilderTool(s));
-                Load(colony, citizen, storage, current, currentNeed);
+                Load(colony, citizen, from, current, currentNeed);
             }
         }
         foreach (var (code, (_, count)) in needs)
         {
             if (costs.Any(c => c.Code == code)) continue;
-            Load(colony, citizen, storage, ColonyManager.Matcher(code), count);
+            Load(colony, citizen, from, ColonyManager.Matcher(code), count);
         }
     }
 

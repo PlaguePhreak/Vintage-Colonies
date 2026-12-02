@@ -291,7 +291,8 @@ public class AiTaskSettlerCourier : SettlerTaskBase
     /// Where to walk to for a chest or hut block: a free spot right beside it, not the block itself (0.200.0),
     /// so a hut block against a wall is walked to from inside its room.
     /// </summary>
-    Vec3d StandBy(BlockPos chest) => manager!.FreeSpotNear(entity, chest, 1) ?? chest.ToVec3d().Add(0.5, 0, 0.5);
+    /// <remarks>Beside means beside: the block's own column is left out (bug 153), and up to 2 blocks out is tried.</remarks>
+    Vec3d StandBy(BlockPos chest) => manager!.FreeSpotNear(entity, chest, 2, minRadius: 1) ?? chest.ToVec3d().Add(0.5, 0, 0.5);
 
     /// <summary>A delivery went wrong. True once it has gone wrong often enough: the load goes back and the requests are set free.</summary>
     bool DeliveryFailed(Colony colony, CitizenRecord citizen, BlockPos dest, string why)

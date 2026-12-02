@@ -850,12 +850,21 @@ public partial class ColonyNetwork : ModSystem
         return null;
     }
 
+    const double StorageReach = 6;
+
     /// <summary>Opens a hut's own storage for a member, as sneak + right-click on the hut does.</summary>
     void OpenStorage(IServerPlayer player, Colony colony, ColonyRole role, int buildingId)
     {
         var building = colony.Buildings.Find(b => b.BuildingId == buildingId);
         if (role < ColonyRole.Member || building == null) return;
         Manager.HutStorage(colony, building).FirstOrDefault(); // creates the storage of an older hut
+        // Bug 143: from far off the window opened but the server refused every move, so items bounced back.
+        // The game only lets a player use a container within reach.
+        if (player.Entity.Pos.SquareDistanceTo(building.HutPos.X + 0.5, building.HutPos.Y + 0.5, building.HutPos.Z + 0.5) > StorageReach * StorageReach)
+        {
+            player.SendIngameError("createacolony-storage-far", Lang.GetL(player.LanguageCode, "createacolony:storage-too-far"));
+            return;
+        }
         if (sapi!.World.BlockAccessor.GetBlockEntity(building.HutPos) is BlockEntityColonyHut storage)
         {
             storage.OnPlayerRightClick(player, new BlockSelection { Position = building.HutPos.Copy(), Face = BlockFacing.UP, HitPosition = new Vec3d(0.5, 0.5, 0.5) });

@@ -398,4 +398,23 @@ public partial class ColonyManager
         herbStock[(hut.BuildingId, key)] = (now, stocked);
         return stocked;
     }
+
+    readonly Dictionary<(int Hut, int Block), (long Ms, bool Stocked)> forageStock = new();
+
+    /// <summary>
+    /// True when the colony (warehouse and this hut) has config GathererItemKeep of what the block drops already,
+    /// so the gatherer leaves it (bug 128). Checked every 30 seconds per thing.
+    /// </summary>
+    bool ForageStocked(Colony colony, Building hut, Block block)
+    {
+        if (Config.GathererItemKeep <= 0) return false;
+        long now = sapi.World.ElapsedMilliseconds;
+        if (forageStock.TryGetValue((hut.BuildingId, block.Id), out var cached) && now - cached.Ms < 30_000) return cached.Stocked;
+        var codes = RequestSamples(block).Skip(1).Select(st => st.Collectible.Code).ToList();
+        if (codes.Count == 0) codes.Add(block.Code);
+        ItemMatch same = st => codes.Any(c => c.Equals(st.Collectible.Code));
+        bool stocked = CountItems(WarehouseContainers(colony), same) + CountItems(HutStorage(colony, hut), same) >= Config.GathererItemKeep;
+        forageStock[(hut.BuildingId, block.Id)] = (now, stocked);
+        return stocked;
+    }
 }

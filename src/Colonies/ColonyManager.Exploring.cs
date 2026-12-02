@@ -297,6 +297,8 @@ public partial class ColonyManager
                 scanner.Found[pos] = kind != null;
                 if (kind == null || !MayCollect(hut, ForageKey(pos))) continue;
                 if (kind == "herb" && HerbStocked(colony, hut, ba.GetBlock(pos))) continue;
+                // Bug 128: a thing nobody asked for is left once the colony has enough of it (the hut filled with clay).
+                if (kind is not ("herb" or "cutting" or "fruit") && !IsRequested(colony, ba.GetBlock(pos)) && ForageStocked(colony, hut, ba.GetBlock(pos))) continue;
                 // Cuttings take a knife, and only as many as the colony keeps.
                 if (kind == "cutting" && (!hasKnife || CuttingBlock(ba.GetBlockEntity(pos)) is not { } cutting || CuttingsStocked(colony, hut, cutting))) continue;
                 spotRank = order.IndexOf(GatherCategory(colony, ba.GetBlock(pos), kind));

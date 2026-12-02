@@ -101,7 +101,7 @@ public class AiTaskSettlerPriest : SettlerTaskBase
     void SetStatus(string status)
     {
         if (Citizen is not { } citizen) return;
-        manager!.WorkerStatus[citizen.CitizenId] = status;
+        manager!.SetWorkerStatus(citizen, status);
         if (churchId != 0) manager.WorkStatus[churchId] = status;
     }
 

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Config;
 
 namespace CreateAColony.Colonies;
 
@@ -19,6 +21,15 @@ public partial class ColonyManager
         colony.Events.Add(new ColonyEvent { TotalDays = sapi.World.Calendar.TotalDays, Key = key, Args = args.ToList() });
         if (colony.Events.Count > MaxEvents) colony.Events.RemoveRange(0, colony.Events.Count - MaxEvents);
         MarkDirty(colony);
+    }
+
+    /// <summary>
+    /// A creature's plain name, also once it is dead: the game's own GetName says "Dead deep shiver" by then (bug 151).
+    /// </summary>
+    public static string CreatureName(Entity creature)
+    {
+        string key = creature.Code.Domain + ":item-creature-" + creature.Code.Path;
+        return Lang.HasTranslation(key) ? Lang.Get(key) : creature.GetName();
     }
 
     /// <summary>Brings a stuck settler to the Town Hall at once, as MineColonies' Recall does. Returns a lang key on failure.</summary>

@@ -193,6 +193,10 @@ public partial class ColonyManager
         return OpenBuilds(colony).Count < builders * Math.Max(1, Config.MayorOrdersPerBuilder);
     }
 
+    /// <summary>Huts with a job place and nobody working there.</summary>
+    int UnstaffedHuts(Colony colony) => colony.Buildings.Count(b => !b.IsStation && !b.Removing && b.Type != BuildingTypes.TownHall
+        && JobOf(b.Type) is { } job && job != Jobs.Mayor && job != Jobs.Priest && job != Jobs.Bailiff && Staffable(b) && WorkersAt(colony, b).Count == 0);
+
     List<Building> OpenBuilds(Colony colony) => colony.Buildings.Where(b => b.HasWorkOrder && !b.Upkeep && !b.Repairing).OrderBy(b => b.BuildingId).ToList();
 
     /// <summary>True when a hut of this type is built and has a worker (or needs none).</summary>
@@ -292,7 +296,7 @@ public partial class ColonyManager
                 continue;
             }
             if (colony.MayorPlan is { } pending && pending.Type == type) continue;
-            var unbuilt = colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing);
+            var unbuilt = colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing && !PlainWarehouse(b));
             if (unbuilt != null)
             {
                 if (room) return UpgradePlan(unbuilt, "mayor-why-start", Array.Empty<string>(), 1);
@@ -422,6 +426,11 @@ public partial class ColonyManager
 
         // 0. The start of a settlement: Gatherer's Hut, Builder's Hut, Primitive Craftsman, Warehouse.
         if (StartStep(colony, room, ref why) is { } start) return start;
+
+        // Bug 130: 4 or more settlers and things waiting to be carried: a Courier's Station, so someone carries them.
+        if (settlers >= Config.MayorCourierAtSettlers && Config.MayorCourierAtSettlers > 0 && CountOf(colony, BuildingTypes.CourierStation) == 0
+            && colony.Requests.Any(r => r.Remaining > 0) && !(colony.MayorPlan is { } p && p.Type == BuildingTypes.CourierStation)
+            && NewBuilding(colony, BuildingTypes.CourierStation, "mayor-why-courier", new[] { settlers.ToString() }) is { } courier) return courier;
 
         // 1. Food. The Gatherer's Hut is the first food hut; a Farmer's Hut waits until the colony has seeds.
         var foodTypes = new[] { BuildingTypes.Gatherer, BuildingTypes.Farmer, BuildingTypes.Hunter, BuildingTypes.Fisher, BuildingTypes.ChickenCoop };
@@ -730,7 +739,35 @@ public partial class ColonyManager
         var probe = new Building { Type = type, Style = ColonyStyle(colony) };
         probe.Variant = Blueprints.VariantFor(Blueprints.StyleFor(probe), type, "");
         // A hut that works from its bare hut block (0.205.0) needs no design yet: it gets one when Aaron makes it.
-        return Blueprints.MaxLevel(probe) >= 1 || StartsUnbuilt(type);
+        // Bug 131: a style with no Warehouse design gets a plain Warehouse block with chests beside it.
+        return Blueprints.MaxLevel(probe) >= 1 || StartsUnbuilt(type) || type == BuildingTypes.Warehouse;
+    }
+
+    /// <summary>True for a Warehouse whose style has no design: it stays a plain block with chests (bug 131).</summary>
+    bool PlainWarehouse(Building b) => b.Type == BuildingTypes.Warehouse && Blueprints.MaxLevel(b) < 1;
+
+    /// <summary>
+    /// Puts up to 2 chests down beside a plain Warehouse block (bug 131): from the colony's storage, or free when the
+    /// Mayor gets hut blocks free. Returns how many went down.
+    /// </summary>
+    int PlaceWarehouseChests(Colony colony, Building warehouse)
+    {
+        var world = sapi.World;
+        var chest = world.GetBlock(new AssetLocation("game:chest-east"));
+        if (chest == null) return 0;
+        var ba = world.BlockAccessor;
+        int placed = 0;
+        foreach (var (dx, dz) in new[] { (2, 0), (-2, 0), (0, 2), (0, -2), (2, 2), (-2, -2) })
+        {
+            if (placed >= 2) break;
+            var pos = warehouse.HutPos.AddCopy(dx, 0, dz);
+            if (!ba.GetBlock(pos).IsReplacableBy(chest) || !ba.GetBlock(pos.DownCopy()).SideSolid[BlockFacing.UP.Index]) continue;
+            if (!colony.MayorFreeHuts && TakeItems(HutBlockStores(colony), s => s.Block is { } b && b.Code.Path.StartsWith("chest-"), 1) == null) break;
+            ba.SetBlock(chest.BlockId, pos);
+            ba.SpawnBlockEntity(chest.EntityClass, pos);
+            placed++;
+        }
+        return placed;
     }
 
     /// <summary>The asset pack the colony builds in: the Town Hall's, else the one most of its huts use.</summary>
@@ -812,6 +849,12 @@ public partial class ColonyManager
     MayorPlan? NewBuilding(Colony colony, string type, string reason, string[] args)
     {
         if (!CanMayorBuild(colony, type)) return null;
+        // Bugs 125 and 135: no more huts nobody can work at. At most MayorMaxUnstaffed huts wait for a worker.
+        if (JobOf(type) != null && !Jobless(colony).Any() && UnstaffedHuts(colony) >= Config.MayorMaxUnstaffed)
+        {
+            MayorNote(colony, $"The {TypeName(type)} waits: {UnstaffedHuts(colony)} hut(s) already have no worker and nobody is free.");
+            return null;
+        }
         if (type == BuildingTypes.CourierStation)
         {
             var at = StationSpot(colony);
@@ -1172,6 +1215,11 @@ public partial class ColonyManager
         var placed = plan.Station ? PlaceStation(colony, plan) : PlaceHut(colony, plan);
         if (placed == null) return;
         LogEvent(colony, "event-mayor-placed", mayor.Name, "@building-" + plan.Type, ReasonText(plan));
+        if (PlainWarehouse(placed))
+        {
+            if (PlaceWarehouseChests(colony, placed) == 0) MayorNote(colony, "The Warehouse has no chests yet: put some beside it.");
+            return;
+        }
         if (plan.Unbuilt && !plan.Station)
         {
             // Huts work at level 0 (0.205.0): no build yet, a worker straight away.

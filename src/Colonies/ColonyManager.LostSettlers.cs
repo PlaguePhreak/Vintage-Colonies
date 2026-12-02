@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using CreateAColony.Settlers;
 using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+using Vintagestory.API.Server;
 using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
 
@@ -97,7 +99,18 @@ public partial class ColonyManager
         if ((bed == null || lostAt.SquareDistanceTo(spot) > Config.LostOffLimitsRadius * Config.LostOffLimitsRadius * 4) && !IsOwnPlace(colony, citizen, lostAt))
             offLimits[citizen.CitizenId] = (lostAt, sapi.World.Calendar.TotalDays + Config.LostOffLimitsDays);
         if (stopTasks) entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.StopTasks();
-        entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+        // Bug 147 (likely cause): a teleport into land that is not loaded left a second copy of the settler when that
+        // land loaded ("duplicate entity id"). The land at home is loaded first, then the settler is moved.
+        var at = spot.AsBlockPos;
+        if (sapi.World.BlockAccessor.GetChunkAtBlockPos(at) == null)
+        {
+            int size = GlobalConstants.ChunkSize;
+            sapi.WorldManager.LoadChunkColumnPriority(at.X / size, at.Z / size, new ChunkLoadOptions
+            {
+                OnLoaded = () => { if (entity.Alive) entity.TeleportToDouble(spot.X, spot.Y, spot.Z); }
+            });
+        }
+        else entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
         lostWatch.Remove(citizen.CitizenId);
         WorkerStatus.Remove(citizen.CitizenId);
         citizen.LastSeenPos = spot.Clone();

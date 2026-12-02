@@ -234,7 +234,7 @@ public partial class ColonyManager
     const string FurnitureBedEntity = "BlockEntityMonolithicBed";
 
     /// <summary>How many settlers can sleep in this block entity: 1 for a vanilla bed, a furniture bed's seats (a double bed sleeps 2), else 0.</summary>
-    static int BedPlaces(BlockEntity be)
+    public static int BedPlaces(BlockEntity be)
     {
         if (be is BlockEntityBed) return 1;
         if (be.GetType().Name != FurnitureBedEntity) return 0;

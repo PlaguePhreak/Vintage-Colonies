@@ -580,6 +580,12 @@ public partial class ColonyManager
         {
             // Request pickup now: everything goes, until the hut's storage is empty.
             System.Func<ItemStack, bool> isJunk = hut.PickupNow ? _ => true : SpareAt(colony, hut);
+            // Bug 138: the warehouse takes at most WarehouseUnaskedStacks stacks of a thing nobody asked for; the rest stays at the hut.
+            if (!hut.PickupNow && Config.WarehouseUnaskedStacks > 0)
+            {
+                var spare = isJunk;
+                isJunk = st => spare(st) && !WarehouseHasEnough(colony, st);
+            }
             var chest = HutStorage(colony, hut).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && isJunk(s.Itemstack)));
             if (chest != null) return (chest, isJunk);
             if (hut.PickupNow)
@@ -589,6 +595,21 @@ public partial class ColonyManager
             }
         }
         return null;
+    }
+
+    readonly Dictionary<(string Colony, string Code), (long Ms, bool Full)> warehouseEnough = new();
+
+    /// <summary>True when the warehouse already has WarehouseUnaskedStacks full stacks of this thing and no open request asks for it (bug 138).</summary>
+    bool WarehouseHasEnough(Colony colony, ItemStack stack)
+    {
+        string code = stack.Collectible.Code.ToString();
+        long now = sapi.World.ElapsedMilliseconds;
+        if (warehouseEnough.TryGetValue((colony.ColonyId, code), out var known) && now - known.Ms < 10_000) return known.Full;
+        bool asked = OpenRequestMatchers(colony).Any(m => m(stack));
+        System.Func<ItemStack, bool> same = st => st.Collectible.Code.ToString() == code;
+        bool full = !asked && CountItems(WarehouseContainers(colony), same) >= Config.WarehouseUnaskedStacks * Math.Max(1, stack.Collectible.MaxStackSize);
+        warehouseEnough[(colony.ColonyId, code)] = (now, full);
+        return full;
     }
 
     /// <summary>What a hut's storage can give away: what its worker does not need and its Minimum stock tab does not keep.</summary>
