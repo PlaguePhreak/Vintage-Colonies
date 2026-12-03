@@ -560,15 +560,17 @@ public class GuiDialogTownHall : GuiDialog
         }
         int pages = (events.Count + EventsPerPage - 1) / EventsPerPage;
         page = Math.Clamp(page, 0, pages - 1);
-        int shown = Math.Min(EventsPerPage, events.Count - page * EventsPerPage);
-        composer.AddInset(ElementBounds.Fixed(0, y, Width, shown * EventRowHeight + 8), 3, 0.8f);
+        // Long rows wrap (0.207.0, bug 157): each row is as tall as its text, so rows no longer run into each other.
+        var rows = events.Skip(page * EventsPerPage).Take(EventsPerPage)
+            .Select(e => (Event: e, Text: EventText(e))).Select(r => (r.Event, r.Text, Height: Math.Max(EventRowHeight, GuiKit.TextHeight(capi, GuiKit.Detail(), r.Text, Width - 165) + 8))).ToList();
+        composer.AddInset(ElementBounds.Fixed(0, y, Width, rows.Sum(r => r.Height) + 8), 3, 0.8f);
         y += 4;
-        foreach (var e in events.Skip(page * EventsPerPage).Take(EventsPerPage))
+        foreach (var (e, text, height) in rows)
         {
             composer
                 .AddStaticText(When(e.TotalDays), GuiKit.Muted(), ElementBounds.Fixed(10, y + 5, 140, 20))
-                .AddStaticText(EventText(e), GuiKit.Detail(), ElementBounds.Fixed(155, y + 4, Width - 165, 20));
-            y += EventRowHeight;
+                .AddStaticText(text, GuiKit.Detail(), ElementBounds.Fixed(155, y + 4, Width - 165, height - 4));
+            y += height;
         }
         composer.Pager(page, pages, y + 12, Width, p => { page = p; Compose(); });
     }

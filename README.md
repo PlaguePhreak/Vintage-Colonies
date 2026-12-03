@@ -12,6 +12,18 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## A colony that can start (0.207.0)
+
+From the one big document after test 4 (https://claude.ai/artifact/7PrjkWB4vH5Y7GXxN2BRvt), answers approved by Aaron on 3 Dec 2026. Not tested in game yet.
+
+- **Jobs.** The Mayor, the Bailiff and auto hiring use one job picker. The Builder's Hut never waits for a free builder. Start order is Builder, Gatherer, Primitive Craftsman, Warehouse; helper huts come first when a hut needs a tool or goods nobody makes. A Pacifist does not hunt. Hut-named requests are only posted while that hut exists.
+- **Builds sit on the ground.** The Ground floor marker is buried in the ground layer: the ground is one above it. Only level 1 needs the Ground floor and Front of build markers; higher levels use level 1's.
+- **Builder.** Stands beside a raised hut to fetch and stash. With no Courier, fetches tools and any material the build needs from any hut or the warehouse. Requests follow the builder's hut when it is moved.
+- **Food.** The food number counts only food in storage, not bellies. The Gatherer puts food first while stored food is low.
+- **Recall** stops what the settler was doing, so it stays home instead of walking back out.
+- **Town Hall block.** The front of the desk faces the player who places it.
+- **Small things.** The report no longer prints a surname twice. Long Town Hall log rows wrap instead of overlapping. A Requests row says when the item is in another hut and the builder fetches it. A church service with no clergy left no longer errors.
+
 ## Fixes after the third test: a colony that starts by itself (0.206.0)
 
 From the fix plan Aaron approved on 2 Dec 2026 (https://claude.ai/artifact/6yV7aMosVxyRuMVSNccXRB), after the third test (a fresh world aiming for a first copper tool) stalled in the stone age.

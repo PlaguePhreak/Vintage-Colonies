@@ -5557,6 +5557,7 @@
 	"request-cutting-grass": "{0} is cutting grass for it.",
 	"request-made-by": "{0} is getting it. A courier brings it after.",
 	"request-nobody": "None in the colony, and no hut makes it.",
+	"request-in-hut": "Some is in {0}. The builder fetches it.",
 	"request-held-reach": "A courier could not get in. Trying again later.",
 	"request-held-full": "This hut's storage is full. Trying again later.",
 	"place-dropoff": "a drop-off chest",

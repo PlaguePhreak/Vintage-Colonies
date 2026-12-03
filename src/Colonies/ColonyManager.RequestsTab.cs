@@ -59,6 +59,14 @@ public partial class ColonyManager
                 status = Lang.Get(haulers ? "createacolony:request-waiting" : "createacolony:request-no-courier");
                 color = 1;
             }
+            // In another hut's storage, and the builder goes for it himself with no Courier (0.207.0, bug 164): say so.
+            else if (r.RequestedBy.StartsWith("building:") && !HasCourier(colony)
+                && colony.Buildings.FirstOrDefault(b => b != hut && b.Type != BuildingTypes.TownHall && IsWorkerHut(b.Type)
+                    && CountItems(HutStorage(colony, b).ToList(), match) > 0) is { } holder)
+            {
+                status = Lang.Get("createacolony:request-in-hut", BuildingName(holder));
+                color = 1;
+            }
             else if (sample != null && sample.Collectible.Code.Equals(DryGrassCode) && GrassShort(colony) > 0
                 && WorkingHuts(colony).FirstOrDefault(b => b.Type == BuildingTypes.Gatherer && MayCollect(b, "grass")) is { } gatherer)
             {
