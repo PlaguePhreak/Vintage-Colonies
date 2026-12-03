@@ -819,6 +819,8 @@ public class QuestRecord
     [ProtoMember(6)] public bool Checked;
     /// <summary>How many times the quest was claimed (more than once only for a quest that repeats).</summary>
     [ProtoMember(7)] public int Times;
+    /// <summary>Every task was done once (0.209.0), so the quest stays ready to claim even if the items are gone again.</summary>
+    [ProtoMember(8)] public bool Done;
 }
 
 /// <summary>One player's own quests (the base game groups and the Story prologue), saved on the world under the player's uid.</summary>
@@ -1052,6 +1054,11 @@ public class Colony
     [ProtoMember(4806)] public Dictionary<int, double> MayorShortSince = new();
     /// <summary>Spots turned down with Other spot or Skip, as "type|x|z", so the Mayor does not ask about them again.</summary>
     [ProtoMember(4807)] public List<string> MayorRefused = new();
+    /// <summary>
+    /// A Mayor who also works a job (0.209.0, Aaron): in a colony of MayorWorksUpToSettlers or fewer the Mayor keeps
+    /// planning but is free to be hired into a hut. The citizen id, or 0.
+    /// </summary>
+    [ProtoMember(4812)] public int WorkingMayorId;
     /// <summary>Hut types skipped with Skip this one, until the next day (type|day).</summary>
     [ProtoMember(4808)] public List<string> MayorSkipToday = new();
     /// <summary>Why the Mayor did nothing at the last look (a lang key and its args), shown on the Mayor tab.</summary>

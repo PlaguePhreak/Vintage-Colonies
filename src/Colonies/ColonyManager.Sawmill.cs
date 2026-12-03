@@ -154,7 +154,7 @@ public partial class ColonyManager
         if (!SawCraftInputs(colony, sawyer, recipe)) return false;
         var made = recipe.Output.Clone();
         int count = made.StackSize;
-        StoreHarvest(colony, hut, sawyer, new[] { made }, hut.HutPos);
+        StoreMade(colony, hut, sawyer, made, hut.HutPos);
         AddStat(hut, "sawn", count);
         return true;
     }

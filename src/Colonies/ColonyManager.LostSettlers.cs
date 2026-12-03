@@ -73,6 +73,7 @@ public partial class ColonyManager
                 continue;
             }
             farOutSince.Remove(citizen.CitizenId);
+            if (StuckTooLong(colony, citizen, entity, here, home, now)) continue;
             bool unreachable = WorkerStatus.GetValueOrDefault(citizen.CitizenId) == "unreachable";
             double near = Config.LostOffLimitsRadius;
             if (here.SquareDistanceTo(home) < near * near * 4
@@ -84,6 +85,50 @@ public partial class ColonyManager
             if (unreachable && !watch.Unreachable) lostWatch[citizen.CitizenId] = watch = (watch.At, watch.Since, true);
             if (watch.Unreachable && now - watch.Since >= Config.LostRescueDays) BringHome(colony, citizen, entity);
         }
+    }
+
+    /// <summary>Per settler: the spot it has been stuck around, since when and when it was last seen stuck (game days).</summary>
+    readonly Dictionary<int, (Vec3d At, double Since, double LastStuck)> stuckWatch = new();
+
+    /// <summary>
+    /// Rescue by stuck time, not by work status (0.209.0, Aaron, bug 183): a settler whose walk is stuck (no path, or
+    /// no progress) around one spot for StuckRescueHours game hours, FarOutRescueBlocks or more from home, is brought
+    /// home. The Gatherer stood at a lake for hours with the status "gathering", so the day-long rescue never began.
+    /// </summary>
+    bool StuckTooLong(Colony colony, CitizenRecord citizen, EntitySettler entity, Vec3d here, Vec3d home, double now)
+    {
+        if (Config.StuckRescueHours <= 0) return false;
+        double far = Config.FarOutRescueBlocks, near = Config.LostOffLimitsRadius;
+        if (here.HorizontalSquareDistanceTo(home.X, home.Z) <= far * far)
+        {
+            stuckWatch.Remove(citizen.CitizenId);
+            return false;
+        }
+        bool stuck = entity.GetBehavior<EntityBehaviorColonyCitizen>()?.Willpower.Reason is { } reason && reason != StuckReason.None
+            || WorkerStatus.GetValueOrDefault(citizen.CitizenId) == "unreachable";
+        bool watched = stuckWatch.TryGetValue(citizen.CitizenId, out var watch);
+        if (watched && watch.At.SquareDistanceTo(here) > near * near)
+        {
+            stuckWatch.Remove(citizen.CitizenId);
+            watched = false;
+        }
+        if (!stuck)
+        {
+            // Got going again for half a game hour: not stuck any more.
+            if (watched && (now - watch.LastStuck) * 24 > 0.5) stuckWatch.Remove(citizen.CitizenId);
+            return false;
+        }
+        if (!watched)
+        {
+            stuckWatch[citizen.CitizenId] = (here.Clone(), now, now);
+            return false;
+        }
+        stuckWatch[citizen.CitizenId] = (watch.At, watch.Since, now);
+        if ((now - watch.Since) * 24 < Config.StuckRescueHours) return false;
+        stuckWatch.Remove(citizen.CitizenId);
+        if (PathDebug) Mod.Logger.Notification("[pathing] {0} was stuck around {1} for {2:0.#} game hours: brought home", citizen.Name, here.AsBlockPos, Config.StuckRescueHours);
+        BringHome(colony, citizen, entity);
+        return true;
     }
 
     /// <summary>

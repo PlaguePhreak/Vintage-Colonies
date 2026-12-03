@@ -318,7 +318,7 @@ public partial class ColonyManager
         foreach (var drop in drops)
         {
             if (drop == null || drop.StackSize <= 0) continue;
-            AddToPack(colony, worker, drop);
+            AddToPack(colony, worker, drop, toolBar: false); // a harvest is never the worker's own tool (0.209.0)
             foreach (var chest in storage)
             {
                 if (drop.StackSize <= 0) break;
@@ -326,6 +326,50 @@ public partial class ColonyManager
             }
             if (drop.StackSize > 0) sapi.World.SpawnItemEntity(drop, at.ToVec3d().Add(0.5, 0.5, 0.5));
         }
+    }
+
+    /// <summary>
+    /// Puts away something a worker made at its hut (0.209.0, Aaron, bug 182): straight into the hut storage. Only when
+    /// that is full does it go into the maker's inventory (never on its tool bar), and last on the ground. Made tools
+    /// used to land on the maker's own tool bar, where nobody could get them.
+    /// </summary>
+    public void StoreMade(Colony colony, Building hut, CitizenRecord worker, ItemStack made, BlockPos at)
+    {
+        foreach (var chest in HutStorage(colony, hut).ToList())
+        {
+            if (made.StackSize <= 0) return;
+            PutItems(chest, made);
+        }
+        if (made.StackSize > 0) AddToPack(colony, worker, made, toolBar: false);
+        if (made.StackSize > 0) sapi.World.SpawnItemEntity(made, at.ToVec3d().Add(0.5, 0.5, 0.5));
+    }
+
+    /// <summary>The work tools a maker may have left on its tool bar from before 0.209.0.</summary>
+    static readonly HashSet<EnumTool> WorkTools = new()
+    {
+        EnumTool.Axe, EnumTool.Hoe, EnumTool.Shovel, EnumTool.Pickaxe, EnumTool.Saw, EnumTool.Hammer, EnumTool.Chisel,
+        EnumTool.Scythe, EnumTool.Shears, EnumTool.Sickle
+    };
+
+    /// <summary>
+    /// Moves work tools the settler's job does not use from its tool bar into its inventory, as far as there is room,
+    /// so the next trip to the hut storage puts them away (0.209.0, bug 182: two axes and a hoe sat on the Craftsman's
+    /// tool bar while the Forester waited for an axe). True when something moved.
+    /// </summary>
+    public bool ClearUnusedTools(Colony colony, CitizenRecord citizen, System.Func<ItemStack, bool> uses)
+    {
+        var bar = ToolBarItems(citizen);
+        bool moved = false;
+        for (int i = FirstToolSlot; i < FirstToolSlot + ToolSlots; i++)
+        {
+            if (bar[i] is not { } tool || tool.Collectible.Tool is not { } kind || !WorkTools.Contains(kind) || uses(tool)) continue;
+            if (PackFull(citizen)) break;
+            bar[i] = null;
+            SaveToolBar(colony, citizen, bar);
+            AddToPack(colony, citizen, tool, toolBar: false);
+            moved = true;
+        }
+        return moved;
     }
 
     /// <summary>Wears the tool in the worker's hand down by one use; a tool that breaks leaves the hand empty.</summary>

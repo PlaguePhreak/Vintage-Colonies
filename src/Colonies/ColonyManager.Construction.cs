@@ -563,7 +563,15 @@ public partial class ColonyManager
 
         string tag = RequestTag(order);
         FollowBuilderHut(colony, tag, storage[0].Pos);
-        foreach (var (code, (sample, count)) in MaterialsNeeded(colony, order, blueprint))
+        var needed = MaterialsNeeded(colony, order, blueprint);
+        // Bug 177 (0.209.0): a request for something the build no longer needs is closed. Requests were only looked at
+        // for materials still needed, so one whose need dropped to 0 stayed open for ever (the Gatherer dug soil for it).
+        foreach (var stale in colony.Requests.Where(r => r.RequestedBy == tag && r.LeasedByCitizenId == 0 && !needed.ContainsKey(r.ItemCode)
+            && ParseToolCode(r.ItemCode) == null).ToList())
+        {
+            CancelRequest(colony, stale, "the build no longer needs it");
+        }
+        foreach (var (code, (sample, count)) in needed)
         {
             var match = Matcher(code);
             int have = CountItems(storage, match) + PackCount(builder, match);

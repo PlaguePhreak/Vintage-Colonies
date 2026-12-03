@@ -131,6 +131,8 @@ public abstract class SettlerTaskBase : AiTaskBase
             }
         }
         legTry = 0;
+        swims = 0;
+        swimLeg = false;
         EndLadder();
         triedLadders.Clear();
         ladderFalls = 0;
@@ -152,6 +154,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         stuckReplans = 0;
         failed = false;
         legDone = false;
+        swimLeg = false;
         var here = entity.Pos.XYZ;
         double dx = finalGoal!.X - here.X, dz = finalGoal.Z - here.Z;
         onLeg = System.Math.Sqrt(dx * dx + dz * dz) > LegLength + 4;
@@ -179,6 +182,8 @@ public abstract class SettlerTaskBase : AiTaskBase
             StartPath();
             return;
         }
+        // Nowhere to stand in any direction: often open water. Swim across it (0.209.0).
+        if (TrySwim()) return;
         failed = true;
         attempts = MaxPathAttempts;
         Will?.NoPathFound();
@@ -305,6 +310,18 @@ public abstract class SettlerTaskBase : AiTaskBase
             // Willpower moved the settler: plan the walk again from the new spot.
             seenRelocations = will.Relocations;
             EndLadder();
+            // Stuck here again and again (0.209.0, bug 183): the area is off limits now and the walk ends.
+            if (manager != null && finalGoal != null && CanGiveUp && Citizen is { } stuckOne && manager.NoteStuckPlace(Colony, stuckOne, entity, finalGoal))
+            {
+                pathTraverser.Stop();
+                failed = true;
+                failureNoted = true;
+                onLeg = false;
+                attempts = MaxPathAttempts;
+                return;
+            }
+            // Water straight ahead: swim across instead of trying the shore again.
+            if (TrySwim()) return;
             legTry = 0;
             StartLeg();
             return;
@@ -348,10 +365,11 @@ public abstract class SettlerTaskBase : AiTaskBase
                     legTry++;
                     StartLeg();
                 }
-                // No stretch can be walked: a cliff in the way. Climb it by ladder, or put ladders up.
+                // No stretch can be walked: water or a cliff in the way. Swim across (0.209.0), climb by ladder, or put ladders up.
                 else if (ladderPhase == LadderPhase.None && now >= retryAtMs)
                 {
                     retryAtMs = now + RetryDelayMs;
+                    if (TrySwim()) return;
                     if (TryLadder()) legTry = 0;
                 }
             }
@@ -366,6 +384,11 @@ public abstract class SettlerTaskBase : AiTaskBase
         {
             lastProgressPos = entity.Pos.XYZ;
             lastProgressMs = now;
+        }
+        else if (swimLeg && now - lastProgressMs > NoProgressMs)
+        {
+            // Not getting on in the water: plan again from here (the swim rescue sets a swimmer down on the shore).
+            OnSwimEnd();
         }
         else if (now - lastProgressMs > NoProgressMs)
         {
@@ -420,6 +443,46 @@ public abstract class SettlerTaskBase : AiTaskBase
             return;
         }
         OnPathFailed();
+    }
+
+    /// <summary>Swims started on this walk, and whether the stretch being walked is one.</summary>
+    int swims;
+    bool swimLeg;
+    const int MaxSwims = 3;
+
+    /// <summary>
+    /// Water straight ahead between the settler and its goal (0.209.0, Aaron, bug 183): heads straight for the far
+    /// shore, swimming, without the pathfinder (which never plans through water). False when there is no water
+    /// ahead or no shore in reach.
+    /// </summary>
+    bool TrySwim()
+    {
+        if (manager == null || !manager.Config.SwimAcross || finalGoal == null || swims >= MaxSwims || ladderPhase != LadderPhase.None) return false;
+        if (manager.FarShore(entity, finalGoal, manager.Config.SwimAcrossMaxBlocks) is not { } shore) return false;
+        swims++;
+        swimLeg = true;
+        onLeg = true;
+        legDone = false;
+        failed = false;
+        attempts = 0;
+        stuckReplans = 0;
+        goal = shore;
+        goalRange = 1.5f;
+        lastProgressPos = entity.Pos.XYZ;
+        lastProgressMs = entity.World.ElapsedMilliseconds;
+        pathTraverser.Stop();
+        pathTraverser.WalkTowards(shore, moveSpeed, 1f, OnArrived, OnSwimEnd);
+        if (Citizen is { } swimmer) manager.NoteWalk(swimmer, entity, TaskName, "swims across", shore);
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] settler {0} at {1} swims across to {2}, on the way to {3}", entity.EntityId, entity.Pos.AsBlockPos, shore.AsBlockPos, finalGoal.AsBlockPos);
+        return true;
+    }
+
+    /// <summary>The swim ended without reaching the far shore: the walk is planned again from where the settler is.</summary>
+    void OnSwimEnd()
+    {
+        pathTraverser.Stop();
+        swimLeg = false;
+        legDone = true;
     }
 
     /// <summary>Times this walk set the settler down beyond a door it kept bumping at (ColonyManager.HelpThroughDoor).</summary>

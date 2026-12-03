@@ -122,6 +122,15 @@ public partial class ColonyManager
         }
         if (q.Accept && record?.Accepted != true) return QuestStatus.Available;
 
+        // Done stays done (0.209.0): a quest that was ready once can be claimed even if the item has left
+        // the player's hands since. Not for quests that take the items on claiming, or colony requests.
+        bool keeps = !q.Request && !q.Objectives.Any(o => o.Type == ObjectiveTypes.Deliver);
+        if (keeps && record?.Done == true)
+        {
+            Array.Copy(needed, progress, needed.Length);
+            return QuestStatus.Complete;
+        }
+
         bool complete = true;
         for (int i = 0; i < q.Objectives.Count; i++)
         {
@@ -132,6 +141,13 @@ public partial class ColonyManager
                 : Math.Min(needed[i], Progress(player, colony, o));
             if (open != null && !IsManual(o) && CountedFromPosting.Contains(o.Type)) progress[i] = Math.Min(needed[i], RequestProgress(player, colony!, open, o, i));
             if (progress[i] < needed[i]) complete = false;
+        }
+        if (complete && keeps && (!q.PerColony || colony != null))
+        {
+            var records = q.PerColony ? colony!.Quests : QuestsOf(player.PlayerUID).Quests;
+            if (!records.TryGetValue(q.Code, out var mark)) records[q.Code] = mark = new QuestRecord();
+            mark.Done = true;
+            SaveRecords(q, player.PlayerUID, colony);
         }
         return complete ? QuestStatus.Complete : QuestStatus.Active;
     }
@@ -401,7 +417,7 @@ public partial class ColonyManager
         if (q.Repeatable)
         {
             // Start over: the tasks count from nothing again.
-            record.Notified = record.Checked = record.Accepted = false;
+            record.Notified = record.Checked = record.Accepted = record.Done = false;
             var counters = QuestsOf(player.PlayerUID).Counters;
             for (int i = 0; i < q.Objectives.Count; i++)
             {

@@ -256,7 +256,7 @@ public partial class ColonyManager
     /// </summary>
     public bool SetUpFirepit(Colony colony, Building hut, CitizenRecord smelter)
     {
-        if (!Config.SmelterLaysFirepit) return false;
+        if (!(hut.Type == BuildingTypes.Gatherer ? Config.GathererLaysFirepit : Config.SmelterLaysFirepit)) return false;
         var block = sapi.World.GetBlock(new AssetLocation("game:firepit-cold"));
         if (block == null || block.Id == 0) return false;
         int need = Math.Max(1, Config.FirepitFirewood);

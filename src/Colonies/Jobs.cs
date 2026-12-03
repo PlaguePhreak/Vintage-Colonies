@@ -82,5 +82,8 @@ public static class Jobs
     public static bool IsValid(string code) => System.Array.IndexOf(All, code) >= 0;
 
     /// <summary>Jobs that keep their own tools, weapons and supplies in their inventory, so couriers leave it alone.</summary>
+    /// <summary>Jobs that make tools for others and so never keep what they make (0.209.0).</summary>
+    public static bool MakesTools(string? code) => code is Craftsman or Blacksmith or Weaponsmith or Armourer or Fletcher or Smelter;
+
     public static bool CarriesOwnLoad(string? code) => code is Builder or Forester or Farmer or Guard or Potter or Cook or Prospector or Miner or Quarrier or Smelter or Blacksmith or Armourer or Weaponsmith or Sawyer or Craftsman or Tailor or Jeweller or Healer or Explorer or Gatherer or Hunter or Butcher or Minter or Priest or Researcher or ChickenHerder or Swineherd or Shepherd or Goatherd or Herdsman or Tanner or Beekeeper or Undertaker or MarketTrader or TavernKeeper or CharcoalBurner or Stonemason or Baker or Fisher or Fletcher or Composter or Teacher;
 }

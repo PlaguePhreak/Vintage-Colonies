@@ -355,22 +355,33 @@ public partial class ColonyManager
     readonly Dictionary<int, double> requestSeen = new();
 
     /// <summary>
-    /// A request for the worker's own hut that has waited WorkerFetchesAfterHours while the warehouse holds the
-    /// thing and no courier is bringing it (0.200.0); null when there is none. The worker then goes for it himself.
+    /// A request for the worker's own hut that he goes for himself, and the chest to take it from; null when there is
+    /// none. From the warehouse after WorkerFetchesAfterHours with no courier bringing it (0.200.0). Since 0.209.0
+    /// (Aaron, bug 174) also from another hut's storage, only what that hut can spare: straight away while the colony
+    /// has no Courier, and after WorkerFetchesFromHutsHours (a full game day) when it has one.
     /// </summary>
-    public DeliveryRequest? OverdueOwnRequest(Colony colony, CitizenRecord worker)
+    public (DeliveryRequest Request, BlockEntityContainer Source, ItemMatch Take, bool FromHut)? OverdueOwnRequest(Colony colony, CitizenRecord worker)
     {
-        if (Config.WorkerFetchesAfterHours <= 0 || worker.WorkplacePos == null || colony.WarehousePos == null) return null;
+        if (worker.WorkplacePos == null) return null;
         if (GetBuilding(colony, worker.WorkplacePos) is not { } hut) return null;
         double now = sapi.World.Calendar.TotalHours;
+        bool courier = HasCourier(colony);
+        double warehouseWait = courier ? Config.WorkerFetchesAfterHours : 0;
+        double hutWait = courier ? Config.WorkerFetchesFromHutsHours : 0;
         List<BlockEntityContainer>? warehouse = null;
         foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
         {
-            if (request.Remaining <= 0 || !requestSeen.TryGetValue(request.RequestId, out double since) || now - since < Config.WorkerFetchesAfterHours) continue;
+            if (request.Remaining <= 0) continue;
+            if (!requestSeen.TryGetValue(request.RequestId, out double since)) requestSeen[request.RequestId] = since = now;
             if (request.LeasedByCitizenId != 0 && request.LeasedByCitizenId != worker.CitizenId && request.LeaseUntilTotalHours > now) continue;
             if (RequestHeld(request) == "full" || RequestHut(colony, request) != hut) continue;
-            warehouse ??= WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList();
-            if (CountItems(warehouse, Matcher(request.ItemCode)) > 0) return request;
+            var match = Matcher(request.ItemCode);
+            if (colony.WarehousePos != null && (!courier || Config.WorkerFetchesAfterHours > 0) && now - since >= warehouseWait)
+            {
+                warehouse ??= WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList();
+                if (SoonestToSpoil(warehouse, match) is { } chest) return (request, chest, match, false);
+            }
+            if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare) return (request, spare.Chest, spare.Spare, true);
         }
         return null;
     }
@@ -393,6 +404,22 @@ public partial class ColonyManager
             bool carried = workers.Count == 1 && (PackCount(workers[0], fits) > 0
                 || fits((sapi.World.GetEntityById(workers[0].EntityId) as EntityAgent)?.RightHandItemSlot?.Itemstack!));
             if (inStorage || carried) CancelRequest(colony, request, inStorage ? "the hut has this tool in its storage" : workers[0].Name + " already carries this tool");
+        }
+    }
+
+    /// <summary>
+    /// Tidies hut requests (0.209.0, bug 177 family): a worker hut's own request nobody is carrying is closed once
+    /// the hut's storage already holds as many as it still asks for. Things the worker brought home himself or a
+    /// player put in left the request open (5 sticks asked for with 35 in the hut).
+    /// </summary>
+    void TidyHutRequests(Colony colony)
+    {
+        foreach (var request in colony.Requests.Where(r => r.RequestedBy.StartsWith("building:") && r.LeasedByCitizenId == 0 && r.Remaining > 0).ToList())
+        {
+            if (ParseToolCode(request.ItemCode) != null || RequestHut(colony, request) is not { } hut) continue;
+            if (hut.Type == BuildingTypes.Builder || !IsWorkerHut(hut.Type) || RequestTag(hut) != request.RequestedBy) continue;
+            if (CountItems(HutStorage(colony, hut).ToList(), Matcher(request.ItemCode)) >= request.Remaining)
+                CancelRequest(colony, request, "the hut already has it in its storage");
         }
     }
 }

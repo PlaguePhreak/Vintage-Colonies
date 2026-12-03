@@ -96,6 +96,52 @@ public partial class ColonyManager
         !sapi.World.BlockAccessor.GetBlock(p, BlockLayersAccess.Fluid).IsLiquid() && CanStandAt(entity, p);
 
     /// <summary>
+    /// The far shore straight ahead (0.209.0, Aaron, bug 183): when water starts within a few blocks on the straight
+    /// line from the settler to its goal, the first dry standing spot beyond that water, at most max blocks away.
+    /// Null when there is no water ahead, no shore in reach, lava, or land that is not loaded.
+    /// </summary>
+    public Vec3d? FarShore(Entity entity, Vec3d goal, int max)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var from = entity.Pos.XYZ;
+        double dx = goal.X - from.X, dz = goal.Z - from.Z, dist = Math.Sqrt(dx * dx + dz * dz);
+        if (dist < 4) return null;
+        dx /= dist;
+        dz /= dist;
+        int baseY = (int)Math.Floor(from.Y);
+        var p = new BlockPos(entity.Pos.Dimension);
+        bool sawWater = false;
+        int steps = (int)Math.Min(max, dist + 2);
+        for (int i = 1; i <= steps; i++)
+        {
+            int x = (int)Math.Floor(from.X + dx * i), z = (int)Math.Floor(from.Z + dz * i);
+            if (ba.GetChunkAtBlockPos(x, baseY, z) == null) return null;
+            bool water = false;
+            for (int dy = 2; dy >= -3 && !water; dy--)
+            {
+                p.Set(x, baseY + dy, z);
+                var fluid = ba.GetBlock(p, BlockLayersAccess.Fluid);
+                if (!fluid.IsLiquid()) continue;
+                if (fluid.LiquidCode == "lava") return null;
+                water = true;
+            }
+            if (!sawWater)
+            {
+                if (water) sawWater = true;
+                else if (i > 8) return null;
+                continue;
+            }
+            if (water) continue;
+            for (int dy = -2; dy <= 3; dy++)
+            {
+                p.Set(x, baseY + dy, z);
+                if (IsDryStand(entity, p)) return new Vec3d(p.X + 0.5, p.Y, p.Z + 0.5);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// The dry standing spot for a settler in the water (0.200.0): the nearest, or of the near ones the one closest
     /// to where it was going. Null when there is none within the radius.
     /// </summary>

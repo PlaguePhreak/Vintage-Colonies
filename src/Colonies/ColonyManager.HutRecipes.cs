@@ -94,7 +94,7 @@ public partial class ColonyManager
     {
         ItemMatch mine = kind.IsMine;
         int count = CountItems(WarehouseContainers(colony), mine) + CountItems(HutStorage(colony, hut), mine);
-        if (worker != null) count += PackCount(worker, mine);
+        // Storage only (0.209.0, Aaron, bug 182): what the maker or any settler carries is not stock.
         return count;
     }
 
@@ -126,7 +126,7 @@ public partial class ColonyManager
         int count = made.StackSize;
         // New clothes are as good as new, as when a player makes them.
         if (made.Collectible.GetCollectibleInterface<IWearable>() != null) made.Attributes.SetFloat("condition", 1);
-        StoreHarvest(colony, hut, worker, new[] { made }, hut.HutPos);
+        StoreMade(colony, hut, worker, made, hut.HutPos);
         AddStat(hut, "crafted", count);
         return true;
     }
@@ -157,15 +157,28 @@ public partial class ColonyManager
         if (partNames.TryGetValue(key, out var name)) return name;
         name = FirstPart(part.Code);
         IEnumerable<CollectibleObject> all = part.Type == EnumItemClass.Block ? sapi.World.Blocks : sapi.World.Items;
+        int fits = 0;
         foreach (var c in all)
         {
             if (c?.Code == null || !WildcardUtil.Match(part.Code, c.Code)) continue;
             var stack = new ItemStack(c);
             if (!part.SatisfiesAsIngredient(stack, false)) continue;
-            name = stack.GetName();
-            break;
+            if (fits == 0) name = stack.GetName();
+            if (++fits > 1) break;
         }
+        // Several things fit (0.209.0, Aaron): "any log", "any axe", not the name of one example.
+        if (fits > 1) name = Lang.Get("createacolony:recipes-any", FirstPart(part.Code).Replace("*", "").Trim('-'));
         return partNames[key] = name;
+    }
+
+    /// <summary>
+    /// Every way a thing can be made, for its row (0.209.0, Aaron): the first recipe, then up to two other ways that
+    /// read differently ("1 Cattails, 1 Stick, or 1 Dry grass, 1 Stick"). The worker uses whichever it has the things for.
+    /// </summary>
+    public string RecipeWaysText(SawKind kind)
+    {
+        var ways = kind.Recipes.Select(RecipeInputsText).Distinct().Take(3).ToList();
+        return ways.Count <= 1 ? ways.FirstOrDefault() ?? "" : string.Join(Lang.Get("createacolony:recipes-or"), ways);
     }
 
     /// <summary>A line about what the hut crafts, for the hut window.</summary>

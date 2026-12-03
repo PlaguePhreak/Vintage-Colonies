@@ -112,7 +112,7 @@ public partial class ColonyManager
     {
         ItemMatch mine = kind.IsMine;
         int count = CountItems(WarehouseContainers(colony), mine) + CountItems(HutStorage(colony, hut), mine);
-        if (craftsman != null) count += PackCount(craftsman, mine);
+        // Storage only (0.209.0, Aaron, bug 182): what the maker or any settler carries is not stock.
         return count;
     }
 
@@ -147,8 +147,9 @@ public partial class ColonyManager
         if (TakeFromPack(colony, craftsman, kind.IsStone, 1) == null) return false;
         var made = kind.Piece.Clone();
         int count = made.StackSize;
-        AddToPack(colony, craftsman, made);
-        if (made.StackSize > 0) StoreHarvest(colony, hut, craftsman, new[] { made }, hut.HutPos);
+        // A head still to be hafted stays with him; a finished thing goes to the hut storage (0.209.0, bug 182).
+        if (kind.Assembly != null) AddToPack(colony, craftsman, made, toolBar: false);
+        if (made.StackSize > 0) StoreMade(colony, hut, craftsman, made, hut.HutPos);
         AddStat(hut, "knapped", count);
         return true;
     }
@@ -165,8 +166,7 @@ public partial class ColonyManager
         }
         var made = kind.Assembly.Output!.ResolvedItemStack!.Clone();
         int count = made.StackSize;
-        AddToPack(colony, craftsman, made);
-        if (made.StackSize > 0) StoreHarvest(colony, hut, craftsman, new[] { made }, hut.HutPos);
+        StoreMade(colony, hut, craftsman, made, hut.HutPos);
         AddStat(hut, "hafted", count);
         return true;
     }

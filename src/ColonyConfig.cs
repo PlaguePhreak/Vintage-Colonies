@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 16;
+    public const int CurrentConfigVersion = 17;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -54,6 +54,15 @@ public class ColonyConfig
     /// </summary>
     public float NoPickaxeSlowdown = 4f;
     /// <summary>
+    /// With no shovel a builder digs soil, sand and gravel by hand, this many times slower, as a player can (0.209.0,
+    /// bug 170). A shovel is still asked for. 0: they wait for a shovel as before.
+    /// </summary>
+    public float NoShovelSlowdown = 3f;
+    /// <summary>The Hunter skins any dead animal in its work area, whoever killed it (0.209.0, Aaron).</summary>
+    public bool HunterSkinsAnyKill = true;
+    /// <summary>A dead animal the hunters did not kill is left alone this many seconds first, so a player can take their own kill.</summary>
+    public int HunterLeavesKillsSeconds = 120;
+    /// <summary>
     /// How fast a settler is taken to get home, in blocks per real second, when working out how far out it may still
     /// go before bedtime (0.200.0). Lower is safer: the gatherer turns for home earlier.
     /// </summary>
@@ -62,6 +71,21 @@ public class ColonyConfig
     public double HomeMarginHours = 1.0;
     /// <summary>A settler who has been swimming this many seconds is set down on the nearest shore (0.200.0). 0: never.</summary>
     public int SwimRescueSeconds = 40;
+    /// <summary>A settler whose walk is stuck with water straight ahead swims across to the far shore (0.209.0, Aaron).</summary>
+    public bool SwimAcross = true;
+    /// <summary>The widest water, in blocks, a settler sets out to swim across.</summary>
+    public int SwimAcrossMaxBlocks = 96;
+    /// <summary>
+    /// This many stuck walks within LostOffLimitsRadius blocks of one spot, inside StuckPlaceHours game hours, put that
+    /// area off limits for the settler for the rest of the day and end the walk (0.209.0, bug 183). 0: off.
+    /// </summary>
+    public int StuckPlaceFails = 3;
+    public double StuckPlaceHours = 12;
+    /// <summary>
+    /// A settler stuck around one spot for this many game hours, FarOutRescueBlocks or more from home, is brought
+    /// home, whatever its work status says (0.209.0, Aaron: 2 game hours). 0: off.
+    /// </summary>
+    public double StuckRescueHours = 2;
     public float SleepEndHour = 6f;
     /// <summary>A settler that cannot find a path to its bed but is this close (blocks) gets into it anyway, instead of sleeping on the floor.</summary>
     public float BedFindWayRange = 16f;
@@ -466,15 +490,26 @@ public class ColonyConfig
     /// <summary>Food counts as low below this many full bellies (SaturationMax) per settler in the colony's chests.</summary>
     public double GathererRootsFoodDays = 2;
     /// <summary>The gatherer leaves a reed alone unless this many others grow within 4 blocks of it.</summary>
-    public int GathererRootsLeave = 2;
+    public int GathererRootsLeave = 6;
+    /// <summary>Every other reed of a patch is never dug up for its root, so about half of each patch stays for its tops (0.209.0).</summary>
+    public bool GathererRootsKeepHalf = true;
+    /// <summary>With no fire pit by its hut, the gatherer lays one itself from firewood to roast roots on (0.209.0).</summary>
+    public bool GathererLaysFirepit = true;
     /// <summary>
     /// The gatherer digs blue, fire and red clay and peat where it shows on the surface. Only the top block the
     /// world made is taken, so it never digs a pit.
     /// </summary>
     public bool GathererDigsClay = true;
 
-    /// <summary>Gatherers dig soil no closer than this many blocks to any colony building, so floors and paths stay (0.208.1).</summary>
-    public int GathererSoilKeepAway = 30;
+    /// <summary>
+    /// Gatherers dig soil only outside the colony's land claim or within this many blocks of its edge, so floors and
+    /// paths stay (0.209.0, Aaron; replaces the 30 blocks from buildings of 0.208.1).
+    /// </summary>
+    public int GathererSoilClaimEdge = 8;
+    /// <summary>While sticks are asked for, the gatherer breaks low leaves for them, as a player does (0.209.0).</summary>
+    public bool GathererBreaksLeaves = true;
+    /// <summary>While food is low the gatherer goes for food first, but every this-many-th thing it picks serves a request (0.209.0). 0: food only.</summary>
+    public int GathererRequestEvery = 3;
     /// <summary>
     /// When huts wait for dry grass the colony does not have, the gatherer cuts tall grass for it first, the way a
     /// knife does, so the grass grows back.
@@ -1040,7 +1075,8 @@ public class ColonyConfig
     public System.Collections.Generic.Dictionary<string, string[]> HutGathers = new()
     {
         ["forester"] = new[] { "game:log-*" },
-        ["gatherer"] = new[] { "game:drygrass", "game:stick", "game:flint", "game:stone-*", "game:clay-*", "game:peat*", "game:soil-*" },
+        ["gatherer"] = new[] { "game:drygrass", "game:stick", "game:flint", "game:stone-*", "game:clay-*", "game:peat*", "game:soil-*",
+            "game:cattailtops", "game:papyrustops", "game:cattailroot", "game:papyrusroot" },
         ["quarry"] = new[] { "game:rock-*", "game:stone-*" },
         ["miner"] = new[] { "game:ore-*", "game:stone-*" }
     };
@@ -1658,6 +1694,13 @@ public class ColonyConfig
     /// </summary>
     public double WorkerFetchesAfterHours = 1.0;
     /// <summary>
+    /// Workers fetch what their hut asked for from another hut's storage themselves, only what that hut can spare
+    /// (0.209.0, Aaron): straight away while the colony has no Courier.
+    /// </summary>
+    public bool WorkersFetchFromHuts = true;
+    /// <summary>With a Courier in the colony, a worker still goes to another hut himself after waiting this many game hours (0.209.0).</summary>
+    public double WorkerFetchesFromHutsHours = 24;
+    /// <summary>
     /// A settler with no job hut keeps what it picks up until its pack is full or it has carried it this many
     /// seconds, then takes it all to the warehouse in one trip (if the colony has one).
     /// </summary>
@@ -1897,6 +1940,11 @@ public class ColonyConfig
     public int MayorOrdersPerBuilder = 1;
     /// <summary>The Mayor puts down no new hut while this many huts have no worker and nobody is free (bugs 125, 135).</summary>
     public int MayorMaxUnstaffed = 1;
+    /// <summary>
+    /// With this many grown settlers or fewer, the Mayor also works a job: they keep planning, and are hired into a
+    /// hut like anyone else (0.209.0, Aaron). 0: the Mayor never works a job.
+    /// </summary>
+    public int MayorWorksUpToSettlers = 4;
     /// <summary>With this many settlers and requests waiting, the Mayor puts a Courier's Station down (bug 130). 0: off.</summary>
     public int MayorCourierAtSettlers = 4;
     /// <summary>Couriers bring at most this many full stacks of a thing nobody asked for to the warehouse (bug 138). 0: no limit.</summary>
@@ -2031,11 +2079,22 @@ public class ColonyConfig
         "15:church", "15:graveyard", "15:school", "15:archive", "15:barracks", "15:bakery", "15:fisher", "15:quarry", "15:stonemason", "15:tailor", "15:explorer", "15:composter", "15:fletcher", "15:apiary"
     };
 
-    public static string[] NewMayorBuildOrder() => new[]
+    /// <summary>The build order of 0.201.0 to 0.208.0 (Gatherer first, Charcoal Burner from 6, Smelter from 10), to tell a config nobody changed.</summary>
+    public static readonly string[] MayorBuildOrder208 =
     {
         "0:gatherer", "0:builder", "0:craftsman", "0:warehouse", "0:residence", "0:forester", "0:farmer", "0:cook", "0:potter", "0:courierstation",
         "6:hunter", "6:guardtower", "6:charcoalburner", "6:sawmill", "6:healer",
         "10:prospector", "10:miner", "10:smelter", "10:blacksmith", "10:market", "10:tavern", "10:chickencoop", "10:piggery", "10:shepherd", "10:butcher", "10:tannery",
+        "15:church", "15:graveyard", "15:school", "15:archive", "15:barracks", "15:bakery", "15:fisher", "15:quarry", "15:stonemason", "15:tailor", "15:explorer", "15:composter", "15:fletcher", "15:apiary"
+    };
+
+    /// <summary>Since 0.209.0 (Aaron): Builder first, Charcoal Burner from 4 settlers, Smelter from 6.</summary>
+    public static string[] NewMayorBuildOrder() => new[]
+    {
+        "0:builder", "0:gatherer", "0:craftsman", "0:warehouse", "0:residence", "0:forester", "0:farmer", "0:cook", "0:potter", "0:courierstation",
+        "4:charcoalburner",
+        "6:hunter", "6:guardtower", "6:sawmill", "6:healer", "6:smelter",
+        "10:prospector", "10:miner", "10:blacksmith", "10:market", "10:tavern", "10:chickencoop", "10:piggery", "10:shepherd", "10:butcher", "10:tannery",
         "15:church", "15:graveyard", "15:school", "15:archive", "15:barracks", "15:bakery", "15:fisher", "15:quarry", "15:stonemason", "15:tailor", "15:explorer", "15:composter", "15:fletcher", "15:apiary"
     };
     /// <summary>

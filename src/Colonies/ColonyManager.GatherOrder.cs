@@ -30,9 +30,15 @@ public partial class ColonyManager
     public List<string> GatherOrderNow(Colony colony, Building hut)
     {
         var order = GatherOrder(hut);
-        if (FoodDays(colony) < Config.MayorFoodDaysLow && order.Remove("food")) order.Insert(0, "food");
+        // Since 0.209.0 (Aaron): food first, but every third thing it picks serves what was asked for (sticks and so
+        // on), so the Craftsman is not left without while food is low.
+        bool requestTurn = Config.GathererRequestEvery > 0 && gatherPicks.GetValueOrDefault(hut.BuildingId) % Config.GathererRequestEvery == Config.GathererRequestEvery - 1;
+        if (FoodDays(colony) < Config.MayorFoodDaysLow && !requestTurn && order.Remove("food")) order.Insert(0, "food");
         return order;
     }
+
+    /// <summary>How many things each Gatherer's Hut's gatherer has picked since the world loaded.</summary>
+    readonly Dictionary<int, int> gatherPicks = new();
 
     /// <summary>Moves one kind up, down or to the top of the hut's collecting order. Returns a lang key on failure.</summary>
     public string? MoveGatherPriority(Colony colony, Building hut, string category, int move)
@@ -52,6 +58,7 @@ public partial class ColonyManager
         return kind switch
         {
             "fruit" or "mushroom" or "crop" or "root" => "food",
+            "leaf" => GatherRequests,
             "herb" => "herbs",
             "cutting" => "cuttings",
             "reed" => "reeds",

@@ -237,6 +237,17 @@ public partial class ColonyManager : ModSystem
             if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var crafts) && !crafts.Contains("baskettrap"))
                 config.HutRecipeOutputs["craftsman"] = crafts.Append("baskettrap").ToArray();
         }
+        if (config.ConfigVersion < 17)
+        {
+            // 0.209.0 (Aaron): roots are only dug from big reed patches.
+            if (config.GathererRootsLeave == 2) config.GathererRootsLeave = new ColonyConfig().GathererRootsLeave;
+            // Bug 181: the Gatherer is listed for reed tops and roots too ("no hut makes it" on the roof binding request).
+            config.HutGathers ??= new();
+            var gathered = config.HutGathers.GetValueOrDefault("gatherer") ?? Array.Empty<string>();
+            config.HutGathers["gatherer"] = gathered.Union(new ColonyConfig().HutGathers["gatherer"]).ToArray();
+            // Builder first in the build order, Charcoal Burner from 4 settlers, Smelter from 6 (bug 169, Aaron).
+            if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.MayorBuildOrder208)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 
@@ -419,6 +430,7 @@ public partial class ColonyManager : ModSystem
             TickRequests(colony, now);
             EnsureMinStock(colony);
             TidyToolRequests(colony);
+            TidyHutRequests(colony);
             DropStaleStatuses(colony);
             TrackBuildWaits(colony);
             TickSpareFuel(colony);

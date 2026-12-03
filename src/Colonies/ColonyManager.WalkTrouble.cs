@@ -122,6 +122,45 @@ public partial class ColonyManager
     {
         failedGoals.Remove(citizenId);
         offLimits.Remove(citizenId);
+        stuckPlaces.Remove(citizenId);
+        stuckWatch.Remove(citizenId);
+    }
+
+    /// <summary>Where each settler's walks got stuck lately, and when (game hours). Kept in memory only.</summary>
+    readonly Dictionary<int, List<(Vec3d At, double Hours)>> stuckPlaces = new();
+
+    /// <summary>
+    /// Counts a stuck walk by where the settler stands (0.209.0, bug 183: the Gatherer stood at one lake shore with a
+    /// new goal behind it each time, so the count per goal always started again). After StuckPlaceFails of them within
+    /// LostOffLimitsRadius blocks, the area is off limits for the rest of the day and this goal is given up for a
+    /// day. True when that happened: the walk should end now.
+    /// </summary>
+    public bool NoteStuckPlace(Colony? colony, CitizenRecord citizen, Entity entity, Vec3d? goal)
+    {
+        if (Config.StuckPlaceFails <= 0) return false;
+        var here = entity.Pos.XYZ;
+        if (IsOwnPlace(colony, citizen, here)) return false;
+        var home = citizen.HomeBedPos?.ToVec3d() ?? colony?.TownHallPos.ToVec3d();
+        double r = Config.LostOffLimitsRadius;
+        if (home != null && here.SquareDistanceTo(home) < r * r * 4) return false;
+        double hours = sapi.World.Calendar.TotalHours, days = sapi.World.Calendar.TotalDays;
+        if (!stuckPlaces.TryGetValue(citizen.CitizenId, out var list)) stuckPlaces[citizen.CitizenId] = list = new();
+        list.RemoveAll(s => hours - s.Hours > Math.Max(1, Config.StuckPlaceHours));
+        list.Add((here.Clone(), hours));
+        if (list.Count > 24) list.RemoveAt(0);
+        if (list.Count(s => s.At.SquareDistanceTo(here) <= r * r) < Config.StuckPlaceFails) return false;
+        list.RemoveAll(s => s.At.SquareDistanceTo(here) <= r * r);
+        // Off limits until the next morning.
+        offLimits[citizen.CitizenId] = (here.Clone(), Math.Floor(days) + 1 + 6.0 / 24);
+        if (goal != null && FailedGoalAt(citizen.CitizenId, goal, true) is { } f)
+        {
+            f.Fails = f.Helps = 0;
+            f.LastHours = hours;
+            f.GivenUpUntilDays = days + Math.Max(0.05, Config.WalkGiveUpDays);
+        }
+        NoteWalk(citizen, entity, "Walking", "stuck here " + Config.StuckPlaceFails + " times, area off limits for the day", goal);
+        if (PathDebug) Mod.Logger.Notification("[pathing] {0} got stuck {1} times around {2}: off limits for the day, gives up on {3}", citizen.Name, Config.StuckPlaceFails, here.AsBlockPos, goal?.AsBlockPos.ToString() ?? "its goal");
+        return true;
     }
 
     /// <summary>
@@ -134,6 +173,7 @@ public partial class ColonyManager
         var f = FailedGoalAt(citizen.CitizenId, goal, true)!;
         f.Fails++;
         f.LastHours = sapi.World.Calendar.TotalHours;
+        if (mayGiveUp && NoteStuckPlace(colony, citizen, entity, goal)) return "gave up, area off limits";
         if (f.Fails < Math.Max(1, Config.WalkFailsBeforeHelp)) return "no way";
         f.Fails = 0;
         if (mayGiveUp && f.Helps >= Math.Max(0, Config.WalkHelpsBeforeGiveUp))

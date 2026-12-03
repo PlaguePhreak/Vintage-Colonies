@@ -474,6 +474,8 @@ public partial class ColonyNetwork : ModSystem
         if (citizen.IsChild && job.Length > 0) return "createacolony:child-no-job";
         if (job.Length > 0 && Manager.IncapableOfJob(citizen, job) != null) return "createacolony:job-incapable";
         if (job == Jobs.Bailiff && Manager.BailiffOf(colony) is { } other && other != citizen) return "createacolony:bailiff-taken";
+        // A Mayor who also works a job (0.209.0) gives way when a player names someone Mayor by hand.
+        if (job == Jobs.Mayor && colony.WorkingMayorId != 0 && !colony.Citizens.Exists(c => c.Alive && c.JobCode == Jobs.Mayor)) colony.WorkingMayorId = 0;
         if (job == Jobs.Mayor && Manager.MayorOf(colony) is { } mayor && mayor != citizen) return "createacolony:mayor-taken";
         if (citizen.JobCode != (job.Length == 0 ? null : job)) citizen.WorkplacePos = null;
         citizen.JobCode = job.Length == 0 ? null : job;
@@ -794,7 +796,8 @@ public partial class ColonyNetwork : ModSystem
                 Have = Manager.RecipeStock(colony, building, kind, worker),
                 Clay = recipe.InputCount,
                 Name = Lang.Get("createacolony:recipes-row", recipe.Output.StackSize, kind.Sample.GetName()),
-                Detail = Lang.Get(recipe.CustomId != 0 ? "createacolony:recipes-from-taught" : "createacolony:recipes-from", Manager.RecipeInputsText(recipe))
+                Detail = Lang.Get(recipe.CustomId != 0 ? "createacolony:recipes-from-taught" : "createacolony:recipes-from",
+                    recipe.CustomId != 0 ? Manager.RecipeInputsText(recipe) : Manager.RecipeWaysText(kind))
             });
         }
         foreach (var taught in Manager.TaughtRecipes(colony, building.Type))

@@ -218,7 +218,7 @@ public partial class ColonyManager
     {
         ItemMatch mine = kind.IsMine;
         int count = CountItems(WarehouseContainers(colony), mine) + CountItems(HutStorage(colony, hut), mine);
-        if (smith != null) count += PackCount(smith, mine);
+        // Storage only (0.209.0, Aaron, bug 182): what the maker or any settler carries is not stock.
         return count;
     }
 
@@ -307,13 +307,16 @@ public partial class ColonyManager
         if (PackCount(smith, kind.IsIngot) < kind.Ingots) return false;
         TakeFromPack(colony, smith, kind.IsIngot, kind.Ingots);
         var made = kind.Piece.Clone();
+        bool finished = kind.Assembly == null;
         if (kind.Assembly != null && kind.Handle != null && TakeFromPack(colony, smith, kind.IsHandle, Math.Max(1, kind.Handle.Quantity)) != null)
         {
             made = kind.Assembly.Output!.ResolvedItemStack!.Clone();
+            finished = true;
         }
         int count = made.StackSize;
-        AddToPack(colony, smith, made);
-        if (made.StackSize > 0) StoreHarvest(colony, hut, smith, new[] { made }, hut.HutPos);
+        // A head without its handle stays with the smith as before; a finished thing goes to the hut storage (0.209.0, bug 182).
+        if (!finished) AddToPack(colony, smith, made, toolBar: false);
+        if (made.StackSize > 0) StoreMade(colony, hut, smith, made, hut.HutPos);
         AddStat(hut, kind.FromBloom ? "blooms-hammered" : "smithed", count);
         return true;
     }

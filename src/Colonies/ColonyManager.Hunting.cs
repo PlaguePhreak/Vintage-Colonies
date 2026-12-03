@@ -81,10 +81,31 @@ public partial class ColonyManager
     }
 
     /// <summary>A carcass this hut's hunter killed that still has things on it, nearest first.</summary>
-    public Entity? HunterCarcass(Colony colony, Building hut, Vec3d from, System.Func<long, bool> skip) =>
-        sapi.World.GetEntitiesAround(from, 40, 16, e => !skip(e.EntityId) && Skinnable(e) && e.WatchedAttributes.GetString(HuntedByAttr) == colony.ColonyId)
+    /// <remarks>
+    /// Since 0.209.0 (Aaron): any dead animal in the hut's work area too, whoever killed it (settlers fighting back,
+    /// guards, the player), once it has lain for HunterLeavesKillsSeconds and no other settler is on its way to it.
+    /// </remarks>
+    public Entity? HunterCarcass(Colony colony, Building hut, Vec3d from, System.Func<long, bool> skip, long hunterId = 0)
+    {
+        long now = sapi.World.ElapsedMilliseconds;
+        int r = GatherRadius(hut);
+        var center = hut.HutPos.ToVec3d().Add(0.5, 0, 0.5);
+        if (carcassSeen.Count > 500) carcassSeen.Clear();
+        bool Mine(Entity e)
+        {
+            if (e.WatchedAttributes.GetString(HuntedByAttr) == colony.ColonyId) return true;
+            if (!Config.HunterSkinsAnyKill || e.Pos.HorDistanceTo(center) > r || !CanWorkAt(colony, e.Pos.AsBlockPos)) return false;
+            if (carcassClaims.TryGetValue(e.EntityId, out var c) && c.By != hunterId && c.Until >= now) return false;
+            if (!carcassSeen.TryGetValue(e.EntityId, out long since)) carcassSeen[e.EntityId] = since = now;
+            return now - since >= Config.HunterLeavesKillsSeconds * 1000L;
+        }
+        return sapi.World.GetEntitiesAround(from, 40, 16, e => !skip(e.EntityId) && Skinnable(e) && Mine(e))
             .OrderBy(e => e.Pos.SquareDistanceTo(from))
             .FirstOrDefault();
+    }
+
+    /// <summary>When (world ms) the hunters first saw each dead animal that was not their own kill.</summary>
+    readonly Dictionary<long, long> carcassSeen = new();
 
     /// <summary>A hunter strikes an animal; returns true when it died.</summary>
     public bool HunterStrike(Colony colony, CitizenRecord citizen, Building hut, EntityAgent hunter, Entity prey)

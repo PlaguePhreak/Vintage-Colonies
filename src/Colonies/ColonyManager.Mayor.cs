@@ -34,7 +34,47 @@ public partial class ColonyManager
 
     /// <summary>The colony's Mayor, or null.</summary>
     public CitizenRecord? MayorOf(Colony colony) =>
-        colony.Citizens.Find(c => c.Alive && !c.Visitor && !c.IsChild && c.JobCode == Jobs.Mayor);
+        colony.Citizens.Find(c => c.Alive && !c.Visitor && !c.IsChild && c.JobCode == Jobs.Mayor)
+        ?? (colony.WorkingMayorId != 0 ? colony.Citizens.Find(c => c.Alive && !c.Visitor && !c.IsChild && c.CitizenId == colony.WorkingMayorId) : null);
+
+    /// <summary>
+    /// A small colony cannot spare a settler (0.209.0, Aaron; test 5 stood still because the Mayor left the Forester's
+    /// Hut empty): with MayorWorksUpToSettlers grown settlers or fewer the Mayor stays Mayor but is free to be hired
+    /// into a hut like anyone else. Once the colony is bigger, the Mayor goes back to being Mayor only.
+    /// </summary>
+    void TickWorkingMayor(Colony colony)
+    {
+        int limit = Config.MayorWorksUpToSettlers;
+        int adults = colony.Citizens.Count(c => c.Alive && !c.Visitor && !c.IsChild);
+        var working = colony.WorkingMayorId != 0 ? colony.Citizens.Find(c => c.CitizenId == colony.WorkingMayorId) : null;
+        if (working != null && (!working.Alive || working.JobCode == Jobs.Mayor))
+        {
+            colony.WorkingMayorId = 0;
+            working = null;
+            MarkDirty(colony);
+        }
+        if (limit > 0 && adults <= limit)
+        {
+            if (working != null || colony.Citizens.Find(c => c.Alive && !c.Visitor && !c.IsChild && c.JobCode == Jobs.Mayor) is not { } mayor) return;
+            colony.WorkingMayorId = mayor.CitizenId;
+            mayor.JobCode = null;
+            mayor.WorkplacePos = null;
+            mayor.JobSetByPlayer = false;
+            LogEvent(colony, "event-mayor-works", mayor.Name);
+            MarkDirty(colony);
+        }
+        else if (working != null)
+        {
+            // Big enough now: Mayor only again; the hut gets another worker.
+            working.JobCode = Jobs.Mayor;
+            working.WorkplacePos = null;
+            working.JobSetByPlayer = true;
+            EndLoan(working);
+            colony.WorkingMayorId = 0;
+            LogEvent(colony, "event-mayor-only", working.Name);
+            MarkDirty(colony);
+        }
+    }
 
     /// <summary>
     /// The Mayor whose planning runs. Since 0.201.0 (Aaron) that is any living Mayor: planning carries on while they are
@@ -82,6 +122,7 @@ public partial class ColonyManager
 
     void TickMayor(Colony colony, double now)
     {
+        TickWorkingMayor(colony);
         var mayor = MayorOnDuty(colony);
         if (mayor == null) return;
         double hours = now * sapi.World.Calendar.HoursPerDay;

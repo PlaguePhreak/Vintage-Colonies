@@ -34,6 +34,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>How close the worker must stand to work on the target.</summary>
     protected float workRange = 2.5f;
     protected long nextSearchMs;
+    long nextToolTidyMs;
     protected int hutId;
     bool walking;
     float workTime;
@@ -138,6 +139,15 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             return Wait();
         }
 
+        // Makers carry only what their job uses (0.209.0, bug 182): tools left on the tool bar go into the pack, and
+        // from there to the hut storage with the next deposit.
+        if (Jobs.MakesTools(Job) && entity.World.ElapsedMilliseconds >= nextToolTidyMs)
+        {
+            nextToolTidyMs = entity.World.ElapsedMilliseconds + 60_000;
+            var recipeTools = manager.HutRecipeKinds(colony, hut.Type).SelectMany(k => k.Recipes).SelectMany(r => new[] { r.Tool, r.Tool2 }).Where(t => t != null).ToList();
+            manager.ClearUnusedTools(colony, citizen, s => IsMyTool(s) || AlsoKeeps(s) || IsRecipeTool(s) || recipeTools.Any(t => t!.SatisfiesAsIngredient(s, false)));
+        }
+
         if (PlanFirst(colony, citizen, hut)) return true;
 
         // Hands full: take the harvest home first.
@@ -214,10 +224,20 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 if (r.CustomId != 0 && FetchTaughtTool(colony, citizen, hut, storage, want, r)) return true;
                 // The tool must be carried already; the worker never fetches one just for a game recipe.
                 if (!m.CarriesTool(citizen, r.Tool, Hand?.Itemstack) || !m.CarriesTool(citizen, r.Tool2, Hand?.Itemstack)) continue;
+                // Bug 180 (0.209.0): only fetch when pack and hut storage together hold every input for at least one
+                // batch. With 4 soil for a 6-soil recipe the Craftsman fetched 4, could not craft, put them back and
+                // fetched them again, 11089 times. Less than a batch counts as missing and is asked for below.
+                int can = batches;
                 foreach (var (part, quantity) in r.Inputs)
                 {
                     ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
-                    int missing = quantity * batches - m.PackCount(citizen, fits);
+                    can = System.Math.Min(can, (m.PackCount(citizen, fits) + m.CountItems(storage, fits)) / System.Math.Max(1, quantity));
+                }
+                if (can < 1) continue;
+                foreach (var (part, quantity) in r.Inputs)
+                {
+                    ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
+                    int missing = quantity * can - m.PackCount(citizen, fits);
                     if (missing <= 0) continue;
                     var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && fits(s.Itemstack)));
                     if (chest == null || m.PackFull(citizen)) continue;

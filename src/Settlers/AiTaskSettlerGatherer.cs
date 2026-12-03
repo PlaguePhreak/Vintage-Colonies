@@ -54,6 +54,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     /// <summary>What it does at the fire pit it walks to: put roots on, or take roasted ones off.</summary>
     enum FireWork { None, Cook, Collect }
     FireWork fireWork;
+    long nextPitTryMs;
 
     /// <summary>
     /// Roasting roots (ColonyManager.Roots.cs): roasted roots on the fire pit by the hut are taken off first. While
@@ -64,7 +65,19 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         var m = manager!;
         fireWork = FireWork.None;
         roasting = false;
-        if (!m.Config.GathererDigsRoots || m.HomeFirepit(colony, hut) is not { } pit || IsUnreachable(pit.Pos)) return false;
+        if (!m.Config.GathererDigsRoots) return false;
+        var pit = m.HomeFirepit(colony, hut);
+        if (pit == null)
+        {
+            // No fire pit by the hut (0.209.0, Aaron): with roots to roast and food low, it lays one itself from
+            // firewood, as a player does. Nobody else places one in a new colony, so roots were never cooked.
+            if (entity.World.ElapsedMilliseconds < nextPitTryMs || !m.FoodLow(colony, entity)) return false;
+            nextPitTryMs = entity.World.ElapsedMilliseconds + 60_000;
+            bool hasRoots = m.PackCount(citizen, m.IsCookableRoot) > 0 || storage.Any(c => c.Inventory.Any(s => !s.Empty && m.IsCookableRoot(s.Itemstack)));
+            if (!hasRoots || !m.SetUpFirepit(colony, hut, citizen)) return false;
+            pit = m.HomeFirepit(colony, hut);
+        }
+        if (pit == null || IsUnreachable(pit.Pos)) return false;
         workRange = 2.5f;
         if (ColonyManager.FireHasFood(pit) && pit.inputSlot.Empty)
         {

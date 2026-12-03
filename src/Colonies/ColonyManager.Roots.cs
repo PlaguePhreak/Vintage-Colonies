@@ -69,6 +69,8 @@ public partial class ColonyManager
     bool DigsRoots(Colony colony, BlockPos pos)
     {
         if (!Config.GathererDigsRoots || !foodLow.TryGetValue(colony.ColonyId, out var food) || !food.Low) return false;
+        // About half of every patch stays (0.209.0, Aaron): a dug reed gives no more tops, so every other one is left.
+        if (Config.GathererRootsKeepHalf && ((pos.X + pos.Z) & 1) != 0) return false;
         var ba = sapi.World.BlockAccessor;
         int others = 0;
         var at = new BlockPos(0);

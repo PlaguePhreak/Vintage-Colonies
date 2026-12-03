@@ -190,6 +190,16 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (toolNeed.Type == EnumTool.Pickaxe && manager.ClearsStoneByHand(colony))
         {
             slowWork = true;
+            slowFactor = System.Math.Max(1f, manager.Config.NoPickaxeSlowdown);
+            return null;
+        }
+        // No shovel (0.209.0, bug 170): soil, sand and gravel are dug by hand, slower, as a player can. One is still
+        // asked for. The first dig of a new colony used to wait for a shovel nobody could make yet.
+        if (toolNeed.Type == EnumTool.Shovel && manager.Config.NoShovelSlowdown > 0)
+        {
+            manager.EnsureToolRequest(colony, order, hut, toolNeed);
+            slowWork = true;
+            slowFactor = System.Math.Max(1f, manager.Config.NoShovelSlowdown);
             return null;
         }
 
@@ -259,6 +269,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
     const long AskEveryMs = 60_000;
     /// <summary>Clearing stone by hand, without a pickaxe: slower.</summary>
     bool slowWork;
+    float slowFactor = 1f;
 
     bool StashAt(Colony colony, Building hut)
     {
@@ -416,7 +427,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
                     workAnim = PlayShapeAnimation(WorkAnimationCode(colony), "build");
                 }
                 workTime += dt;
-                if (workTime < manager!.Config.BuilderSecondsPerBlock * manager.WorkTimeFactor(colony, citizen) * (slowWork ? System.Math.Max(1f, manager.Config.NoPickaxeSlowdown) : 1f)) return true;
+                if (workTime < manager!.Config.BuilderSecondsPerBlock * manager.WorkTimeFactor(colony, citizen) * (slowWork ? slowFactor : 1f)) return true;
                 int before = entity.World.BlockAccessor.GetBlock(target).Id;
                 Work(colony, citizen);
                 StopWorkAnimation();
@@ -572,11 +583,11 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         {
             var toolNeed = manager.ToolNeededAt(colony, buildStep, target);
             var hand = Hand;
-            if (toolNeed != null && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return;
+            if (toolNeed != null && !slowWork && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return; // slowWork: by hand (stone with no pickaxe, soil with no shovel)
             manager.BreakForBuild(colony, hut, target);
             manager.GainWorkXp(colony, citizen, Jobs.Builder);
             // Every block cleared wears the tool down; a broken tool sends the builder back for another.
-            if (toolNeed != null && hand?.Itemstack != null)
+            if (toolNeed != null && hand?.Itemstack != null && ColonyManager.ToolFits(hand.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier))
             {
                 hand.Itemstack.Collectible.DamageItem(entity.World, entity, hand);
                 SyncHand(); // a tool that just broke must vanish from the model too
@@ -663,11 +674,11 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (entity.World.BlockAccessor.GetBlock(target).Id == 0) return;
         var toolNeed = manager!.ToolNeededAt(colony, buildStep, target);
         var hand = Hand;
-        if (toolNeed != null && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return;
+        if (toolNeed != null && !slowWork && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return; // slowWork: by hand (stone with no pickaxe, soil with no shovel)
         manager.BreakForBuild(colony, hut, target);
         manager.GainWorkXp(colony, citizen, Jobs.Builder);
         manager.AddStat(hut, "blocks-removed");
-        if (toolNeed != null && hand?.Itemstack != null)
+        if (toolNeed != null && hand?.Itemstack != null && ColonyManager.ToolFits(hand.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier))
         {
             hand.Itemstack.Collectible.DamageItem(entity.World, entity, hand);
             SyncHand();
@@ -682,11 +693,11 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (order == null || hut == null) return;
         var toolNeed = manager.ToolNeededAt(colony, buildStep, target);
         var hand = Hand;
-        if (toolNeed != null && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return;
+        if (toolNeed != null && !slowWork && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return; // slowWork: by hand (stone with no pickaxe, soil with no shovel)
         manager.TakeDownTraderBlock(colony, order, hut, target);
         manager.GainWorkXp(colony, citizen, Jobs.Builder);
         manager.AddStat(hut, "blocks-removed");
-        if (toolNeed != null && hand?.Itemstack != null)
+        if (toolNeed != null && hand?.Itemstack != null && ColonyManager.ToolFits(hand.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier))
         {
             hand.Itemstack.Collectible.DamageItem(entity.World, entity, hand);
             SyncHand();

@@ -60,6 +60,9 @@ public static class BlueprintStyles
     /// <summary>The pack for buildings and players with none (or one that no longer exists).</summary>
     public const string Default = MedievalOak;
 
+    /// <summary>The pack a player starts with before picking one (0.209.0): Aaron's smallest, simplest builds, shown as "Default Test1".</summary>
+    public const string NewPlayerPack = TestBuilds1;
+
     public static bool Exists(string? style) => style != null && System.Array.IndexOf(All, style) >= 0;
 
     public static string Normalize(string? style) => Exists(style) ? style! : Default;

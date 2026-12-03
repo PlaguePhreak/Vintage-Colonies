@@ -165,7 +165,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         int carried = m.PackCount(citizen, ColonyManager.IsCarcass);
         // Carrying a full load of carcasses, or nothing else of its own to pick up: off to the butcher.
         if (carried > 0 && forButcher
-            && (carried >= System.Math.Max(1, m.Config.CarcassLoad) || m.PackFull(citizen) || m.HunterCarcass(colony, hut, entity.Pos.XYZ, LetGo) is not { } next || !m.ForTheButcher(colony, next)))
+            && (carried >= System.Math.Max(1, m.Config.CarcassLoad) || m.PackFull(citizen) || m.HunterCarcass(colony, hut, entity.Pos.XYZ, LetGo, entity.EntityId) is not { } next || !m.ForTheButcher(colony, next)))
         {
             skinning = false;
             workRange = 2f;
@@ -189,7 +189,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             onPest = true;
         }
         // Its own kills next, before they rot: whole for the butcher, else skinned.
-        if (!onPest && !m.PackFull(citizen) && m.HunterCarcass(colony, hut, entity.Pos.XYZ, LetGo) is { } carcass
+        if (!onPest && !m.PackFull(citizen) && m.HunterCarcass(colony, hut, entity.Pos.XYZ, LetGo, entity.EntityId) is { } carcass
             && (knife || forButcher && m.ForTheButcher(colony, carcass)))
         {
             skinning = true;

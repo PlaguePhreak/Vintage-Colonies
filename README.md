@@ -12,9 +12,26 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Test 5 fixes in one patch (0.209.0)
+
+Asked for by Aaron on 3 Dec 2026, in the middle of test 5 ("build all of the fixes into 1 patch now"). The list and his answers are in the Test world 5 document (https://claude.ai/artifact/7YUZWuNs6C7NiehLckXn9S). It includes 0.208.1 and 0.208.2 below, which are approved with it. Not tested in game yet.
+
+- **Fetching.** With no Courier, every worker fetches what its hut asked for from the warehouse or from what another hut can spare, straight away. With a Courier it waits 1 game hour for the warehouse and a full game day for other huts (config `WorkersFetchFromHuts`, `WorkerFetchesFromHutsHours`).
+- **Requests tidy up.** A build request for something the build no longer needs is closed (the builder no longer waits on old soil). A hut's own request closes once its storage holds enough. A maker only walks to fetch when there is enough for one whole batch.
+- **Makers store what they make.** Tools go into the hut's storage, never onto the maker's tool bar, and makers hand back tools that are not for their own job. "Keep a minimum" counts storage only (hut and warehouse), not what settlers carry.
+- **Gatherer.** Digs soil only at the edge of the land claim or outside it, never beside a building, and stops once enough is on hand. Breaks low leaves for sticks when sticks are asked for. When food is low it still does food first, but every third trip serves the oldest open request. Leaves more roots in the ground (6 near each one dug, config `GathererRootsLeave`). Lays its own fire pit to roast roots when there is none. Reed tops and roots are things the Gatherer's Hut gathers, so the report no longer says "no hut makes it".
+- **Walking.** A settler stuck at a shore swims straight across (config `SwimAcross`). Three stuck walks in the same area put it off limits until the next morning. A settler stuck far from home for 2 game hours is brought home, whatever its status (config `StuckRescueHours`).
+- **Builder.** Digs soil by hand, slowly, when there is no shovel (it still asks for one).
+- **Hunter.** Skins any dead animal left lying in its work area, not only its own kills.
+- **Mayor.** In a colony of 4 settlers or fewer the Mayor also takes a worker job (config `MayorWorksUpToSettlers`). The Mayor builds the Builder's Hut first, the Charcoal Burner from 4 settlers and the Smelter from 6.
+- **Recipes tab.** A part that several things fit says "any" instead of showing one example.
+- **Quests.** A quest that was ready once stays ready to claim, even if the item has left your inventory. Quests that take the items when claimed are unchanged.
+- **Packs.** "Test Builds1" is now called "Default Test1" and is the pack new players start with.
+- Config version 17.
+
 ## Ask for everything at once (0.208.1, 0.208.2)
 
-**Not approved yet.** Built before Aaron asked for fixes as a document only. Not installed; waits for his yes.
+Approved by Aaron on 3 Dec 2026 as part of 0.209.0. The 30 block soil rule was replaced in 0.209.0 by the land claim edge rule.
 
 - 0.208.2: the Blacksmith asks for fuel with its ingots and handles, the Baker and Cook ask for firewood ahead, the Tanner asks for hides, tanning supplies and a bucket together, the Sawyer asks for the wood the warehouse has even when another part is missing.
 - Huts ask for all they need in one go. The Primitive Craftsman asks for stone and sticks together, the Smelter asks for crucible, molds, fuel and ore together, and a hut with crafting recipes (taught ones too) asks for every part even when the colony has none yet.
@@ -28,7 +45,7 @@ Asked for by Aaron on 3 Dec 2026 (design: https://claude.ai/artifact/3ahypbLuYJc
 - **The Hunter uses traps.** The hunter sets the game's own basket traps 60 to 100 blocks from the Hunter's Hut, baits them with vegetables, grain or fruit from the hut or the warehouse, and walks round them every 12 game hours. A caught animal is killed on the spot and skinned (or taken to the butcher) like any kill. A trap that shut empty is baited again; a broken one is cleared away. The hut keeps 4 traps out (config `HunterTraps`, 0 turns it off) and asks for more; the Primitive Craftsman makes them. A hunter with traps works without a weapon and only hunts once it has one. Only traps the hunter placed are touched. The hut window shows the traps and their state.
 - **Bigger work areas.** The Hunter, Gatherer, Prospector, Fisher and Miner work 200 blocks out by default; the Forester starts near its hut and goes out to 200 when trees run out. Far trips reach 300. Farms and huts that work beside their own equipment are unchanged.
 - **The Mayor builds without a design.** A building the colony's pack has no design for goes down as a plain block and counts as done (config `MayorBuildsWithoutDesign`). A home gets up to 2 beds from storage beside its block.
-- **Test Builds1 pack.** Level 1 of the Town Hall, Builder's Hut, Gatherer's Hut, Primitive Craftsman, Warehouse, Residence, Cook's Hut, Farmer's Hut and Forester's Hut, imported from Aaron's exports as they are.
+- **Test Builds1 pack (called Default Test1 since 0.209.0).** Level 1 of the Town Hall, Builder's Hut, Gatherer's Hut, Primitive Craftsman, Warehouse, Residence, Cook's Hut, Farmer's Hut and Forester's Hut, imported from Aaron's exports as they are.
 
 ## A colony that can start (0.207.0)
 
@@ -40,7 +57,7 @@ From the one big document after test 4 (https://claude.ai/artifact/7PrjkWB4vH5Y7
 - **Food.** The food number counts only food in storage, not bellies. The Gatherer puts food first while stored food is low.
 - **Recall** stops what the settler was doing, so it stays home instead of walking back out.
 - **Town Hall block.** The front of the desk faces the player who places it.
-- **New pack: Test Builds1.** Aaron's new set of builds, picked on the wand's Change pack tab. Buildings it does not have place just their hut block.
+- **New pack: Test Builds1 (called Default Test1 since 0.209.0).** Aaron's new set of builds, picked on the wand's Change pack tab. Buildings it does not have place just their hut block.
 - **Small things.** The report no longer prints a surname twice. Long Town Hall log rows wrap instead of overlapping. A Requests row says when the item is in another hut and the builder fetches it. A church service with no clergy left no longer errors.
 
 ## Fixes after the third test: a colony that starts by itself (0.206.0)

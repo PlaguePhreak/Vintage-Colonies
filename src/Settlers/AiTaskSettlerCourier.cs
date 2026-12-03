@@ -149,16 +149,16 @@ public class AiTaskSettlerCourier : SettlerTaskBase
             }
             manager.ReleaseRequest(colony, own);
         }
-        if (manager!.OverdueOwnRequest(colony, citizen) is not { } mine) return false;
-        var source = manager.SoonestToSpoil(manager.WarehouseContainers(colony), ColonyManager.Matcher(mine.ItemCode));
-        if (source == null) return false;
+        if (manager!.OverdueOwnRequest(colony, citizen) is not { } found) return false;
+        var mine = found.Request;
         manager.LeaseAlong(colony, mine, citizen);
         requestId = mine.RequestId;
         selfFetch = true;
-        pickupFilter = _ => true;
-        if (manager.PathDebug) manager.Mod.Logger.Notification("[requests] {0}: {1} waited over {2:0.#} h for {3}, the warehouse has it and no courier came, so goes for it",
-            mine.RequestId, citizen.Name, manager.Config.WorkerFetchesAfterHours, mine.ItemCode);
-        return Go(Step.Pickup, source.Pos);
+        fromHut = found.FromHut;
+        pickupFilter = found.FromHut ? found.Take : _ => true;
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[requests] {0}: {1} goes for {2} himself, from {3}",
+            mine.RequestId, citizen.Name, mine.ItemCode, found.FromHut ? "another hut's storage" : "the warehouse");
+        return Go(Step.Pickup, found.Source.Pos);
     }
 
     bool Plan(Colony colony, CitizenRecord citizen)
