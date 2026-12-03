@@ -321,7 +321,7 @@ public class ColonyReportSystem : ModSystem
         {
             foreach (var c in colony.Citizens)
             {
-                sb.AppendLine($"- {c.Name} {c.Surname} (id {c.CitizenId}), job {c.JobCode ?? "none"}");
+                sb.AppendLine($"- {c.Name} (id {c.CitizenId}), job {c.JobCode ?? "none"}");
                 try
                 {
                     if (manager.WorkerStatus.TryGetValue(c.CitizenId, out var status)) sb.AppendLine("    Status: " + status);

@@ -213,8 +213,8 @@ public partial class ColonyManager
     readonly Dictionary<string, (long Ms, double Days)> foodDays = new();
 
     /// <summary>
-    /// Days of food (0.205.0): everything settlers could eat in the colony's chests, plus what is in their bellies, in
-    /// days for everyone. Worked out again every minute. A large number when nobody can be asked (no settler loaded).
+    /// Days of food (0.205.0): everything settlers could eat in the colony's chests, in days for everyone
+    /// (bellies do not count since 0.207.0). Worked out again every minute. A large number when nobody can be asked (no settler loaded).
     /// </summary>
     public double FoodDays(Colony colony)
     {
@@ -224,7 +224,8 @@ public partial class ColonyManager
         var eater = people.Select(c => sapi.World.GetEntityById(c.EntityId) as Vintagestory.API.Common.EntityAgent).FirstOrDefault(e => e != null);
         if (people.Count == 0 || eater == null) return 99;
         double perDay = people.Count * Math.Max(1f, Config.HungerPerDay);
-        double have = people.Sum(c => Math.Max(0, (double)c.Saturation));
+        // Only food in storage counts (0.207.0, bug 168): what is already in bellies is not food anyone can take.
+        double have = 0;
         foreach (var container in FindBlockEntities<BlockEntityContainer>(colony))
         {
             foreach (var slot in container.Inventory)

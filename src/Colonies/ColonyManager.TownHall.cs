@@ -3,6 +3,7 @@ using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Config;
+using Vintagestory.GameContent;
 
 namespace CreateAColony.Colonies;
 
@@ -38,6 +39,9 @@ public partial class ColonyManager
         if (!citizen.Alive || citizen.IsDowned) return "createacolony:bad-citizen";
         if (sapi.World.GetEntityById(citizen.EntityId) is not EntityAgent { Alive: true } entity) return "createacolony:recall-not-loaded";
         var spot = FreeSpotNear(entity, colony.TownHallPos.UpCopy(), 3) ?? Beside(colony.TownHallPos);
+        // The walk it was on is dropped first (0.207.0): a recalled settler kept its old far-away goal and set
+        // straight off back to it (Aaron, test 4). The rescue of lost settlers already does this.
+        entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.StopTasks();
         entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
         // A fresh start: nothing is off limits or given up any more (0.200.0).
         ForgetWalkTrouble(citizen.CitizenId);

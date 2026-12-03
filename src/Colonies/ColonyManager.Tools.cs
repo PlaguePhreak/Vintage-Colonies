@@ -121,12 +121,18 @@ public partial class ColonyManager
     /// A chest away from the settler's own hut that holds a tool it needs (0.201.0): the Town Hall's storage first,
     /// then the warehouse. Workers go and take it instead of waiting for a courier.
     /// </summary>
-    public BlockEntityContainer? SpareToolChest(Colony colony, System.Func<ItemStack, bool> isTool)
+    public BlockEntityContainer? SpareToolChest(Colony colony, System.Func<ItemStack, bool> isTool, Building? anyHutBut = null)
     {
         var townHall = GetBuilding(colony, colony.TownHallPos);
         var chests = (townHall == null ? Enumerable.Empty<BlockEntityContainer>() : HutStorage(colony, townHall)).Concat(WarehouseContainers(colony));
+        // With no Courier (0.207.0, bug 163): a tool lying in any other hut's storage is fetched too.
+        if (anyHutBut != null && !HasCourier(colony))
+            chests = chests.Concat(colony.Buildings.Where(b => b != anyHutBut && b.Type != BuildingTypes.TownHall && IsWorkerHut(b.Type)).SelectMany(b => HutStorage(colony, b)));
         return chests.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && isTool(s.Itemstack)));
     }
+
+    /// <summary>True when a living settler works as a Courier.</summary>
+    public bool HasCourier(Colony colony) => colony.Citizens.Any(c => c.Alive && c.JobCode == Jobs.Courier);
 
     readonly Dictionary<string, (bool StoneAge, long AtMs)> stoneAge = new();
 
@@ -155,6 +161,7 @@ public partial class ColonyManager
         if (chest == null) return false;
         string code = ToolRequestCode(need);
         string tag = RequestTag(order);
+        FollowBuilderHut(colony, tag, chest.Pos);
         if (!colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == code)) AddRequest(colony, code, 1, chest.Pos, tag);
         return true;
     }

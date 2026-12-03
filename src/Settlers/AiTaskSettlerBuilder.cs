@@ -148,13 +148,20 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         }
 
         // Bug 130: with no courier in the colony the builder fetches the materials himself, from the warehouse or another hut.
-        if (!colony.Citizens.Any(c => c.Alive && c.JobCode == Jobs.Courier)
-            && manager.WarehouseContainers(colony).Concat(colony.Buildings.Where(b => b != hut && b.Type != BuildingTypes.TownHall && ColonyManager.IsWorkerHut(b.Type)).SelectMany(b => manager.HutStorage(colony, b)))
-                .FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && fits.Any(m => m(s.Itemstack)))) is { } away)
+        // Since 0.207.0 (bug 164) that is anything the build still needs, not only what the next block costs.
+        if (!manager.HasCourier(colony) && !manager.PackFull(citizen))
         {
-            manager.BuildStatus[order.BuildingId] = "building";
-            fetchAway = true;
-            return Go(Step.Fetch, away.Pos);
+            var short_ = manager.MaterialsNeeded(colony, order, blueprint)
+                .Where(n => manager.PackCount(citizen, ColonyManager.Matcher(n.Key)) < n.Value.Count)
+                .Select(n => ColonyManager.Matcher(n.Key)).ToList();
+            var wanted = fits.Concat(short_).ToList();
+            if (manager.WarehouseContainers(colony).Concat(colony.Buildings.Where(b => b != hut && b.Type != BuildingTypes.TownHall && ColonyManager.IsWorkerHut(b.Type)).SelectMany(b => manager.HutStorage(colony, b)))
+                .FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && wanted.Any(m => m(s.Itemstack)))) is { } away)
+            {
+                manager.BuildStatus[order.BuildingId] = "building";
+                fetchAway = true;
+                return Go(Step.Fetch, away.Pos);
+            }
         }
 
         // Nothing to build with: ask couriers and wait.
@@ -175,7 +182,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         var toolChest = manager.HutStorage(colony, hut)
             .FirstOrDefault(c => c.Inventory.Any(s => ColonyManager.ToolFits(s.Itemstack, toolNeed.Type, toolNeed.Tier)))
             // Not in the hut: one in the Town Hall's storage or the warehouse is fetched by the builder (0.201.0).
-            ?? manager.SpareToolChest(colony, s => ColonyManager.ToolFits(s, toolNeed.Type, toolNeed.Tier));
+            ?? manager.SpareToolChest(colony, s => ColonyManager.ToolFits(s, toolNeed.Type, toolNeed.Tier), hut);
         if (toolChest != null) return Go(Step.FetchTool, toolChest.Pos);
         // The colony's starting kit: a flint axe, shovel and hoe, handed out once.
         if (manager.GiveStarterTool(colony, citizen, toolNeed.Type, toolNeed.Tier)) return null;

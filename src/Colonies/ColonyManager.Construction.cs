@@ -538,6 +538,21 @@ public partial class ColonyManager
     }
 
     /// <summary>
+    /// Requests follow the builder's hut (0.207.0, bug 166): when the hut was moved or put down again, open requests
+    /// of the build still pointed at the old chest, and nothing arrived. They are pointed at the hut's chest of today.
+    /// </summary>
+    void FollowBuilderHut(Colony colony, string tag, BlockPos chest)
+    {
+        bool moved = false;
+        foreach (var request in colony.Requests.Where(r => r.RequestedBy == tag && !r.DestPos.Equals(chest)))
+        {
+            request.DestPos = chest.Copy();
+            moved = true;
+        }
+        if (moved) MarkDirty(colony);
+    }
+
+    /// <summary>
     /// Makes sure couriers are asked for whatever the builder's hut is short of. Returns false when
     /// the builder's hut has no chest to deliver to.
     /// </summary>
@@ -547,6 +562,7 @@ public partial class ColonyManager
         if (storage.Count == 0) return false;
 
         string tag = RequestTag(order);
+        FollowBuilderHut(colony, tag, storage[0].Pos);
         foreach (var (code, (sample, count)) in MaterialsNeeded(colony, order, blueprint))
         {
             var match = Matcher(code);
