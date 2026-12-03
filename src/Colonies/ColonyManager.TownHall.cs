@@ -42,7 +42,7 @@ public partial class ColonyManager
         // The walk it was on is dropped first (0.207.0): a recalled settler kept its old far-away goal and set
         // straight off back to it (Aaron, test 4). The rescue of lost settlers already does this.
         entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.StopTasks();
-        entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+        FarJump(entity, spot);
         // A fresh start: nothing is off limits or given up any more (0.200.0).
         ForgetWalkTrouble(citizen.CitizenId);
         return null;

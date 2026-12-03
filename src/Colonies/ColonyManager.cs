@@ -248,6 +248,16 @@ public partial class ColonyManager : ModSystem
             // Builder first in the build order, Charcoal Burner from 4 settlers, Smelter from 6 (bug 169, Aaron).
             if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.MayorBuildOrder208)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
         }
+        if (config.ConfigVersion < 18)
+        {
+            // 0.209.1 (bug 186): the Craftsman makes stick ladders and, with an axe, crude doors.
+            var fresh = new ColonyConfig();
+            foreach (var (map, fromNew) in new[] { (config.HutRecipeOutputs, fresh.HutRecipeOutputs), (config.HutRecipeTools, fresh.HutRecipeTools) })
+            {
+                if (map == null) continue;
+                map["craftsman"] = (map.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fromNew["craftsman"]).ToArray();
+            }
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

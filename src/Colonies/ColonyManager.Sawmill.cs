@@ -71,7 +71,7 @@ public partial class ColonyManager
     /// at most one tool. Used by the Sawmill and the huts' Crafting recipes tab.
     /// </summary>
     List<SawKind> ScanGridRecipes(System.Func<CraftingRecipeIngredient, bool> inputOk, System.Func<CraftingRecipeIngredient, bool> toolOk,
-        System.Func<ItemStack, bool> outputOk, int maxInputs, string[]? traits = null, int maxTools = 1)
+        System.Func<ItemStack, bool> outputOk, int maxInputs, string[]? traits = null, int maxTools = 1, bool bySlots = false)
     {
         var kinds = new Dictionary<string, SawKind>();
         foreach (var recipe in sapi.World.GridRecipes)
@@ -95,7 +95,9 @@ public partial class ColonyManager
                 .Select(g => (Part: g.First(), Quantity: g.Sum(i => Math.Max(1, i.Quantity))))
                 .ToList();
             var saw = new SawRecipe { Inputs = grouped, Tool = tools.FirstOrDefault(), Tool2 = tools.ElementAtOrDefault(1), Output = output.Clone() };
-            if (saw.InputCount > maxInputs) continue;
+            // Huts count the crafting grid's slots, not the items in them (0.209.1, Aaron, bug 186): a reed chest is 8
+            // slots of 3 reeds, which is 24 items and was left out.
+            if ((bySlots ? inputs.Count : saw.InputCount) > maxInputs) continue;
             string key = output.Collectible.Code.ToString();
             if (!kinds.TryGetValue(key, out var kind))
             {

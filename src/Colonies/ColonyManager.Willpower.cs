@@ -120,7 +120,7 @@ public partial class ColonyManager
         relocationsThisSecond++;
 
         RelocateEffect(from);
-        entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+        FarJump(entity, spot);
         RelocateEffect(spot);
         if (PathDebug)
         {

@@ -45,6 +45,8 @@ public class AiTaskSettlerCourier : SettlerTaskBase
     static readonly System.Collections.Generic.HashSet<BlockPos> torchesTaken = new();
     /// <summary>The request's things come from another hut's storage, which only gives what it does not need (pickupFilter).</summary>
     bool fromHut;
+    /// <summary>Only these things in the pack go to the warehouse on this trip (a worker clearing its full hut, 0.209.1).</summary>
+    System.Func<ItemStack, bool>? dumpFilter;
     /// <summary>Where the load being carried was picked up, for the Courier's Station.</summary>
     BlockPos? pickedFrom;
     /// <summary>
@@ -136,6 +138,7 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         fromHut = false;
         pickedFrom = null;
         selfFetch = false;
+        dumpFilter = null;
         ReleaseTorch();
         // A fetch that was cut short (night, a meal): carry on with it.
         var own = colony.Requests.Find(r => r.LeasedByCitizenId == citizen.CitizenId);
@@ -149,6 +152,7 @@ public class AiTaskSettlerCourier : SettlerTaskBase
             }
             manager.ReleaseRequest(colony, own);
         }
+        if (ClearFullHut(colony, citizen)) return true;
         if (manager!.OverdueOwnRequest(colony, citizen) is not { } found) return false;
         var mine = found.Request;
         manager.LeaseAlong(colony, mine, citizen);
@@ -161,8 +165,42 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         return Go(Step.Pickup, found.Source.Pos);
     }
 
+    /// <summary>
+    /// A worker whose hut storage is full, in a colony with no Courier, carries what the hut can spare to the
+    /// warehouse itself (0.209.1, bugs 188 and 192: the Craftsman's hut and pack sat full of tools nobody fetched,
+    /// and nothing he asked for fitted in). First what he already carries, then from the hut storage.
+    /// </summary>
+    bool ClearFullHut(Colony colony, CitizenRecord citizen)
+    {
+        var m = manager!;
+        if (m.HasCourier(colony) || colony.WarehousePos == null || citizen.WorkplacePos == null) return false;
+        if (m.GetBuilding(colony, citizen.WorkplacePos) is not { } hut || hut.Type == BuildingTypes.Builder) return false;
+        var storage = m.HutStorage(colony, hut).ToList();
+        if (storage.Count == 0 || storage.Any(c => c.Inventory.Any(s => s.Empty))) return false;
+        var warehouse = m.WarehouseContainers(colony).FirstOrDefault(c => c.Inventory.Any(s => s.Empty));
+        if (warehouse == null) return false;
+        var spare = m.SpareAt(colony, hut);
+        // Never what the hut itself is waiting for.
+        var asked = colony.Requests.Where(r => r.Remaining > 0 && m.RequestHut(colony, r) == hut).Select(r => ColonyManager.Matcher(r.ItemCode)).ToList();
+        System.Func<ItemStack, bool> goes = s => spare(s) && !asked.Any(a => a(s));
+        if (m.PackItems(citizen).Any(goes))
+        {
+            dumpFilter = goes;
+            if (m.PathDebug) m.Mod.Logger.Notification("[requests] {0}: hut storage is full, carries what it made to the warehouse", citizen.Name);
+            return Go(Step.Deliver, warehouse.Pos);
+        }
+        if (m.PackFull(citizen)) return false;
+        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && goes(s.Itemstack)));
+        if (chest == null) return false;
+        dumpFilter = goes;
+        pickupFilter = goes;
+        if (m.PathDebug) m.Mod.Logger.Notification("[requests] {0}: hut storage is full, takes spare things from it to the warehouse", citizen.Name);
+        return Go(Step.Pickup, chest.Pos);
+    }
+
     bool Plan(Colony colony, CitizenRecord citizen)
     {
+        dumpFilter = null;
         requestId = 0;
         selfFetch = false;
         toHut = false;
@@ -475,6 +513,13 @@ public class AiTaskSettlerCourier : SettlerTaskBase
                 bool left = manager.PackCount(citizen, match) > 0;
                 // Nothing fitted: the request stays this courier's, so the next try (or the way back) knows whose load it is.
                 if (moved > 0 || !left) manager.RecordDelivery(colony, r, moved);
+                // Fetched for its own hut and the hut is full (0.209.1, bug 192): it keeps them in its inventory and
+                // works from there. The request is done; nothing is carried back.
+                if (left && selfFetch && citizen.WorkplacePos != null && manager.RequestHut(colony, r) is { } own && own.HutPos.Equals(citizen.WorkplacePos))
+                {
+                    manager.RecordDelivery(colony, r, manager.PackCount(citizen, match));
+                    left = false;
+                }
                 blocked |= left;
             }
             if (!blocked)
@@ -526,9 +571,10 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         else
         {
             var items = manager.PackItems(citizen);
-            foreach (var stack in items) manager.PutInWarehouse(colony, stack);
+            foreach (var stack in items) if (dumpFilter == null || dumpFilter(stack)) manager.PutInWarehouse(colony, stack);
             manager.SavePack(colony, citizen, items);
-            blocked = !manager.PackEmpty(citizen);
+            blocked = dumpFilter == null ? !manager.PackEmpty(citizen) : items.Any(s => s.StackSize > 0 && dumpFilter(s));
+            dumpFilter = null;
         }
 
         // Hauling XP for every stack set down, Strength for a full load (ColonyManager.Skills.cs).

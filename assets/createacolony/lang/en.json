@@ -5135,7 +5135,7 @@
 	"workstatus-craftsman-fetching-stone": "fetching stone",
 	"workstatus-craftsman-fetching-head": "fetching a tool head",
 	"workstatus-craftsman-fetching-handle": "fetching sticks",
-	"workstatus-craftsman-waiting-stone": "waiting for a courier to bring stone",
+	"workstatus-craftsman-waiting-stone": "waiting for stone (asked for it, fetches it himself if no courier comes)",
 	"workstatus-craftsman-needs-stone": "needs flint or stones for what it keeps (put some in the hut storage or the warehouse)",
 	"workstatus-craftsman-needs-handle": "needs sticks to finish its tools (put some in the hut storage or the warehouse)",
 	"activity-craftsman-knap": "Knapping {0} ({1}/{2})",

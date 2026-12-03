@@ -140,6 +140,9 @@ public partial class ColonyManager
         if (Config.StuckPlaceFails <= 0) return false;
         var here = entity.Pos.XYZ;
         if (IsOwnPlace(colony, citizen, here)) return false;
+        // On its way to its own hut, home, the Town Hall or the Warehouse (0.209.1, bug 190): never given up. The
+        // Gatherer gave up her own drop-off spot at home this way and stood far out with a full pack.
+        if (goal != null && IsOwnPlace(colony, citizen, goal)) return false;
         var home = citizen.HomeBedPos?.ToVec3d() ?? colony?.TownHallPos.ToVec3d();
         double r = Config.LostOffLimitsRadius;
         if (home != null && here.SquareDistanceTo(home) < r * r * 4) return false;

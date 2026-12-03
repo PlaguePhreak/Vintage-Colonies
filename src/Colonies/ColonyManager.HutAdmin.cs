@@ -75,7 +75,7 @@ public partial class ColonyManager
             if (sapi.World.GetEntityById(worker.EntityId) is not EntityAgent { Alive: true } entity) continue;
             var spot = FreeSpotNear(entity, hut.HutPos.UpCopy(), 3) ?? Beside(hut.HutPos);
             entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.StopTasks(); // drop the old walk, as RecallCitizen does
-            entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+            FarJump(entity, spot);
             ForgetWalkTrouble(worker.CitizenId);
             came++;
         }

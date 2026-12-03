@@ -218,7 +218,9 @@ public partial class ColonyManager
     {
         ItemMatch mine = kind.IsMine;
         int count = CountItems(WarehouseContainers(colony), mine) + CountItems(HutStorage(colony, hut), mine);
-        // Storage only (0.209.0, Aaron, bug 182): what the maker or any settler carries is not stock.
+        // Storage, and what the maker made and still carries in its inventory because the hut was full (0.209.1,
+        // bug 188: a full hut meant endless making). Never its tool bar, nor what other settlers carry (bug 182).
+        if (smith != null) count += PackItems(smith).Where(s => mine(s)).Sum(s => s.StackSize);
         return count;
     }
 

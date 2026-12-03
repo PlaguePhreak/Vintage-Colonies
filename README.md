@@ -12,6 +12,15 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Small fix patch during test 5 (0.209.1)
+
+- **A full hut no longer means endless making.** What a maker made and still carries counts as stock, so the Craftsman stops at the number he is asked to keep.
+- **Workers empty their own full hut.** With no Courier, a worker whose hut storage is full carries the finished things to the Warehouse himself.
+- **Fetched things are used even when the hut is full.** A worker who fetched flint or sticks for himself keeps them and works from them.
+- **Settlers no longer give up on getting home.** The stuck place rule never closes their own hut, home, Town Hall or Warehouse.
+- **Invisible or gliding settlers.** A long jump home now tells the game at once where the settler is. This is our best guess at the cause.
+- **Craftsman makes reed chests, hand baskets, stick ladders and (with an axe) crude doors.** Recipes are limited by crafting grid slots, not item count.
+
 ## Test 5 fixes in one patch (0.209.0)
 
 Asked for by Aaron on 3 Dec 2026, in the middle of test 5 ("build all of the fixes into 1 patch now"). The list and his answers are in the Test world 5 document (https://claude.ai/artifact/7YUZWuNs6C7NiehLckXn9S). It includes 0.208.1 and 0.208.2 below, which are approved with it. Not tested in game yet.

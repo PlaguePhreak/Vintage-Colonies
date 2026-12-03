@@ -111,6 +111,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Ask for everything at once (0.208.1, 3 Dec 2026, not tested yet): Craftsman, Smelter and recipe huts ask for all inputs together; roofs take cattails or flax for binding; gatherers dig soil 30 blocks or more from colony buildings. NOT APPROVED by Aaron and not installed (he asked on 3 Dec 2026 for fixes as a document only; fix list https://claude.ai/artifact/FTPrtH5tSRSjv1C9XBLczL).
 - Ask for everything, rest of the huts (0.208.2, 3 Dec 2026, not tested yet): Blacksmith, Baker, Cook, Tanner and Sawyer ask ahead too. Approved with 0.209.0.
 - Test 5 fixes in one patch (0.209.0, 3 Dec 2026, not tested yet): workers fetch from other huts when there is no Courier, old requests close, makers store what they make, gatherer soil at the claim edge, leaves for sticks, own fire pit, swimming across water, stuck settlers brought home after 2 game hours, builder digs by hand, small colony Mayor also works, quests stay ready to claim, pack renamed Default Test1 and made the starting pack. Includes 0.208.1 and 0.208.2 (approved with it).
+- Small fix patch during test 5 (0.209.1, 3 Dec 2026, not tested yet): full hut no longer means endless making, workers empty their own full hut when there is no Courier, fetched things are used from the pack, settlers never give up on getting home, long jumps home should no longer leave invisible settlers, Craftsman makes reed chests, baskets, ladders and crude doors.
 
 ## Partly done
 
