@@ -130,6 +130,9 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         m.UpgradeKitchenList(colony, hut);
         // Ingredients on the kitchen shelves (a vegetable basket, an egg shelf) are used as well as the hut storage.
         storage = storage.Concat(m.KitchenShelves(colony, hut)).ToList();
+        // Firewood is asked for ahead, with the food, not only once a meal is ready for the fire (0.208.2).
+        if (m.PackCount(citizen, ColonyManager.IsFirewood) == 0 && !storage.Any(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsFirewood(s.Itemstack))))
+            m.EnsureCookRequest(colony, hut, "game:firewood", m.Config.CookFirewood * 4);
         // The oven first: baked bread burns if it is left in too long.
         if (PlanOven(colony, citizen, hut, storage) is { } baking) return baking;
         // Expanded Foods: dough at the mixing bowl, boiled food at the saucepan, as the Crafting recipes tab asks.

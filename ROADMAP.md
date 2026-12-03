@@ -109,6 +109,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - A colony that can start (one big document of 3 Dec 2026, 0.207.0, not tested yet): one job picker for the Mayor, Bailiff and auto hiring, start order Builder, Gatherer, Craftsman, Warehouse, helper huts first, buried Ground floor marker with markers on level 1 only, builder reaches raised huts and fetches from any hut with no Courier, food number counts stored food only, Gatherer brings food first when food is low, Recall keeps settlers home, Town Hall desk faces the player.
 - Traps, bigger work areas and building without designs (0.208.0, 3 Dec 2026, not tested yet): the Hunter sets, baits and checks basket traps 60 to 100 blocks out; roaming workers get a 200 block work area; the Mayor places buildings that have no design as plain blocks, homes with beds; Test Builds1 pack with 9 of Aaron's level 1 builds.
 - Ask for everything at once (0.208.1, 3 Dec 2026, not tested yet): Craftsman, Smelter and recipe huts ask for all inputs together; roofs take cattails or flax for binding; gatherers dig soil 30 blocks or more from colony buildings.
+- Ask for everything, rest of the huts (0.208.2, 3 Dec 2026, not tested yet): Blacksmith, Baker, Cook, Tanner and Sawyer ask ahead too.
 
 ## Partly done
 

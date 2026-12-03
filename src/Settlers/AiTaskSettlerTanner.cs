@@ -46,6 +46,9 @@ public class AiTaskSettlerTanner : AiTaskSettlerWorker
         work = Work.None;
         var barrels = m.TannerBarrels(hut).Where(b => !IsUnreachable(b.Pos)).ToList();
         m.RequestTanSupplies(colony, hut, storage, citizen);
+        // The bucket is asked for with the rest, not only once a barrel waits for water (0.208.2).
+        if (!HasBucket(citizen) && !storage.Any(c => c.Inventory.Any(sl => !sl.Empty && ColonyManager.IsBucket(sl.Itemstack)))
+            && m.CodeInWarehouse(colony, s => ColonyManager.IsEmptyBucket(s)) is { } bucketCode) m.EnsureCraftRequest(colony, hut, bucketCode, 1);
         if (barrels.Count == 0)
         {
             SetStatus("tanner-no-barrel");

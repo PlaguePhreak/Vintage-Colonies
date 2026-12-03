@@ -80,8 +80,9 @@ public class AiTaskSettlerSawyer : AiTaskSettlerWorker
             {
                 // All the wood in the warehouse: ask couriers for it.
                 var codes = r.Inputs.Select(i => (Code: m.CodeInWarehouse(colony, s => i.Part.SatisfiesAsIngredient(s, false)), i.Quantity)).ToList();
+                // What the warehouse has is asked for even when another part is missing (0.208.2).
+                foreach (var (code, quantity) in codes) if (code != null) m.EnsureCraftRequest(colony, hut, code, quantity * batches);
                 if (codes.Any(c => c.Code == null)) continue;
-                foreach (var (code, quantity) in codes) m.EnsureCraftRequest(colony, hut, code!, quantity * batches);
                 SetStatus("sawmill-waiting-wood");
                 return false;
             }

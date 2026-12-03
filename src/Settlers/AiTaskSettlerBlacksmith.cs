@@ -95,6 +95,13 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             return false;
         }
 
+        // Fuel is asked for ahead, with the ingots and handles (0.208.2).
+        if (forge.FuelLevel <= 0 && m.PackCount(citizen, ColonyManager.IsForgeFuel) == 0 && m.BestStack(storage, ColonyManager.IsForgeFuel, ColonyManager.ForgeFuelRank) == null)
+        {
+            string fuel = m.BestStack(m.WarehouseContainers(colony), ColonyManager.IsForgeFuel, ColonyManager.ForgeFuelRank)?.Collectible.Code.ToString() ?? m.Config.SmelterFuelCode;
+            m.EnsureCraftRequest(colony, hut, fuel, m.Config.BlacksmithFuel * 4);
+        }
+
         foreach (var want in wanted)
         {
             // The handle first, so a tool head is not made without the stick to finish it.
