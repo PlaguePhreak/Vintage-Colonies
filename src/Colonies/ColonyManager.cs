@@ -216,6 +216,12 @@ public partial class ColonyManager : ModSystem
             // Bug 125: one build at a time per builder.
             if (config.MayorOrdersPerBuilder == 2) config.MayorOrdersPerBuilder = fresh.MayorOrdersPerBuilder;
         }
+        if (config.ConfigVersion < 15)
+        {
+            // 0.207.0 (Aaron): the Builder's Hut comes first in the start order, so building never waits for it.
+            if ((config.MayorStartOrder ?? Array.Empty<string>()).SequenceEqual(new[] { "gatherer", "builder", "craftsman", "warehouse" }))
+                config.MayorStartOrder = new ColonyConfig().MayorStartOrder;
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

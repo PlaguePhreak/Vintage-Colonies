@@ -8,9 +8,9 @@ namespace CreateAColony.Colonies;
 
 /// <summary>
 /// Auto hiring and auto housing (0.185.0), the Town Hall's Settings switches, on in a new colony since 0.206.0 (bug 123).
-/// Auto hiring: each morning, every jobless grown settler takes an open place, the best fit first (skill, passion,
-/// trait, the way the Bailiff hands out jobs). Food comes first: Farmer, Cook and Bakery places fill before the rest,
-/// then huts nobody works at, then the others. Huts with Take auto hires off, the Church and the Bailiff's post are left
+/// Auto hiring: each morning, every jobless grown settler takes an open place through the job picker
+/// (ColonyManager.JobPicker.cs, 0.207.0), the same way the Mayor and the Bailiff hand out jobs. It does not run while
+/// the Bailiff hands out jobs. Huts with Take auto hires off, the Church and the Bailiff's post are left
 /// to the player. Auto housing: every few hours, settlers with no home (no bed in a Residence or Boarding House) move
 /// into the nearest home with free beds for their whole household, Residences first. Nobody who has a home is moved.
 /// </summary>
@@ -22,7 +22,8 @@ public partial class ColonyManager
     {
         // While a Mayor is on duty, hiring and housing run whatever the switches say (ColonyManager.Mayor.cs).
         bool mayor = MayorOnDuty(colony) != null;
-        if (colony.AutoHiring || mayor)
+        // Only one hirer runs (0.207.0): with the Bailiff handing out jobs, auto hiring leaves it to them.
+        if ((colony.AutoHiring || mayor) && !BailiffHires(colony))
         {
             int day = (int)now;
             double hour = (now - day) * 24;
@@ -52,57 +53,10 @@ public partial class ColonyManager
         return type == BuildingTypes.CourierStation ? 50 : 99;
     }
 
-    /// <summary>True for a hut whose worker can't start without a tool the colony doesn't have anywhere (bug 124).</summary>
-    bool WaitsOnTool(Colony colony, Building hut)
-    {
-        System.Func<Vintagestory.API.Common.ItemStack, bool>? tool = hut.Type switch
-        {
-            BuildingTypes.Hunter => s => IsWeapon(s),
-            BuildingTypes.Fisher => s => IsFishingPole(s),
-            _ => null
-        };
-        if (tool == null) return false;
-        if (HutStorage(colony, hut).Any(c => c.Inventory.Any(sl => !sl.Empty && tool(sl.Itemstack)))) return false;
-        return SpareToolChest(colony, tool) == null;
-    }
-
-    /// <summary>Hut types whose places auto hiring fills first.</summary>
-    static bool IsFoodHut(string type) => type is BuildingTypes.Farmer or BuildingTypes.Cook or BuildingTypes.Bakery;
-
-    /// <summary>Gives every jobless settler an open place it fits, food huts first. Returns how many got a job.</summary>
+    /// <summary>Gives every jobless settler an open place it fits, through the job picker (0.207.0). Returns how many got a job.</summary>
     public int AutoHire(Colony colony)
     {
-        var free = Jobless(colony).ToList();
-        if (free.Count == 0) return 0;
-        var huts = colony.Buildings
-            .Where(b => AutoStaffable(b) && b.TakesAutoHires && !b.IsStation && JobOf(b.Type) is { } job && job != Jobs.Priest && job != Jobs.Bailiff && job != Jobs.Mayor)
-            .OrderBy(b => IsGuardPost(b.Type)) // other huts first, guards after (0.198.0)
-            // Bug 124: huts whose worker can start now first (a Hunter with no spear waits), then the start huts in order.
-            .ThenBy(b => WaitsOnTool(colony, b))
-            .ThenBy(b => StartRank(b.Type))
-            .ThenByDescending(b => IsFoodHut(b.Type))
-            .ThenBy(b => WorkersAt(colony, b).Count > 0)
-            .ThenBy(b => b.Level < 1)
-            .ThenBy(b => b.BuildingId)
-            .ToList();
-        int given = 0;
-        foreach (var hut in huts)
-        {
-            string job = JobOf(hut.Type)!;
-            while (free.Count > 0 && FreePlaces(colony, hut) > 0)
-            {
-                var pick = free.Where(c => IncapableOfJob(c, job) == null).OrderByDescending(c => JobScore(c, job)).ThenBy(c => c.CitizenId).FirstOrDefault();
-                if (pick == null) break;
-                free.Remove(pick);
-                pick.JobCode = job;
-                pick.WorkplacePos = hut.HutPos.Copy();
-                pick.JobSetByPlayer = false;
-                pick.LastMovedTotalDays = sapi.World.Calendar.TotalDays;
-                given++;
-                LogEvent(colony, "event-autohire", pick.Name, "@job-" + job, BuildingName(hut));
-            }
-            if (free.Count == 0) break;
-        }
+        int given = FillHuts(colony, (pick, hut, job) => LogEvent(colony, "event-autohire", pick.Name, "@job-" + job, BuildingName(hut)));
         if (given > 0) TellMembers(colony, "createacolony:autohire-told", given);
         return given;
     }

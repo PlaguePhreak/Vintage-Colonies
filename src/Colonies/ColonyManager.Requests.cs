@@ -41,6 +41,19 @@ public partial class ColonyManager
         return Math.Max(0, current - start);
     }
 
+    /// <summary>Settler requests that name a hut (bug 156, "Clay for the Potter"): only posted while the colony has one.</summary>
+    static readonly Dictionary<string, string> RequestHuts = new()
+    {
+        ["request-clay"] = BuildingTypes.Potter,
+        ["request-pickaxe"] = BuildingTypes.Miner,
+        ["request-axe"] = BuildingTypes.Forester,
+        ["request-hoe"] = BuildingTypes.Farmer,
+        ["request-grain"] = BuildingTypes.Cook
+    };
+
+    bool HasHutFor(Colony colony, string questCode) =>
+        !RequestHuts.TryGetValue(questCode, out var type) || colony.Buildings.Any(b => b.Type == type && !b.Removing);
+
     void TickRequests(Colony colony, double now)
     {
         int gone = colony.QuestRequests.RemoveAll(r => now - r.PostedTotalDays > RequestLastsDays || Quests.Get(r.Code)?.Request != true);
@@ -48,7 +61,7 @@ public partial class ColonyManager
         if (colony.QuestRequests.Count >= MaxOpenRequests || now - colony.LastRequestTotalDays < RequestEveryDays) return;
 
         var askers = colony.Citizens.Where(c => c.Alive && !c.Visitor && !c.IsChild).ToList();
-        var pool = Quests.All.Where(q => q.Request && !q.Soon && q.PerColony && OpenRequestOf(colony, q) == null).ToList();
+        var pool = Quests.All.Where(q => q.Request && !q.Soon && q.PerColony && OpenRequestOf(colony, q) == null && HasHutFor(colony, q.Code)).ToList();
         if (askers.Count == 0 || pool.Count == 0) return;
 
         var storage = ColonyStorage(colony).ToList();
