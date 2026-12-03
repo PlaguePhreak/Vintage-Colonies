@@ -222,6 +222,18 @@ public partial class ColonyManager : ModSystem
             if ((config.MayorStartOrder ?? Array.Empty<string>()).SequenceEqual(new[] { "gatherer", "builder", "craftsman", "warehouse" }))
                 config.MayorStartOrder = new ColonyConfig().MayorStartOrder;
         }
+        if (config.ConfigVersion < 16)
+        {
+            var fresh = new ColonyConfig();
+            // 0.208.0 (Aaron): roaming workers get a work area of 200 blocks; values still at their old default move up.
+            if (config.HunterRadius == 48) config.HunterRadius = fresh.HunterRadius;
+            if (config.GathererRadius == 48) config.GathererRadius = fresh.GathererRadius;
+            if (config.ProspectorRadius == 64) config.ProspectorRadius = fresh.ProspectorRadius;
+            if (config.MinerRadius == 64) config.MinerRadius = fresh.MinerRadius;
+            if (config.FisherRadius == 24) config.FisherRadius = fresh.FisherRadius;
+            if (config.ForesterMaxRadius == 64) config.ForesterMaxRadius = fresh.ForesterMaxRadius;
+            if (config.FarTripMaxRadius == 160) config.FarTripMaxRadius = fresh.FarTripMaxRadius;
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

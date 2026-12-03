@@ -205,7 +205,8 @@ public partial class ColonyManager
         colony.Buildings.Any(b => b.Type == type && !b.Removing && (b.Level >= 1
             ? JobOf(type) == null || WorkersAt(colony, b).Count > 0
             // Huts work at level 0 (0.205.0, Aaron): a hut block with its worker counts.
-            : Config.MayorHutsStartUnbuilt && !b.IsStation && Staffable(b) && JobOf(type) != null && WorkersAt(colony, b).Count > 0));
+            : Config.MayorHutsStartUnbuilt && !b.IsStation && Staffable(b) && JobOf(type) != null && WorkersAt(colony, b).Count > 0
+              || JobOf(type) == null && Plain(b)));
 
     /// <summary>A hut type the Mayor may put down as a bare hut block with a worker (0.205.0): one with a job, not a home or a guard post.</summary>
     bool StartsUnbuilt(string type) => Config.MayorHutsStartUnbuilt && Config.WorkAtUnbuiltHuts && JobOf(type) != null && !IsHome(type) && !IsGuardPost(type)
@@ -299,7 +300,7 @@ public partial class ColonyManager
                 continue;
             }
             if (colony.MayorPlan is { } pending && pending.Type == type) continue;
-            var unbuilt = colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing && !PlainWarehouse(b));
+            var unbuilt = colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing && !PlainWarehouse(b) && !Plain(b));
             if (unbuilt != null)
             {
                 if (room) return UpgradePlan(unbuilt, "mayor-why-start", Array.Empty<string>(), 1);
@@ -564,7 +565,7 @@ public partial class ColonyManager
         {
             if (settlers < from || Skipped(colony, type) || !CanMayorBuild(colony, type)) continue;
             // A hut block someone put down and never ordered: order it.
-            if (colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing) is { } unbuilt)
+            if (colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing && !Plain(b)) is { } unbuilt)
             {
                 return UpgradePlan(unbuilt, "mayor-why-order", Array.Empty<string>(), 1);
             }
@@ -633,7 +634,7 @@ public partial class ColonyManager
         {
             if (Skipped(colony, type) || !CanMayorBuild(colony, type) && CountOf(colony, type) == 0) continue;
             // A plain warehouse (chests, no building) never gets a level: it counts as done once it is down.
-            if (!colony.Buildings.Any(b => b.Type == type && !b.Removing && (b.Level >= 1 || PlainWarehouse(b)))) return type;
+            if (!colony.Buildings.Any(b => b.Type == type && !b.Removing && (b.Level >= 1 || PlainWarehouse(b) || Plain(b)))) return type;
         }
         return null;
     }
@@ -682,7 +683,7 @@ public partial class ColonyManager
     /// Puts one bed from the colony's storage (Town Hall, warehouse, Primitive Craftsman's Hut) down near the Town
     /// Hall, the way a player places one: feet on the spot, head one block on. True when a bed went down.
     /// </summary>
-    bool PlaceSpareBed(Colony colony, CitizenRecord mayor)
+    bool PlaceSpareBed(Colony colony, CitizenRecord mayor, BlockPos? around = null)
     {
         var stores = HutBlockStores(colony).Concat(colony.Buildings.Where(b => b.Type == BuildingTypes.Craftsman).SelectMany(b => HutStorage(colony, b))).Distinct().ToList();
         var chest = stores.FirstOrDefault(c => c.Inventory.Any(sl => !sl.Empty && sl.Itemstack.Block is BlockBed));
@@ -692,8 +693,8 @@ public partial class ColonyManager
         var head = sapi.World.GetBlock(sample.CodeWithVariants(new[] { "part", "side" }, new[] { "head", "south" }));
         if (feet == null || head == null || feet.Id == 0 || head.Id == 0) return false;
         var ba = sapi.World.BlockAccessor;
-        var th = colony.TownHallPos;
-        for (int r = 3; r <= 10; r++)
+        var th = around ?? colony.TownHallPos;
+        for (int r = around == null ? 3 : 2; r <= 10; r++)
         for (int dx = -r; dx <= r; dx++)
         for (int dz = -r; dz <= r; dz++)
         {
@@ -726,7 +727,7 @@ public partial class ColonyManager
         if (needed <= 0) return null;
         MayorNote(colony, $"Homes: {needed} more famil{(needed == 1 ? "y needs a home" : "ies need homes")}.");
         // A home on its way already: one at a time.
-        var waitingHome = colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Residence && !b.Removing && b.Level == 0 && !b.HasWorkOrder);
+        var waitingHome = colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Residence && !b.Removing && b.Level == 0 && !b.HasWorkOrder && !Plain(b));
         if (waitingHome != null) return room ? UpgradePlan(waitingHome, "mayor-why-homes", new[] { needed.ToString() }, 1) : null;
         if (colony.Buildings.Any(b => b.Type == BuildingTypes.Residence && !b.Removing && b.Level == 0 && b.HasWorkOrder)) return null;
         if (!room || Skipped(colony, BuildingTypes.Residence) || !CanMayorBuild(colony, BuildingTypes.Residence)) return null;
@@ -770,6 +771,8 @@ public partial class ColonyManager
             }
             return null;
         }
+        // No design in this pack (0.208.0): the bare block is all there is, and it meets the need.
+        if (waiting != null && Plain(waiting)) return null;
         if (waiting != null) return room ? UpgradePlan(waiting, reason, args, 1) : null;
 
         var empty = huts.FirstOrDefault(b => b.Level >= 1 && JobOf(b.Type) is { } job && FreePlaces(colony, b) > 0 && WorkersAt(colony, b).Count == 0);
@@ -782,7 +785,7 @@ public partial class ColonyManager
             }
             return null;
         }
-        bool unbuilt = StartsUnbuilt(type);
+        bool unbuilt = StartsUnbuilt(type) || PlainType(colony, type);
         if (!room && !unbuilt) return null;
         var grow = room ? huts.Where(b => UpgradeTo(colony, b) > 0).OrderBy(b => b.Level).FirstOrDefault() : null;
         if (grow != null) return UpgradePlan(grow, reason, args, UpgradeTo(colony, grow));
@@ -863,7 +866,22 @@ public partial class ColonyManager
         probe.Variant = Blueprints.VariantFor(Blueprints.StyleFor(probe), type, "");
         // A hut that works from its bare hut block (0.205.0) needs no design yet: it gets one when Aaron makes it.
         // Bug 131: a style with no Warehouse design gets a plain Warehouse block with chests beside it.
-        return Blueprints.MaxLevel(probe) >= 1 || StartsUnbuilt(type) || type == BuildingTypes.Warehouse;
+        return Blueprints.MaxLevel(probe) >= 1 || StartsUnbuilt(type) || type == BuildingTypes.Warehouse || Config.MayorBuildsWithoutDesign;
+    }
+
+    /// <summary>
+    /// A building whose pack has no design for it (0.208.0, Aaron): the Mayor puts down just its block, like the wand
+    /// does, and counts it as done. A home gets beds beside the block.
+    /// </summary>
+    bool Plain(Building b) => Config.MayorBuildsWithoutDesign && !b.IsStation && b.Type != BuildingTypes.TownHall && Blueprints.MaxLevel(b) < 1;
+
+    /// <summary>True when a new building of this type would be a plain block in the colony's pack.</summary>
+    bool PlainType(Colony colony, string type)
+    {
+        if (!Config.MayorBuildsWithoutDesign || type is BuildingTypes.TownHall or BuildingTypes.CourierStation) return false;
+        var probe = new Building { Type = type, Style = ColonyStyle(colony) };
+        probe.Variant = Blueprints.VariantFor(Blueprints.StyleFor(probe), type, "");
+        return Blueprints.MaxLevel(probe) < 1;
     }
 
     /// <summary>True for a Warehouse whose style has no design: it stays a plain block with chests (bug 131).</summary>
@@ -1312,6 +1330,7 @@ public partial class ColonyManager
                 LogEvent(colony, "event-mayor-fillin", mayor.Name, BuildingName(b));
                 return;
             }
+            if (b.Level == 0 && Plain(b)) return; // no design: nothing to order
             if (StartWorkOrder(colony, b) is { } error)
             {
                 LogEvent(colony, "event-mayor-cant", mayor.Name, BuildingName(b), "@" + error["createacolony:".Length..]);
@@ -1343,8 +1362,17 @@ public partial class ColonyManager
             if (PlaceWarehouseChests(colony, placed) == 0) MayorNote(colony, "The Warehouse has no chests yet: put some beside it.");
             return;
         }
-        if (plan.Unbuilt && !plan.Station)
+        if ((plan.Unbuilt || Plain(placed)) && !plan.Station)
         {
+            // A home with no design (0.208.0): beds from storage go beside its block, so settlers can sleep there.
+            if (IsHome(placed.Type))
+            {
+                int beds = 0;
+                while (beds < Math.Max(1, Config.MayorPlainHomeBeds) && PlaceSpareBed(colony, mayor, placed.HutPos)) beds++;
+                if (beds == 0) MayorNote(colony, $"The {BuildingName(placed)} has no design and no beds: put beds in the Town Hall or the warehouse.");
+                return;
+            }
+            if (JobOf(placed.Type) == null) return;
             // Huts work at level 0 (0.205.0): no build yet, a worker straight away.
             if (!HireFor(colony, mayor, placed) && MissingTool(colony, placed.Type) == null) MayorNote(colony, $"The {BuildingName(placed)} has no worker yet, and nobody is free.");
             return;

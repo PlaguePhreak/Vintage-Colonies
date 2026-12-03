@@ -43,8 +43,10 @@ public partial class ColonyManager
         var h = hut.HutPos;
         var seen = new HashSet<BlockPos>();
         var columns = new List<(int Dx, int Dz)>();
-        for (int dx = -r; dx <= r; dx += 2)
-        for (int dz = -r; dz <= r; dz += 2)
+        // A big work area (200 blocks since 0.208.0) is looked over more coarsely: ponds worth fishing are 100 blocks and up.
+        int stride = r > 64 ? 4 : 2;
+        for (int dx = -r; dx <= r; dx += stride)
+        for (int dz = -r; dz <= r; dz += stride)
             if (dx * dx + dz * dz <= r * r) columns.Add((dx, dz));
         foreach (var (dx, dz) in columns.OrderBy(c => c.Dx * c.Dx + c.Dz * c.Dz))
         {

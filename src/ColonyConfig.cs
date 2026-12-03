@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 15;
+    public const int CurrentConfigVersion = 16;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -181,7 +181,7 @@ public class ColonyConfig
     /// <summary>How far from the Forester's Hut, in blocks, a forester looks for trees.</summary>
     public int ForesterRadius = 16;
     /// <summary>When the trees near the Forester's Hut are gone, the forester goes further for them, up to this many blocks (0.205.0).</summary>
-    public int ForesterMaxRadius = 64;
+    public int ForesterMaxRadius = 200;
     /// <summary>Seconds a forester chops before a tree comes down.</summary>
     public float ForesterSecondsPerTree = 6f;
     /// <summary>Tree seeds or saplings a forester keeps on hand for replanting; the rest go to the warehouse.</summary>
@@ -232,7 +232,7 @@ public class ColonyConfig
 
     // Prospector
     /// <summary>How far from the Prospector's Hut, in blocks, a prospector takes readings (change it on the Work area tab).</summary>
-    public int ProspectorRadius = 64;
+    public int ProspectorRadius = 200;
     /// <summary>A prospector walks on this many blocks at least from its last reading (or a good one) before the next...</summary>
     public int ProspectorMinStep = 25;
     /// <summary>...and this many at most; each step is a random distance in between.</summary>
@@ -266,13 +266,13 @@ public class ColonyConfig
 
     // Hunter
     /// <summary>How far from the Hunter's Hut, in blocks, the hunter hunts (change it on the Work area tab).</summary>
-    public int HunterRadius = 48;
+    public int HunterRadius = 200;
     /// <summary>A hunter that finds nothing in its work area goes further out for a while (0.205.0).</summary>
     public bool HunterFarTrips = true;
     /// <summary>On a far trip a worker may go this many times its work area from its hut.</summary>
     public float FarTripRangeMult = 3f;
     /// <summary>The furthest a far trip goes from the hut, in blocks.</summary>
-    public int FarTripMaxRadius = 160;
+    public int FarTripMaxRadius = 300;
     /// <summary>Real minutes a far trip lasts before the worker goes back to its own work area.</summary>
     public float FarTripMinutes = 6f;
     /// <summary>Seconds between a hunter's strikes.</summary>
@@ -427,7 +427,7 @@ public class ColonyConfig
 
     // Gatherer
     /// <summary>How far from the Gatherer's Hut, in blocks, the gatherer forages (change it on the Work area tab).</summary>
-    public int GathererRadius = 48;
+    public int GathererRadius = 200;
     /// <summary>How far around where it works, in blocks, the gatherer looks for things to mark.</summary>
     public int GathererLookRadius = 10;
     /// <summary>Seconds the gatherer takes to pick one bush, mushroom or loose stone.</summary>
@@ -491,7 +491,7 @@ public class ColonyConfig
 
     // Miner
     /// <summary>How far from the Miner's Hut, in blocks, the readings a miner may go and dig at can be.</summary>
-    public int MinerRadius = 64;
+    public int MinerRadius = 200;
     /// <summary>Readings weaker than this (the pick's density factor, 0 to 1; "poor" starts at 0.13) are not worth a mine.</summary>
     public double MinerMinFactor = 0.05;
     /// <summary>How far around a reading, across the ground, a miner looks for the ore's blocks.</summary>
@@ -1828,7 +1828,7 @@ public class ColonyConfig
 
     // Fisher (0.185.0, see Colonies/ColonyManager.Fishing.cs)
     /// <summary>How far from the Fisher's Hut its fisher looks for water.</summary>
-    public int FisherRadius = 24;
+    public int FisherRadius = 200;
     /// <summary>Water smaller than this has no fish (the game's own limit is 100 blocks).</summary>
     public int FisherMinPond = 100;
     /// <summary>Seconds per cast, and the chance a cast catches something where fish are plenty.</summary>
@@ -1966,6 +1966,10 @@ public class ColonyConfig
     public bool MayorHutsStartUnbuilt = true;
     /// <summary>Food first (0.205.0): below this many days of food for everyone, the Mayor puts food huts before everything else.</summary>
     public double MayorFoodDaysLow = 3;
+    /// <summary>The Mayor also puts down buildings the colony's pack has no design for, as a plain block (0.208.0, Aaron). A home gets beds beside it.</summary>
+    public bool MayorBuildsWithoutDesign = true;
+    /// <summary>How many beds from storage the Mayor puts beside a home that has no design.</summary>
+    public int MayorPlainHomeBeds = 2;
     /// <summary>Homes per family (0.205.0): a couple with their children, or one grown-up on their own, is one family and needs one home.</summary>
     public bool MayorHomePerFamily = true;
     /// <summary>
