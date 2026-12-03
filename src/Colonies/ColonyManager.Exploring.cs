@@ -139,7 +139,8 @@ public partial class ColonyManager
         if (IsWildCrop(block, pos)) return IsFullyGrown((BlockCrop)block) && CanWorkAt(colony, pos) && !NearBuilding(colony, pos) ? "crop" : null;
         string? wild = WildKind(block);
         // Soil only while the colony asks for it (packed dirt for builds, 0.206.0): one surface layer, like clay.
-        if (wild == null && path.StartsWith("soil-") && SoilWanted(colony)) wild = "dig";
+        // Dug well away from every colony building, so floors, paths and gardens stay (0.208.1).
+        if (wild == null && path.StartsWith("soil-") && SoilWanted(colony) && !CloseToColony(colony, pos, Config.GathererSoilKeepAway)) wild = "dig";
         if (wild == null && block is not BlockReeds) return null;
         // On open land or the colony's own, but not in or beside a building, so things placed on purpose stay.
         if (!CanWorkAt(colony, pos) || NearBuilding(colony, pos)) return null;
@@ -204,6 +205,10 @@ public partial class ColonyManager
         }
         return cached.Boxes.Any(b => b.Contains(pos.X, pos.Y, pos.Z));
     }
+
+    /// <summary>True when a spot is within so many blocks (flat distance) of any colony building.</summary>
+    bool CloseToColony(Colony colony, BlockPos pos, int blocks) =>
+        colony.Buildings.Any(b => Math.Abs(b.HutPos.X - pos.X) <= blocks && Math.Abs(b.HutPos.Z - pos.Z) <= blocks);
 
     /// <summary>Notes every berry bush, fruit tree branch, mushroom, loose stone, reed and surface clay in a chunk column.</summary>
     void ScanForage(int chunkX, int chunkZ, AreaScanner scanner)
@@ -332,18 +337,27 @@ public partial class ColonyManager
         return OpenRequestMatchers(colony).Any(m => m(sample));
     }
 
-    /// <summary>Every 30 seconds, notes the soil at a random spot 8 to 16 blocks from the hut, so the gatherer has some to dig.</summary>
+    /// <summary>
+    /// Every 30 seconds, notes the soil at a random spot outside the colony (past GathererSoilKeepAway from every
+    /// building), so the gatherer has some to dig without touching floors or paths.
+    /// </summary>
     void NoteSoilPatch(Colony colony, Building hut)
     {
         long now = sapi.World.ElapsedMilliseconds;
         if (lastSoilPatch.TryGetValue(hut.BuildingId, out long last) && now - last < 30_000) return;
         lastSoilPatch[hut.BuildingId] = now;
         var rand = sapi.World.Rand;
-        double angle = rand.NextDouble() * Math.PI * 2, dist = 8 + rand.NextDouble() * 8;
-        var at = new BlockPos((int)(hut.HutPos.X + Math.Cos(angle) * dist), hut.HutPos.Y, (int)(hut.HutPos.Z + Math.Sin(angle) * dist));
-        if (sapi.World.BlockAccessor.GetChunkAtBlockPos(at) == null) return;
-        at.Y = sapi.World.BlockAccessor.GetTerrainMapheightAt(at);
-        NoteForageAround(colony, hut, at, 3);
+        var ba = sapi.World.BlockAccessor;
+        int keep = Config.GathererSoilKeepAway, radius = Math.Max(keep + 12, GatherRadius(hut));
+        for (int tries = 0; tries < 8; tries++)
+        {
+            double angle = rand.NextDouble() * Math.PI * 2, dist = keep + 4 + rand.NextDouble() * Math.Min(40, radius - keep - 4);
+            var at = new BlockPos((int)(hut.HutPos.X + Math.Cos(angle) * dist), hut.HutPos.Y, (int)(hut.HutPos.Z + Math.Sin(angle) * dist));
+            if (ba.GetChunkAtBlockPos(at) == null || CloseToColony(colony, at, keep + 3)) continue;
+            at.Y = ba.GetTerrainMapheightAt(at);
+            NoteForageAround(colony, hut, at, 3);
+            return;
+        }
     }
 
     /// <summary>

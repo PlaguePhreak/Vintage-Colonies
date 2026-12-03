@@ -226,13 +226,28 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                     return FetchSupplies(chest.Pos, fits, missing);
                 }
             }
+            bool asked = false;
             foreach (var r in want.Recipes)
             {
                 if (r.Station != null) continue;
                 var codes = r.Inputs.Select(i => (Code: m.CodeInWarehouse(colony, s => i.Part.SatisfiesAsIngredient(s, false)), i.Quantity)).ToList();
                 if (codes.Any(c => c.Code == null)) continue;
                 foreach (var (code, quantity) in codes) m.EnsureCraftRequest(colony, hut, code!, quantity * batches);
+                asked = true;
                 break;
+            }
+            // Everything at once (0.208.1, Aaron): when no recipe has all its inputs in the warehouse, the first recipe's
+            // inputs are asked for anyway, each one that can be named, so the Gatherer and other huts start on them.
+            if (!asked && want.Recipes.FirstOrDefault(r => r.Station == null) is { } first)
+            {
+                foreach (var (part, quantity) in first.Inputs)
+                {
+                    ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
+                    int need = quantity * batches;
+                    if (m.PackCount(citizen, fits) + m.CountItems(storage, fits) >= need) continue;
+                    string? code = m.CodeInWarehouse(colony, fits) ?? (part.Code is { } c && !c.Path.Contains('*') ? c.ToString() : null);
+                    if (code != null) m.EnsureCraftRequest(colony, hut, code, need);
+                }
             }
         }
         return false;

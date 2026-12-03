@@ -472,6 +472,9 @@ public class ColonyConfig
     /// world made is taken, so it never digs a pit.
     /// </summary>
     public bool GathererDigsClay = true;
+
+    /// <summary>Gatherers dig soil no closer than this many blocks to any colony building, so floors and paths stay (0.208.1).</summary>
+    public int GathererSoilKeepAway = 30;
     /// <summary>
     /// When huts wait for dry grass the colony does not have, the gatherer cuts tall grass for it first, the way a
     /// knife does, so the grass grows back.

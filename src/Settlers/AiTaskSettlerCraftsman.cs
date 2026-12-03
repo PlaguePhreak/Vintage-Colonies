@@ -59,6 +59,10 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
         // The piece being knapped, while the stone for it is on hand.
         if (kind != null && strikes > 0 && m.PackCount(citizen, kind.IsStone) > 0) return Go(Work.Knap, hut, "craftsman-knapping");
 
+        // Everything at once (0.208.1, Aaron): stone and handles for every tool it is to make are asked for now, not
+        // one missing thing at a time.
+        foreach (var want in wanted) AskForAll(colony, citizen, hut, storage, want);
+
         bool needsHandle = false;
         foreach (var want in wanted)
         {
@@ -149,6 +153,29 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
             if (code != null) m.EnsureCraftRequest(colony, hut, code, quantity * m.Config.CraftsmanBatch);
         }
         return missing;
+    }
+
+    /// <summary>Asks couriers (and so the Gatherer) for the stone and the handle parts of a tool that are not in the pack or the hut.</summary>
+    void AskForAll(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, ColonyManager.KnapKind want)
+    {
+        var m = manager!;
+        int batch = System.Math.Clamp(m.CraftWant(colony, hut, want.Key) - m.KnapStock(colony, hut, want, citizen), 1, m.Config.CraftsmanBatch);
+        bool hasHead = want.Assembly != null && (m.PackCount(citizen, want.IsPiece) > 0 || m.CountItems(storage, want.IsPiece) > 0);
+        if (!hasHead && m.PackCount(citizen, want.IsStone) + m.CountItems(storage, want.IsStone) < batch)
+        {
+            string? stone = m.CodeInWarehouse(colony, want.IsStone)
+                ?? (entity.World.GetItem(new AssetLocation("game:flint")) is { } flint && want.IsStone(new ItemStack(flint)) ? "game:flint" : null);
+            if (stone != null) m.EnsureCraftRequest(colony, hut, stone, batch);
+        }
+        if (want.Assembly == null) return;
+        foreach (var (part, quantity) in want.Handles)
+        {
+            ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
+            int need = quantity * batch;
+            if (m.PackCount(citizen, fits) + m.CountItems(storage, fits) >= need) continue;
+            string? code = m.CodeInWarehouse(colony, fits) ?? (part.Code is { } c && !c.Path.Contains('*') ? c.ToString() : null);
+            if (code != null) m.EnsureCraftRequest(colony, hut, code, need);
+        }
     }
 
     bool Go(Work next, Building hut, string status)

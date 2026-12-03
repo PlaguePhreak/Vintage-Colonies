@@ -230,6 +230,12 @@ public partial class ColonyManager
                 parts[^1] = (string.Join("|", bindings), sample, count);
             }
         }
+        void AddBindingBytes(byte[]? bytes)
+        {
+            if (bytes == null || bytes.Length == 0) return;
+            using var reader = new BinaryReader(new MemoryStream(bytes));
+            AddBinding(new ItemStack(reader));
+        }
         void AddBytes(byte[]? bytes)
         {
             if (bytes == null || bytes.Length == 0) return;
@@ -247,7 +253,8 @@ public partial class ColonyManager
             {
                 AddBytes(material.Primary);
                 foreach (var extra in material.Additional ?? new()) AddBytes(extra);
-                AddBytes(material.Offhand);
+                // The binding of each roof material too (0.208.1, Aaron): flax fibres, cattail tops, papyrus tops or vines all do.
+                AddBindingBytes(material.Offhand);
             }
         }
         AddStack(tree.GetItemstack("Plant"));
