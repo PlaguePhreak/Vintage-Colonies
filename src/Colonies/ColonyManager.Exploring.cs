@@ -138,6 +138,8 @@ public partial class ColonyManager
         // A wild crop (not on farmland) only once it is fully grown.
         if (IsWildCrop(block, pos)) return IsFullyGrown((BlockCrop)block) && CanWorkAt(colony, pos) && !NearBuilding(colony, pos) ? "crop" : null;
         string? wild = WildKind(block);
+        // Soil only while the colony asks for it (packed dirt for builds, 0.206.0): one surface layer, like clay.
+        if (wild == null && path.StartsWith("soil-") && SoilWanted(colony)) wild = "dig";
         if (wild == null && block is not BlockReeds) return null;
         // On open land or the colony's own, but not in or beside a building, so things placed on purpose stay.
         if (!CanWorkAt(colony, pos) || NearBuilding(colony, pos)) return null;
@@ -278,6 +280,8 @@ public partial class ColonyManager
     {
         var ba = sapi.World.BlockAccessor;
         var scanner = Scanner(hut, "forage", ScanForage);
+        // Soil is everywhere, so the sweep never lists it: while it is asked for, look over a patch of open ground near the hut.
+        if (SoilWanted(colony)) NoteSoilPatch(colony, hut);
         var order = GatherOrder(hut);
         BlockPos? best = null;
         double bestDist = double.MaxValue;
@@ -315,6 +319,31 @@ public partial class ColonyManager
         }
         rank = bestRank;
         return best;
+    }
+
+    readonly Dictionary<int, long> lastSoilPatch = new();
+
+    /// <summary>True while an open request asks for soil (checked against a plain soil block). Uses the 5 second request cache.</summary>
+    bool SoilWanted(Colony colony)
+    {
+        var soil = sapi.World.GetBlock(new AssetLocation("game:soil-medium-none"));
+        if (soil == null) return false;
+        var sample = new ItemStack(soil);
+        return OpenRequestMatchers(colony).Any(m => m(sample));
+    }
+
+    /// <summary>Every 30 seconds, notes the soil at a random spot 8 to 16 blocks from the hut, so the gatherer has some to dig.</summary>
+    void NoteSoilPatch(Colony colony, Building hut)
+    {
+        long now = sapi.World.ElapsedMilliseconds;
+        if (lastSoilPatch.TryGetValue(hut.BuildingId, out long last) && now - last < 30_000) return;
+        lastSoilPatch[hut.BuildingId] = now;
+        var rand = sapi.World.Rand;
+        double angle = rand.NextDouble() * Math.PI * 2, dist = 8 + rand.NextDouble() * 8;
+        var at = new BlockPos((int)(hut.HutPos.X + Math.Cos(angle) * dist), hut.HutPos.Y, (int)(hut.HutPos.Z + Math.Sin(angle) * dist));
+        if (sapi.World.BlockAccessor.GetChunkAtBlockPos(at) == null) return;
+        at.Y = sapi.World.BlockAccessor.GetTerrainMapheightAt(at);
+        NoteForageAround(colony, hut, at, 3);
     }
 
     /// <summary>

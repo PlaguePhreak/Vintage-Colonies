@@ -5231,6 +5231,7 @@
 	"mayor-why-food": "There are {0} settlers and not enough food huts.",
 	"mayor-why-start": "Every settlement starts with it.",
 	"mayor-why-courier": "{0} settlers, and things wait to be carried.",
+	"mayor-why-spare-bed": "A settler had no bed, and the colony had a spare one.",
 	"mayor-why-chain": "The {0} needs one before it can work.",
 	"mayor-why-tool": "{0} needs {1}, and nobody makes tools yet.",
 	"mayor-why-material": "The {0} needs {1}, and this hut makes it.",

@@ -1023,7 +1023,7 @@ public class ColonyConfig
     public System.Collections.Generic.Dictionary<string, string[]> HutGathers = new()
     {
         ["forester"] = new[] { "game:log-*" },
-        ["gatherer"] = new[] { "game:drygrass", "game:stick", "game:flint", "game:stone-*", "game:clay-*", "game:peat*" },
+        ["gatherer"] = new[] { "game:drygrass", "game:stick", "game:flint", "game:stone-*", "game:clay-*", "game:peat*", "game:soil-*" },
         ["quarry"] = new[] { "game:rock-*", "game:stone-*" },
         ["miner"] = new[] { "game:ore-*", "game:stone-*" }
     };

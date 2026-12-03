@@ -425,6 +425,9 @@ public partial class ColonyManager
         string? why = null, aside = null;
 
         // 0. The start of a settlement: Gatherer's Hut, Builder's Hut, Primitive Craftsman, Warehouse.
+        // Bug 132: beds the colony has (made by the Craftsman, given by a player) go down by the Town Hall for settlers without one.
+        if (colony.Citizens.Any(c => c.Alive && !c.Visitor && c.HomeBedPos == null) && FreeBeds(colony) == 0) PlaceSpareBed(colony, mayor);
+
         if (StartStep(colony, room, ref why) is { } start) return start;
 
         // Bug 130: 4 or more settlers and things waiting to be carried: a Courier's Station, so someone carries them.
@@ -610,6 +613,47 @@ public partial class ColonyManager
         var plan = NewBuilding(colony, BuildingTypes.Residence, "mayor-why-beds", Array.Empty<string>());
         if (plan == null) why ??= "mayor-idle-nospot|@building-" + BuildingTypes.Residence;
         return plan;
+    }
+
+    /// <summary>
+    /// Puts one bed from the colony's storage (Town Hall, warehouse, Primitive Craftsman's Hut) down near the Town
+    /// Hall, the way a player places one: feet on the spot, head one block on. True when a bed went down.
+    /// </summary>
+    bool PlaceSpareBed(Colony colony, CitizenRecord mayor)
+    {
+        var stores = HutBlockStores(colony).Concat(colony.Buildings.Where(b => b.Type == BuildingTypes.Craftsman).SelectMany(b => HutStorage(colony, b))).Distinct().ToList();
+        var chest = stores.FirstOrDefault(c => c.Inventory.Any(sl => !sl.Empty && sl.Itemstack.Block is BlockBed));
+        if (chest == null) return false;
+        var sample = chest.Inventory.First(sl => !sl.Empty && sl.Itemstack.Block is BlockBed).Itemstack.Block!;
+        var feet = sapi.World.GetBlock(sample.CodeWithVariants(new[] { "part", "side" }, new[] { "feet", "south" }));
+        var head = sapi.World.GetBlock(sample.CodeWithVariants(new[] { "part", "side" }, new[] { "head", "south" }));
+        if (feet == null || head == null || feet.Id == 0 || head.Id == 0) return false;
+        var ba = sapi.World.BlockAccessor;
+        var th = colony.TownHallPos;
+        for (int r = 3; r <= 10; r++)
+        for (int dx = -r; dx <= r; dx++)
+        for (int dz = -r; dz <= r; dz++)
+        {
+            if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+            var column = new BlockPos(th.X + dx, th.Y, th.Z + dz);
+            if (ba.GetChunkAtBlockPos(column) == null) continue;
+            var pos = new BlockPos(column.X, ba.GetTerrainMapheightAt(column) + 1, column.Z);
+            var headPos = pos.NorthCopy();
+            if (!BedSpotFree(colony, pos) || !BedSpotFree(colony, headPos) || headPos.Y - 1 != ba.GetTerrainMapheightAt(headPos)) continue;
+            if (TakeItems(new[] { chest }, st => st.Block is BlockBed && st.Block.FirstCodePart(1) == sample.FirstCodePart(1), 1) == null) return false;
+            ba.SetBlock(feet.BlockId, pos);
+            ba.SetBlock(head.BlockId, headPos);
+            LogEvent(colony, "event-mayor-placed", mayor.Name, sample.GetPlacedBlockName(sapi.World, pos), Lang.Get("createacolony:mayor-why-spare-bed"));
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Air (or grass) with solid ground under it, outside every building.</summary>
+    bool BedSpotFree(Colony colony, BlockPos pos)
+    {
+        var ba = sapi.World.BlockAccessor;
+        return ba.GetBlock(pos).Replaceable >= 6000 && ba.GetBlock(pos.DownCopy()).SideSolid[BlockFacing.UP.Index] && !NearBuilding(colony, pos);
     }
 
     /// <summary>A new Residence while there are more families than homes (0.205.0, Aaron: one house per family).</summary>
