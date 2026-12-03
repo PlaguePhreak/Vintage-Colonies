@@ -133,6 +133,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 **Later**
 - **More bandit groups for raids**: Hill Raiders, River Reavers, Rust Brigands, Storm Cultists and Deserters, each with their own look and way of fighting (written up 22 Nov 2026)
 - **More monster races for raids**: goblins (old-world metal hoarders), orcs (the Stormborn), the Ancient Dead (skeletons, new model) and Nachzehrers (new model, rise from untended graves). Design doc approved 22 Nov 2026: https://claude.ai/artifact/W5h1tzifqjBvYEoRfBR73s
+- **Colony chronicle** (idea of 3 Dec 2026, Aaron: "a really good idea", needs a design document first): settlers remember small stories, such as "Orla was chased by a wolf at the berry patch in spring" or "Florian built the first hut", and a page in the Town Hall writes the colony's history as it grows, so a player can come back and read what happened.
 - **Economy** (design doc https://claude.ai/artifact/54wQA4dYCoNTKviikB23iN, approved 22 Nov 2026): step 1, the Market, came in 0.182.0; step 2, the Tavern Keeper and drinks, in 0.184.0 (a Brewer job comes later). Still to do: step 3 home comfort, furniture, rent and better houses, step 4 market day traders, fines and the Bailiff's money report. The Royal Mint, taxes and wages came in 0.136.0.
 - More huts from MineColonies: Plantation (reeds and cattails), Crusher and Sifter (quern and panning), Florist, Dyer and Mechanic (windmills and gears). Stonemason, Baker, Fisher, Composter and Fletcher came in 0.185.0
 - A Combat Academy and an archery range to train guards
