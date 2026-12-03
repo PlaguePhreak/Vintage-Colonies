@@ -291,8 +291,18 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             WalkTo(WorkSpot(), 1f);
             return;
         }
-        WalkTo(target.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
+        // A chest or hut block to take from or put into (0.207.0, test 4 bug 165): stand on the ground beside it, never
+        // walk to the block itself. A Builder's Hut whose block is two above the land could not be reached that way,
+        // so the builder gave up on its own hut and every build stopped. Couriers and other workers already do this.
+        WalkTo(manager!.FreeSpotNear(entity, target, 2, minRadius: 1) ?? target.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
     }
+
+    /// <summary>How far a builder reaches into a chest or hut block it stands beside or below.</summary>
+    const double ChestReach = 3.6;
+
+    /// <summary>True when the chest or hut block of a fetch or stash step is close enough to use from where the builder stands.</summary>
+    bool ChestInReach() => step != Step.Work && step != Step.StepAside
+        && entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5)) <= ChestReach;
 
     /// <summary>
     /// Where to stand to work on the target: on the ground below it, beside it. A block high up (a roof,
@@ -344,7 +354,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             {
                 // A failed step aside falls through: the StepAside step shuffles the builder over itself.
                 // If no path gets closer, a builder still works on blocks within reach, so it never gets stuck on its own walls.
-                if (step != Step.StepAside && (step != Step.Work || !InReach()))
+                if (step != Step.StepAside && !ChestInReach() && (step != Step.Work || !InReach()))
                 {
                     MarkUnreachable();
                     return false;

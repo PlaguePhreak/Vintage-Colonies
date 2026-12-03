@@ -89,11 +89,11 @@ public partial class ColonyManager
             int max = Blueprints.MaxLevel(style, type, variant);
             var noFront = new List<int>();
             var noGround = new List<int>();
-            for (int level = 1; level <= max; level++)
+            // Only level 1 needs the two markers (0.207.0, Aaron): the other levels follow it.
+            if (max >= 1 && Blueprints.Get(style, type, 1, 0, variant) is { } bp)
             {
-                if (Blueprints.Get(style, type, level, 0, variant) is not { } bp) continue;
-                if (!bp.HasFrontMarker) noFront.Add(level);
-                if (!bp.HasGroundMarker) noGround.Add(level);
+                if (!bp.HasFrontMarker) noFront.Add(1);
+                if (!bp.HasGroundMarker) noGround.Add(1);
             }
             if (noFront.Count == 0 && noGround.Count == 0) continue;
             var parts = new List<string>();

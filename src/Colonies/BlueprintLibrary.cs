@@ -272,6 +272,7 @@ public class BlueprintLibrary
     {
         if (type == BuildingTypes.MineshaftEntrance) return EntranceBlueprint(style, level, rotation);
         string? json = FindJson(style, type, variant, level);
+        string packStyle = style; // the pack alone, for looking up level 1 of the same build
         if (variant != "") style += "/" + variant;
         if (json == null) return null;
 
@@ -351,10 +352,16 @@ public class BlueprintLibrary
             if (IsWaypoint(b)) waypoints[b.Variant["type"] ?? b.Code.Path] = (x - ax, y - ay, z - az);
         }
         var dugOut = DugOut(waypoints);
-        // The ground of the build: where its "Ground floor marker" stands, else its "Front of build marker" (both
-        // stand on the ground), else the hut block's level as before (0.201.0).
-        int groundY = waypoints.TryGetValue("ground", out var groundMark) ? ay + groundMark.Dy
-            : waypoints.TryGetValue("front", out var frontMark) ? ay + frontMark.Dy : ay;
+        // The ground of the build (0.207.0, Aaron): its "Ground floor marker", else its "Front of build marker", is
+        // BURIED in the build's ground layer, taking the place of one ground block, so the first layer above the
+        // land is one over the marker. Before 0.207.0 the marker was taken to stand on the land, which put every
+        // marked build one block too high (test 4, bug 161). Only level 1 needs the markers: a higher level without
+        // its own takes level 1's height, and a build with none has its ground at the hut block as before.
+        int groundY;
+        if (waypoints.TryGetValue("ground", out var groundMark)) groundY = ay + groundMark.Dy + 1;
+        else if (waypoints.TryGetValue("front", out var frontMark)) groundY = ay + frontMark.Dy + 1;
+        else if (level > 1 && Get(packStyle, type, 1, 0, variant) is { } first) groundY = ay - first.GroundRise;
+        else groundY = ay;
 
         // Items lying on the ground (ground storage) are left out too: an empty one is nothing, and a full one would come free.
         bool IsMeta(Block b) => b.Id == BlockSchematic.FillerBlockId || b.Id == BlockSchematic.PathwayBlockId
