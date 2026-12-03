@@ -14,6 +14,8 @@ Changing any of those would stop old worlds from loading their colonies, so leav
 
 ## Ask for everything at once (0.208.1, 0.208.2)
 
+**Not approved yet.** Built before Aaron asked for fixes as a document only. Not installed; waits for his yes.
+
 - 0.208.2: the Blacksmith asks for fuel with its ingots and handles, the Baker and Cook ask for firewood ahead, the Tanner asks for hides, tanning supplies and a bucket together, the Sawyer asks for the wood the warehouse has even when another part is missing.
 - Huts ask for all they need in one go. The Primitive Craftsman asks for stone and sticks together, the Smelter asks for crucible, molds, fuel and ore together, and a hut with crafting recipes (taught ones too) asks for every part even when the colony has none yet.
 - Roofs take cattails as well as flax fibers for binding. The builder's list now says "either".
