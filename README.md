@@ -22,6 +22,7 @@ From the one big document after test 4 (https://claude.ai/artifact/7PrjkWB4vH5Y7
 - **Food.** The food number counts only food in storage, not bellies. The Gatherer puts food first while stored food is low.
 - **Recall** stops what the settler was doing, so it stays home instead of walking back out.
 - **Town Hall block.** The front of the desk faces the player who places it.
+- **New pack: Test Builds1.** Aaron's new set of builds, picked on the wand's Change pack tab. So far Town Hall 1, imported from his export as it is. Other buildings place just their hut block.
 - **Small things.** The report no longer prints a surname twice. Long Town Hall log rows wrap instead of overlapping. A Requests row says when the item is in another hut and the builder fetches it. A church service with no clergy left no longer errors.
 
 ## Fixes after the third test: a colony that starts by itself (0.206.0)

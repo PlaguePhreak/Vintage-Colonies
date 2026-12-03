@@ -52,7 +52,10 @@ public static class BlueprintStyles
     /// <summary>The old Testing style (blueprints/&lt;type&gt;/), removed in 0.46.0. Buildings saved with it move to a pack that still exists.</summary>
     public const string OldTesting = "testing";
 
-    public static readonly string[] All = { MedievalOak, DevsBuilds };
+    /// <summary>Aaron's new set of builds (0.207.0): level 1 for every building, level 2 for some. Imported from his exports as they are.</summary>
+    public const string TestBuilds1 = "testbuilds1";
+
+    public static readonly string[] All = { MedievalOak, DevsBuilds, TestBuilds1 };
 
     /// <summary>The pack for buildings and players with none (or one that no longer exists).</summary>
     public const string Default = MedievalOak;

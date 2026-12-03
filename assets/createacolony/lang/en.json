@@ -451,6 +451,8 @@
 	"style-medievaloak": "Medieval Oak",
 	"style-medievaloakalt": "Medieval Oak (Alt)",
 	"style-devsbuilds": "Dev's Builds",
+	"style-testbuilds1": "Test Builds1",
+	"pack-desc-testbuilds1": "The developer's new set of builds, made for testing. So far: Town Hall 1. Other buildings place just their hut block.",
 	"placement-style": "Asset pack: {0}",
 	"wand-tab-fundamentals": "Fundamentals",
 	"wand-tab-agriculture": "Agriculture",
