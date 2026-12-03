@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 14;
+    public const int CurrentConfigVersion = 15;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -1885,10 +1885,47 @@ public class ColonyConfig
     /// <summary>Couriers bring at most this many full stacks of a thing nobody asked for to the warehouse (bug 138). 0: no limit.</summary>
     public int WarehouseUnaskedStacks = 4;
     /// <summary>
-    /// What every settlement starts with, in this order, before beds and the build order (0.201.0, Aaron): the
-    /// Gatherer's Hut (the first food hut), the Builder's Hut, the Primitive Craftsman and the Warehouse.
+    /// What every settlement starts with, in this order, before beds and the build order (0.201.0, Aaron; order changed
+    /// in 0.207.0): the Builder's Hut, the Gatherer's Hut (the first food hut), the Primitive Craftsman and the Warehouse.
     /// </summary>
-    public string[] MayorStartOrder = { "gatherer", "builder", "craftsman", "warehouse" };
+    public string[] MayorStartOrder = { "builder", "gatherer", "craftsman", "warehouse" };
+    /// <summary>
+    /// The job picker (0.207.0, Aaron): the tools a hut's worker needs before the hut is put down or anyone is hired
+    /// there. "weapon" is any spear, sword, club or the like; "fishingpole" a fishing pole; the rest are tool types.
+    /// A tool counts when the colony has one anywhere, or a working Primitive Craftsman can make it.
+    /// </summary>
+    public System.Collections.Generic.Dictionary<string, string[]> HutTools = new()
+    {
+        ["hunter"] = new[] { "weapon", "knife" },
+        ["forester"] = new[] { "axe" },
+        ["farmer"] = new[] { "hoe" },
+        ["miner"] = new[] { "pickaxe" },
+        ["quarry"] = new[] { "pickaxe" },
+        ["graveyard"] = new[] { "shovel" },
+        ["charcoalburner"] = new[] { "shovel" },
+        ["butcher"] = new[] { "knife" },
+        ["chickencoop"] = new[] { "knife" },
+        ["piggery"] = new[] { "knife" },
+        ["shepherd"] = new[] { "knife" },
+        ["goatherd"] = new[] { "knife" },
+        ["herdsman"] = new[] { "knife" },
+        ["fisher"] = new[] { "fishingpole" }
+    };
+    /// <summary>
+    /// The job picker (0.207.0, Aaron): traits that make a settler dislike a job. A disliked job counts one skill level
+    /// less (JobLikeWeight); a job trait for the job (Green Thumb for a Farmer) counts one more.
+    /// </summary>
+    public System.Collections.Generic.Dictionary<string, string[]> JobDislikes = new()
+    {
+        ["guard"] = new[] { "cowardly", "shaken" },
+        ["hunter"] = new[] { "cowardly", "shaken" },
+        ["forester"] = new[] { "badback" },
+        ["miner"] = new[] { "badback" },
+        ["quarrier"] = new[] { "badback" },
+        ["builder"] = new[] { "clumsy" }
+    };
+    /// <summary>How much liking (or disliking) a job counts for when picking a worker: 10 is one skill level.</summary>
+    public int JobLikeWeight = 10;
     /// <summary>
     /// The hut chain (0.201.0): the huts each hut type depends on. The Mayor orders a hut only when those are built and
     /// have a worker, and orders the missing one first. Copper goes: nuggets (Gatherer), Smelter, pickaxe, then the Mine.

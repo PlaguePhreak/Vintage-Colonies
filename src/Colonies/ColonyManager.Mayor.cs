@@ -168,10 +168,11 @@ public partial class ColonyManager
     void EnsureBuilderJob(Colony colony, CitizenRecord mayor)
     {
         if (colony.Citizens.Any(c => c.Alive && !c.Visitor && c.JobCode == Jobs.Builder)) return;
-        var pick = Jobless(colony).Where(c => IncapableOfJob(c, Jobs.Builder) == null).OrderByDescending(c => JobScore(c, Jobs.Builder)).ThenBy(c => c.CitizenId).FirstOrDefault();
+        // The Mayor picks the first Builder even while a Bailiff hands out jobs (0.207.0, Aaron), so building never waits.
+        var pick = PickWorker(Jobless(colony), Jobs.Builder);
         if (pick == null) return;
         pick.JobCode = Jobs.Builder;
-        pick.WorkplacePos = null;
+        pick.WorkplacePos = colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Builder && !b.Removing && FreePlaces(colony, b) > 0)?.HutPos.Copy();
         pick.JobSetByPlayer = false;
         pick.LastMovedTotalDays = sapi.World.Calendar.TotalDays;
         LogEvent(colony, "event-mayor-builder", mayor.Name, pick.Name);
@@ -285,8 +286,9 @@ public partial class ColonyManager
     /// The start of a settlement (0.201.0, Aaron): Gatherer's Hut, Builder's Hut, Primitive Craftsman and Warehouse, in
     /// that order, before beds and everything else. Null once all four are down (or can't be).
     /// </summary>
-    MayorPlan? StartStep(Colony colony, bool room, ref string? why)
+    MayorPlan? StartStep(Colony colony, bool room, ref string? why, out string? next)
     {
+        next = null;
         foreach (var type in Config.MayorStartOrder ?? Array.Empty<string>())
         {
             if (Skipped(colony, type)) continue;
@@ -303,9 +305,11 @@ public partial class ColonyManager
                 continue;
             }
             if (CountOf(colony, type) > 0) continue;
-            if (!room)
+            // Bug 158: with no Builder's Hut the builder has nowhere to work, so it goes down at once, free builder or not.
+            if (!room && type != BuildingTypes.Builder)
             {
                 MayorNote(colony, $"Start: the {TypeName(type)} is next, once a builder is free.");
+                next = type;
                 return null;
             }
             var plan = NewBuilding(colony, type, "mayor-why-start", Array.Empty<string>());
@@ -428,7 +432,29 @@ public partial class ColonyManager
         // Bug 132: beds the colony has (made by the Craftsman, given by a player) go down by the Town Hall for settlers without one.
         if (colony.Citizens.Any(c => c.Alive && !c.Visitor && c.HomeBedPos == null) && FreeBeds(colony) == 0) PlaceSpareBed(colony, mayor);
 
-        if (StartStep(colony, room, ref why) is { } start) return start;
+        if (StartStep(colony, room, ref why, out var startNext) is { } start) return start;
+
+        // Helper huts first (0.207.0, Aaron, bug 167): a start hut waiting for what only a later hut makes (packed dirt
+        // from the Primitive Craftsman, logs from the Forester) gets that hut now, not after it is finished.
+        if (HelperStep(colony, mayor, room, ref why) is { } helper) return helper;
+
+        // Start huts first (0.207.0, Aaron): until the four start huts are down and built, the Mayor waits for them
+        // instead of moving on, unless food runs low.
+        bool lowFood = FoodDays(colony) < Config.MayorFoodDaysLow;
+        string? unfinished = startNext ?? UnfinishedStartHut(colony);
+        if (unfinished != null && !lowFood)
+        {
+            MayorNote(colony, $"Start: the start huts come first. Next: the {TypeName(unfinished)}.");
+            if (!room)
+            {
+                var builds = OpenBuilds(colony);
+                var slow = builds.FirstOrDefault(b => IsBuildStarved(colony, b)) ?? builds.FirstOrDefault(IsBuildStuck) ?? builds.FirstOrDefault();
+                if (slow != null) SetMayorIdle(colony, "mayor-idle-building", BuildingName(slow), "@buildstatus-" + BuildStatusText(colony, slow));
+                else SetMayorIdle(colony, "mayor-idle-start", "@building-" + unfinished);
+            }
+            else SetMayorIdle(colony, "mayor-idle-start", "@building-" + unfinished);
+            return null;
+        }
 
         // Bug 130: 4 or more settlers and things waiting to be carried: a Courier's Station, so someone carries them.
         if (settlers >= Config.MayorCourierAtSettlers && Config.MayorCourierAtSettlers > 0 && CountOf(colony, BuildingTypes.CourierStation) == 0
@@ -599,6 +625,42 @@ public partial class ColonyManager
         SetMayorIdle(colony, parts[0], parts.Skip(1).ToArray());
     }
 
+    /// <summary>A start hut not built yet (no hut, or still at level 0 and not working from its hut block), or null.</summary>
+    string? UnfinishedStartHut(Colony colony)
+    {
+        foreach (var type in Config.MayorStartOrder ?? Array.Empty<string>())
+        {
+            if (Skipped(colony, type) || !CanMayorBuild(colony, type) && CountOf(colony, type) == 0) continue;
+            // A plain warehouse (chests, no building) never gets a level: it counts as done once it is down.
+            if (!colony.Buildings.Any(b => b.Type == type && !b.Removing && (b.Level >= 1 || PlainWarehouse(b)))) return type;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Helper huts (0.207.0, bug 167): for a start hut being built, the first thing it waits for that only a hut the
+    /// colony doesn't have working yet makes: that hut comes now.
+    /// </summary>
+    MayorPlan? HelperStep(Colony colony, CitizenRecord mayor, bool room, ref string? why)
+    {
+        var start = Config.MayorStartOrder ?? Array.Empty<string>();
+        var stores = WarehouseContainers(colony).ToList();
+        foreach (var build in OpenBuilds(colony).Where(b => start.Contains(b.Type)))
+        {
+            string tag = RequestTag(build);
+            foreach (var request in colony.Requests.Where(r => r.Remaining > 0 && r.RequestedBy == tag).OrderBy(r => r.RequestId))
+            {
+                if (CountItems(stores, Matcher(request.ItemCode)) >= request.Remaining) continue;
+                var maker = MakerTypeFor(colony, request.ItemCode);
+                if (maker == null || maker == build.Type || HutWorking(colony, maker)) continue;
+                string thing = ThingName(request.ItemCode);
+                MayorNote(colony, $"Helper: the {BuildingName(build)} waits for {thing}, so a {TypeName(maker)} comes first.");
+                if (ForNeed(colony, mayor, maker, "mayor-why-helper", new[] { BuildingName(build), thing }, room, ref why) is { } step) return step;
+            }
+        }
+        return null;
+    }
+
     /// <summary>A Residence (or a bigger one) when no bed is free.</summary>
     MayorPlan? BedStep(Colony colony, CitizenRecord mayor, bool room, ref string? why)
     {
@@ -680,6 +742,16 @@ public partial class ColonyManager
     {
         if (Skipped(colony, type) || !CanMayorBuild(colony, type)) return null;
         var huts = colony.Buildings.Where(b => b.Type == type && !b.Removing).ToList();
+        // The job picker (0.207.0, Aaron): a hut whose worker has no tool, and none coming, waits. The Mayor works
+        // toward the tool instead: the hut that makes it (the Primitive Craftsman for stone tools) comes first.
+        if (!huts.Any(b => WorkersAt(colony, b).Count > 0) && MissingTool(colony, type) is { } tool)
+        {
+            why ??= "mayor-idle-tool|@building-" + type + "|@tool-word-" + tool;
+            MayorNote(colony, $"The {TypeName(type)} waits for {ToolWord(tool)}.");
+            if (depth < 4 && ToolMaker(colony, tool) is { } maker && maker != type && !HutWorking(colony, maker))
+                return ForNeed(colony, mayor, maker, "mayor-why-tool-for", new[] { "@building-" + type, "@tool-word-" + tool }, room, ref why, depth + 1);
+            return null;
+        }
         if (colony.MayorPlan is { } pending && pending.Type == type) return null;
         // The hut chain (0.201.0): no Blacksmith before a working Smelter. What it depends on comes first.
         if (huts.Count == 0 && !ChainReady(colony, mayor, type, room, ref why, out var first, depth)) return first;
@@ -720,16 +792,22 @@ public partial class ColonyManager
         return plan;
     }
 
-    /// <summary>Gives the best jobless settler a place at the hut. False when nobody is free.</summary>
+    /// <summary>
+    /// Gives the best jobless settler a place at the hut, through the job picker (0.207.0). False when nobody is free
+    /// or the worker would have no tool. While the Bailiff hands out jobs the Mayor leaves it to them (true).
+    /// </summary>
     bool HireFor(Colony colony, CitizenRecord mayor, Building hut)
     {
         if (JobOf(hut.Type) is not { } job || !hut.TakesAutoHires) return false;
-        var pick = Jobless(colony).Where(c => IncapableOfJob(c, job) == null).OrderByDescending(c => JobScore(c, job)).ThenBy(c => c.CitizenId).FirstOrDefault();
+        if (MissingTool(colony, hut.Type) is { } tool)
+        {
+            MayorNote(colony, $"The {BuildingName(hut)} waits for {ToolWord(tool)} before anyone works there.");
+            return false;
+        }
+        if (BailiffHires(colony)) return true;
+        var pick = PickWorker(Jobless(colony), job);
         if (pick == null) return false;
-        pick.JobCode = job;
-        pick.WorkplacePos = hut.HutPos.Copy();
-        pick.JobSetByPlayer = false;
-        pick.LastMovedTotalDays = sapi.World.Calendar.TotalDays;
+        TakeJob(pick, hut, job);
         LogEvent(colony, "event-mayor-hired", mayor.Name, pick.Name, "@job-" + job, BuildingName(hut));
         return true;
     }
@@ -1267,7 +1345,7 @@ public partial class ColonyManager
         if (plan.Unbuilt && !plan.Station)
         {
             // Huts work at level 0 (0.205.0): no build yet, a worker straight away.
-            if (!HireFor(colony, mayor, placed)) MayorNote(colony, $"The {BuildingName(placed)} has no worker yet, and nobody is free.");
+            if (!HireFor(colony, mayor, placed) && MissingTool(colony, placed.Type) == null) MayorNote(colony, $"The {BuildingName(placed)} has no worker yet, and nobody is free.");
             return;
         }
         if (!plan.Station && StartWorkOrder(colony, placed) is { } orderError)

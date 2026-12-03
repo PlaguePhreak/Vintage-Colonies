@@ -166,41 +166,17 @@ public partial class ColonyManager
         colony.Citizens.Where(c => c.Alive && !c.Visitor && !c.IsChild && !c.WaitingForRoom && !c.IsDowned && c.JobCode == null && c.HomeJob == null);
 
     /// <summary>
-    /// Gives each hut with a free place the jobless settler best at its job: the highest skill level, passions
-    /// counting extra. Settlers whose traits rule the job out are passed over. A settler given a job on the
-    /// Citizens tab who has not picked their hut yet still counts as taking a place of that job.
+    /// Gives each hut with a free place the jobless settler best at its job, through the job picker (0.207.0): the
+    /// same order and choice as the Mayor and auto hiring. Huts whose worker has no tool and can't get one wait.
     /// </summary>
     void GiveOutJobs(Colony colony, CitizenRecord bailiff)
     {
-        var free = Jobless(colony).ToList();
-        if (free.Count == 0) return;
-        // Every hut that takes workers, built or not (0.198.0, Aaron: work from the hut block). Guard posts come last,
-        // so a free place at any other hut is filled first; built huts before unbuilt ones.
-        var huts = colony.Buildings.Where(b => AutoStaffable(b) && JobOf(b.Type) != null)
-            .OrderBy(b => IsGuardPost(b.Type)).ThenBy(b => b.Level < 1).ThenBy(b => b.BuildingId).ToList();
-        foreach (var job in huts.Select(b => JobOf(b.Type)!).Distinct().ToList())
+        FillHuts(colony, (pick, hut, job) =>
         {
-            if (free.Count == 0) break;
-            var ofJob = huts.Where(b => JobOf(b.Type) == job).ToList();
-            int open = ofJob.Sum(WorkerSlots) - colony.Citizens.Count(c => c.Alive && (c.JobCode == job || c.HomeJob == job));
-            while (open > 0 && free.Count > 0)
-            {
-                var hut = ofJob.FirstOrDefault(b => FreePlaces(colony, b) > 0);
-                if (hut == null) break;
-                var pick = free.Where(c => IncapableOfJob(c, job) == null).OrderByDescending(c => JobScore(c, job)).ThenBy(c => c.CitizenId).FirstOrDefault();
-                if (pick == null) break;
-                free.Remove(pick);
-                open--;
-                pick.JobCode = job;
-                pick.WorkplacePos = hut.HutPos.Copy();
-                pick.JobSetByPlayer = false;
-                pick.LastMovedTotalDays = sapi.World.Calendar.TotalDays;
-                Today(colony).JobsGiven++;
-                LogEvent(colony, "event-bailiff-job", bailiff.Name, pick.Name, "@job-" + job, BuildingName(hut));
-                TellMembers(colony, "createacolony:bailiff-gave-job", bailiff.Name, pick.Name, Lang.Get("createacolony:job-" + job));
-                MarkDirty(colony);
-            }
-        }
+            Today(colony).JobsGiven++;
+            LogEvent(colony, "event-bailiff-job", bailiff.Name, pick.Name, "@job-" + job, BuildingName(hut));
+            TellMembers(colony, "createacolony:bailiff-gave-job", bailiff.Name, pick.Name, Lang.Get("createacolony:job-" + job));
+        });
     }
 
     /// <summary>
@@ -330,11 +306,15 @@ public partial class ColonyManager
         }
     }
 
-    /// <summary>How good a settler would be at a job: its skill level, and a passion for it counts as more.</summary>
+    /// <summary>
+    /// How good a settler would be at a job (the job picker, 0.207.0): its skill level, a passion for it counting as
+    /// more, and a job they like or dislike counting one level up or down (JobLikeWeight).
+    /// </summary>
     int JobScore(CitizenRecord c, string job)
     {
-        if (SkillForJob(job) is not { } skill) return 0;
-        return SkillLevel(c, skill.Code) * 10 + c.Passions.GetValueOrDefault(skill.Code) * 15;
+        int like = JobLike(c, job) * Config.JobLikeWeight;
+        if (SkillForJob(job) is not { } skill) return like;
+        return SkillLevel(c, skill.Code) * 10 + c.Passions.GetValueOrDefault(skill.Code) * 15 + like;
     }
 
     /// <summary>Today's line of the ledger, added if needed; old days drop off.</summary>
