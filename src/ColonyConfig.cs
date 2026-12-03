@@ -269,6 +269,20 @@ public class ColonyConfig
     public int HunterRadius = 200;
     /// <summary>A hunter that finds nothing in its work area goes further out for a while (0.205.0).</summary>
     public bool HunterFarTrips = true;
+    /// <summary>Trapping (0.208.0, Aaron): how many basket traps each hunter keeps out. 0 turns trapping off.</summary>
+    public int HunterTraps = 4;
+    /// <summary>Traps go down between this many blocks from the Hunter's Hut...</summary>
+    public int HunterTrapMinDistance = 60;
+    /// <summary>...and this many.</summary>
+    public int HunterTrapMaxDistance = 100;
+    /// <summary>Traps of one hut are at least this many blocks apart.</summary>
+    public int HunterTrapSpacing = 12;
+    /// <summary>Game hours between a hunter's rounds of its traps.</summary>
+    public double HunterTrapRoundHours = 12;
+    /// <summary>The kinds of food used as bait (the game's food categories). Cheap food only, never meals.</summary>
+    public string[] TrapBaitCategories = { "Vegetable", "Grain", "Fruit" };
+    /// <summary>What the Hunter's Hut asks for when it is short of traps.</summary>
+    public string HunterTrapCode = "game:baskettrap-*";
     /// <summary>On a far trip a worker may go this many times its work area from its hut.</summary>
     public float FarTripRangeMult = 3f;
     /// <summary>The furthest a far trip goes from the hut, in blocks.</summary>
@@ -1037,7 +1051,7 @@ public class ColonyConfig
     {
         ["forester"] = new[] { "firewood", "stick", "debarkedlog", "torch" },
         // Reed baskets, reed chests, crude doors and torches (0.202.0): builds ask for them and no other hut made them.
-        ["craftsman"] = new[] { "basket", "stationarybasket", "door-crude*", "torch", "wattle", "hut" },
+        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut" },
         // Mudbrick and daub for the builds (0.205.0, Aaron): the Potter makes them from clay, dry grass and soil (daub also takes sand).
         ["potter"] = new[] { "mudbrick", "daubraw" },
         ["farmer"] = new[] { "flaxtwine", "rope", "linen", "hay" },

@@ -277,6 +277,8 @@ public class Building
     [ProtoMember(2700, IsRequired = true)] public bool KeepLastColony = true;
     /// <summary>An Apiary: empty skeps its beekeeper set out by wild hives, to catch their swarms and bring them home.</summary>
     [ProtoMember(2701)] public List<BlockPos> WildSkeps = new();
+    /// <summary>A Hunter's Hut: the basket traps its hunter set out (0.208.0, ColonyManager.Trapping.cs).</summary>
+    [ProtoMember(5100)] public List<BlockPos> Traps = new();
     /// <summary>A Graveyard: graves its undertaker has dug and not yet filled, with the blocks that came out of them.</summary>
     [ProtoMember(3300)] public List<OpenGrave> OpenGraves = new();
     /// <summary>A Charcoal Burner's Hut: its charcoal pits, burning or waiting for wood (ColonyManager.Charcoal.cs).</summary>

@@ -36,6 +36,16 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     bool travelling;
     readonly Dictionary<long, long> letGo = new();
 
+    /// <summary>Trapping (0.208.0, ColonyManager.Trapping.cs): what the hunter is doing about its traps right now.</summary>
+    enum TrapMode { None, Visit, Place, Walk }
+    TrapMode trapMode;
+    /// <summary>A round of the traps is on: the traps still to look at, and whether supplies were fetched for it.</summary>
+    bool trapRound;
+    readonly List<BlockPos> trapsToVisit = new();
+    bool fetchedTraps, fetchedBait;
+    int trapWalks;
+    double nextTrapRoundHours;
+
     public AiTaskSettlerHunter(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
     protected override string Job => Jobs.Hunter;
@@ -45,11 +55,14 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     protected override bool IsToolStack(ItemStack? stack) => stack != null && ColonyManager.IsWeapon(stack);
     // Carcasses stay in its pack while there is a butcher to take them to; otherwise they go in the hut storage.
     protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsKnife(stack)
-        || ColonyManager.IsCarcass(stack) && Colony is { } c && manager!.ButcherDropOff(c, entity.Pos.XYZ) != null;
+        || ColonyManager.IsCarcass(stack) && Colony is { } c && manager!.ButcherDropOff(c, entity.Pos.XYZ) != null
+        || trapRound && (ColonyManager.IsTrapItem(stack) || manager!.IsTrapBait(stack));
     protected override bool WantsInHand(ItemStack? stack) => skinning && !pickingUp ? ColonyManager.IsKnife(stack) : IsToolStack(stack);
-    protected override bool WorkNeedsTool => deliverTo == 0;
+    protected override bool WorkNeedsTool => deliverTo == 0 && trapMode == TrapMode.None;
+    // With traps to look after, a hunter works without a weapon (0.208.0): it only hunts once it has one.
+    protected override bool NeedsTool => !(Colony is { } c && Citizen is { } me && !HasWeapon(me) && manager!.TrapAtHand(c));
 
-    protected override float WorkSeconds => travelling || deliverTo != 0 ? 0.5f : pickingUp ? manager!.Config.CarcassPickUpSeconds : skinning
+    protected override float WorkSeconds => trapMode == TrapMode.Walk ? 0.5f : trapMode != TrapMode.None ? 3f : travelling || deliverTo != 0 ? 0.5f : pickingUp ? manager!.Config.CarcassPickUpSeconds : skinning
         ? (Hand is { } hand && entity.World.GetEntityById(preyId) is { } carcass ? ColonyManager.SkinSeconds(carcass, hand, entity) : 1f)
         : manager!.Config.HunterSecondsPerHit / (Colony is { } c && Citizen is { } me ? manager.SwingFactor(c, me) : 1f);
 
@@ -63,10 +76,86 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
 
     bool HasKnife(CitizenRecord citizen) => ColonyManager.IsKnife(Hand?.Itemstack) || manager!.PackCount(citizen, s => ColonyManager.IsKnife(s)) > 0;
 
+    /// <summary>
+    /// The trap round, before anything else and with or without a weapon: fetch traps and bait from the hut, look at
+    /// every trap that is out, then put down new ones far out until the hut has as many as it keeps.
+    /// </summary>
+    protected override bool PlanFirst(Colony colony, CitizenRecord citizen, Building hut)
+    {
+        var m = manager!;
+        trapMode = TrapMode.None;
+        int wanted = m.TrapsWanted(hut);
+        if (wanted <= 0 && hut.Traps.Count == 0) return false;
+        double hours = entity.World.Calendar.TotalHours;
+        var storage = m.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        if (!trapRound)
+        {
+            if (hours < nextTrapRoundHours) return false;
+            trapRound = true;
+            fetchedTraps = fetchedBait = false;
+            trapWalks = 0;
+            trapsToVisit.Clear();
+            trapsToVisit.AddRange(m.HunterTraps(colony, hut).OrderBy(p => p.DistanceSqTo(entity.Pos.X, entity.Pos.Y, entity.Pos.Z)).Select(p => p.Copy()));
+            m.EnsureTrapRequest(colony, hut, citizen, storage);
+        }
+        int missing = System.Math.Max(0, wanted - hut.Traps.Count);
+        int carriedTraps = m.PackCount(citizen, s => ColonyManager.IsTrapItem(s));
+        if (!fetchedTraps && carriedTraps < missing && storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsTrapItem(s.Itemstack))) is { } trapChest)
+        {
+            fetchedTraps = true;
+            SetStatus("hunter-traps");
+            return FetchSupplies(trapChest.Pos, s => ColonyManager.IsTrapItem(s), missing - carriedTraps);
+        }
+        int baitNeed = hut.Traps.Count + System.Math.Min(missing, m.PackCount(citizen, s => ColonyManager.IsTrapItem(s))) - m.PackCount(citizen, s => m.IsTrapBait(s));
+        if (!fetchedBait && baitNeed > 0)
+        {
+            fetchedBait = true;
+            var baitChest = storage.Concat(m.WarehouseContainers(colony)).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && m.IsTrapBait(s.Itemstack)));
+            if (baitChest != null)
+            {
+                SetStatus("hunter-traps");
+                return FetchSupplies(baitChest.Pos, s => m.IsTrapBait(s), baitNeed);
+            }
+        }
+        while (trapsToVisit.Count > 0 && IsUnreachable(trapsToVisit[0])) trapsToVisit.RemoveAt(0);
+        if (trapsToVisit.Count > 0)
+        {
+            trapMode = TrapMode.Visit;
+            workRange = 2.5f;
+            SetStatus("hunter-traps");
+            return GoWork(trapsToVisit[0]);
+        }
+        if (hut.Traps.Count < wanted && m.PackCount(citizen, s => ColonyManager.IsTrapItem(s)) > 0 && trapWalks < 10
+            && m.TrapSpot(colony, hut, entity.Pos.XYZ) is { } spot && !IsUnreachable(spot.Pos))
+        {
+            trapMode = spot.Far ? TrapMode.Place : TrapMode.Walk;
+            if (!spot.Far) trapWalks++;
+            workRange = spot.Far ? 2.5f : 4f;
+            SetStatus("hunter-trap-set");
+            return GoWork(spot.Pos);
+        }
+        // Round done: back to hunting until the next one.
+        trapRound = false;
+        nextTrapRoundHours = hours + System.Math.Max(1, m.Config.HunterTrapRoundHours);
+        return false;
+    }
+
+    bool HasWeapon(CitizenRecord citizen) => IsToolStack(Hand?.Itemstack) || manager!.PackCount(citizen, s => IsToolStack(s)) > 0;
+
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
         long now = entity.World.ElapsedMilliseconds;
+        trapMode = TrapMode.None;
+        // A trapper with no weapon yet (0.208.0) does not chase animals bare-handed; the hut asks for a weapon meanwhile.
+        if (!HasWeapon(citizen))
+        {
+            var weaponChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && IsToolStack(s.Itemstack))) ?? m.SpareToolChest(colony, s => IsToolStack(s));
+            if (weaponChest != null) return FetchSupplies(weaponChest.Pos, s => IsToolStack(s), 1);
+            RequestTool(colony, hut);
+            SetStatus("hunter-traps");
+            return false;
+        }
         pickingUp = false;
         deliverTo = 0;
         travelling = false;
@@ -162,17 +251,34 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     }
 
     /// <summary>The animal moves: walk to where it is now.</summary>
-    protected override Vec3d WalkGoal() => deliverTo == 0 && !travelling && entity.World.GetEntityById(preyId)?.Pos.XYZ is { } at ? at : target.ToVec3d().Add(0.5, 0, 0.5);
+    protected override Vec3d WalkGoal() => trapMode == TrapMode.None && deliverTo == 0 && !travelling && entity.World.GetEntityById(preyId)?.Pos.XYZ is { } at ? at : target.ToVec3d().Add(0.5, 0, 0.5);
 
-    protected override bool CloseEnough() => deliverTo == 0 && !travelling && entity.World.GetEntityById(preyId) is { } e
+    protected override bool CloseEnough() => trapMode == TrapMode.None && deliverTo == 0 && !travelling && entity.World.GetEntityById(preyId) is { } e
         ? entity.Pos.DistanceTo(e.Pos.XYZ) <= workRange + 0.5
         : base.CloseEnough();
 
-    protected override string WorkAnimation(ItemSlot? hand) => travelling || deliverTo != 0 || pickingUp ? "interactstatic" : skinning ? "knifecut" : base.WorkAnimation(hand);
+    protected override string WorkAnimation(ItemSlot? hand) => trapMode != TrapMode.None || travelling || deliverTo != 0 || pickingUp ? "interactstatic" : skinning ? "knifecut" : base.WorkAnimation(hand);
 
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
     {
         var m = manager!;
+        if (trapMode != TrapMode.None)
+        {
+            var mode = trapMode;
+            trapMode = TrapMode.None;
+            if (mode == TrapMode.Visit)
+            {
+                trapsToVisit.RemoveAll(p => p.Equals(target));
+                if (m.TendTrap(colony, hut, citizen, entity, target) == ColonyManager.TrapVisit.Caught)
+                    m.SetNote(citizen, Lang.Get("createacolony:note-hunter-trap-caught"));
+            }
+            else if (mode == TrapMode.Place && m.PlaceTrap(colony, hut, citizen, target))
+            {
+                // Baited at once when the hunter carries bait.
+                m.TendTrap(colony, hut, citizen, entity, target);
+            }
+            return;
+        }
         if (travelling)
         {
             // Got there: the next plan looks for animals round here.
@@ -212,6 +318,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         SyncHand();
     }
 
-    protected override string DescribeWork() => Lang.Get(travelling ? "createacolony:activity-hunter-far" : deliverTo != 0 ? "createacolony:activity-hunter-to-butcher" : pickingUp ? "createacolony:activity-hunter-pick-up"
+    protected override string DescribeWork() => Lang.Get(trapMode == TrapMode.Visit ? "createacolony:activity-hunter-traps" : trapMode == TrapMode.Place ? "createacolony:activity-hunter-trap-set"
+        : trapMode == TrapMode.Walk ? "createacolony:activity-hunter-trap-walk" : travelling ? "createacolony:activity-hunter-far" : deliverTo != 0 ? "createacolony:activity-hunter-to-butcher" : pickingUp ? "createacolony:activity-hunter-pick-up"
         : skinning ? "createacolony:activity-hunter-skin" : "createacolony:activity-hunter-hunt");
 }

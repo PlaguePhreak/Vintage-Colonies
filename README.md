@@ -12,6 +12,15 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Traps, bigger work areas, building without designs (0.208.0)
+
+Asked for by Aaron on 3 Dec 2026 (design: https://claude.ai/artifact/3ahypbLuYJcZ2Ctt2w66YV). Not tested in game yet.
+
+- **The Hunter uses traps.** The hunter sets the game's own basket traps 60 to 100 blocks from the Hunter's Hut, baits them with vegetables, grain or fruit from the hut or the warehouse, and walks round them every 12 game hours. A caught animal is killed on the spot and skinned (or taken to the butcher) like any kill. A trap that shut empty is baited again; a broken one is cleared away. The hut keeps 4 traps out (config `HunterTraps`, 0 turns it off) and asks for more; the Primitive Craftsman makes them. A hunter with traps works without a weapon and only hunts once it has one. Only traps the hunter placed are touched. The hut window shows the traps and their state.
+- **Bigger work areas.** The Hunter, Gatherer, Prospector, Fisher and Miner work 200 blocks out by default; the Forester starts near its hut and goes out to 200 when trees run out. Far trips reach 300. Farms and huts that work beside their own equipment are unchanged.
+- **The Mayor builds without a design.** A building the colony's pack has no design for goes down as a plain block and counts as done (config `MayorBuildsWithoutDesign`). A home gets up to 2 beds from storage beside its block.
+- **Test Builds1 pack.** Level 1 of the Town Hall, Builder's Hut, Gatherer's Hut, Primitive Craftsman, Warehouse, Residence, Cook's Hut, Farmer's Hut and Forester's Hut, imported from Aaron's exports as they are.
+
 ## A colony that can start (0.207.0)
 
 From the one big document after test 4 (https://claude.ai/artifact/7PrjkWB4vH5Y7GXxN2BRvt), answers approved by Aaron on 3 Dec 2026. Not tested in game yet.
@@ -22,7 +31,7 @@ From the one big document after test 4 (https://claude.ai/artifact/7PrjkWB4vH5Y7
 - **Food.** The food number counts only food in storage, not bellies. The Gatherer puts food first while stored food is low.
 - **Recall** stops what the settler was doing, so it stays home instead of walking back out.
 - **Town Hall block.** The front of the desk faces the player who places it.
-- **New pack: Test Builds1.** Aaron's new set of builds, picked on the wand's Change pack tab. So far Town Hall 1, imported from his export as it is. Other buildings place just their hut block.
+- **New pack: Test Builds1.** Aaron's new set of builds, picked on the wand's Change pack tab. Buildings it does not have place just their hut block.
 - **Small things.** The report no longer prints a surname twice. Long Town Hall log rows wrap instead of overlapping. A Requests row says when the item is in another hut and the builder fetches it. A church service with no clergy left no longer errors.
 
 ## Fixes after the third test: a colony that starts by itself (0.206.0)

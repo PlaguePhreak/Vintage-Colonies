@@ -190,6 +190,8 @@ public partial class ColonyManager
         // Every hut keeps what its Crafting recipes tab needs, the crafter huts too.
         var junk = OwnHutJunk(colony, hut);
         var recipeInputs = HasHutRecipes(hut.Type) ? HutRecipeInputs(colony, hut) : _ => false;
+        // A Hunter's Hut keeps its traps and their bait (0.208.0).
+        if (hut.Type == BuildingTypes.Hunter && TrapsWanted(hut) > 0) return s => junk(s) && !recipeInputs(s) && !IsTrapItem(s) && !IsTrapBait(s);
         return s => junk(s) && !recipeInputs(s);
     }
 
@@ -420,6 +422,7 @@ public partial class ColonyManager
         if (hut.Type is BuildingTypes.Stonemason or BuildingTypes.Fletcher) lines.Add(MakerInfo(colony, hut));
         if (hut.Type == BuildingTypes.Bakery) lines.AddRange(BakeryInfo(colony, hut));
         if (hut.Type == BuildingTypes.Fisher) lines.AddRange(FisherInfo(colony, hut));
+        if (hut.Type == BuildingTypes.Hunter) lines.AddRange(HunterTrapInfo(colony, hut));
         if (hut.Type == BuildingTypes.Composter) lines.AddRange(ComposterInfo(hut));
         if (hut.Type == BuildingTypes.School) lines.AddRange(SchoolInfo(colony, hut));
         lines.Add("");

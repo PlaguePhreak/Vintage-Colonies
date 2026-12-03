@@ -95,6 +95,8 @@ public partial class ColonyManager
     public string? MissingTool(Colony colony, string type)
     {
         if (Config.HutTools == null || !Config.HutTools.TryGetValue(type, out var tools)) return null;
+        // Trapping (0.208.0): a hunter with traps works without a weapon or knife.
+        if (type == BuildingTypes.Hunter && TrapAtHand(colony)) return null;
         foreach (var tool in tools)
         {
             if (!ToolAtHand(colony, tool)) return tool;

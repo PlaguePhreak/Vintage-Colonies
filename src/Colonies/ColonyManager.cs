@@ -233,6 +233,9 @@ public partial class ColonyManager : ModSystem
             if (config.FisherRadius == 24) config.FisherRadius = fresh.FisherRadius;
             if (config.ForesterMaxRadius == 64) config.ForesterMaxRadius = fresh.ForesterMaxRadius;
             if (config.FarTripMaxRadius == 160) config.FarTripMaxRadius = fresh.FarTripMaxRadius;
+            // Trapping: the Primitive Craftsman makes basket traps.
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var crafts) && !crafts.Contains("baskettrap"))
+                config.HutRecipeOutputs["craftsman"] = crafts.Append("baskettrap").ToArray();
         }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
