@@ -282,7 +282,7 @@ public partial class ColonyManager
         var scanner = Scanner(hut, "forage", ScanForage);
         // Soil is everywhere, so the sweep never lists it: while it is asked for, look over a patch of open ground near the hut.
         if (SoilWanted(colony)) NoteSoilPatch(colony, hut);
-        var order = GatherOrder(hut);
+        var order = GatherOrderNow(colony, hut);
         BlockPos? best = null;
         double bestDist = double.MaxValue;
         int bestRank = int.MaxValue;

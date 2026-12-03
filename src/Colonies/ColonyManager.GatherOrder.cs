@@ -23,6 +23,17 @@ public partial class ColonyManager
     public static List<string> GatherOrder(Building hut) =>
         hut.GatherOrder.Where(GatherCategories.Contains).Distinct().Concat(GatherCategories.Where(c => !hut.GatherOrder.Contains(c))).ToList();
 
+    /// <summary>
+    /// The order the gatherer works by (0.207.0, bug 159): the hut's collecting order, but with food first while the
+    /// colony has less than MayorFoodDaysLow days of food in storage. Requests no longer starve the colony.
+    /// </summary>
+    public List<string> GatherOrderNow(Colony colony, Building hut)
+    {
+        var order = GatherOrder(hut);
+        if (FoodDays(colony) < Config.MayorFoodDaysLow && order.Remove("food")) order.Insert(0, "food");
+        return order;
+    }
+
     /// <summary>Moves one kind up, down or to the top of the hut's collecting order. Returns a lang key on failure.</summary>
     public string? MoveGatherPriority(Colony colony, Building hut, string category, int move)
     {

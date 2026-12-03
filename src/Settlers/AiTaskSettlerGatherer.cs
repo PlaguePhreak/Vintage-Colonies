@@ -124,7 +124,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         bool knife = HasKnife(citizen);
         var spot = lookOnly ? null : manager!.NextForage(colony, hut, entity.Pos.XYZ, Skip, knife, out rank, entity);
         // Dry grass the colony is waiting for is one of its requests: it goes where requests are on the collecting order.
-        bool grassFirst = spot == null || ColonyManager.GatherOrder(hut).IndexOf(ColonyManager.GatherRequests) <= rank;
+        bool grassFirst = spot == null || manager.GatherOrderNow(colony, hut).IndexOf(ColonyManager.GatherRequests) <= rank;
         if (!lookOnly && grassFirst && manager!.GrassShort(colony) > 0 && !knife)
         {
             // Cutting grass takes a knife: the colony's starting kit has one (0.201.0), else ask for one, and pick other things meanwhile.
