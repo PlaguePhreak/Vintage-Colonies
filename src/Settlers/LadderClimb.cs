@@ -28,6 +28,8 @@ public class LadderClimb
     /// <summary>The ladder column the settler climbs in.</summary>
     public BlockPos Column = null!;
     public bool Up;
+    /// <summary>The climb ends at a floor the ladder runs past, not at the ladder's end (0.212.2).</summary>
+    public bool MidExit;
     /// <summary>Ladders the settler puts up itself before climbing (see ColonyManager.Scaffold.cs), or null for a ladder already there.</summary>
     public List<BlockPos>? ToPlace;
     /// <summary>The side of the ladders the wall is on.</summary>
@@ -92,21 +94,30 @@ public class LadderClimb
                 y++;
                 if (top - bottom + 1 < MinHeight) continue;
                 // It has to start near the settler's feet and lead the right way.
-                int startY = up ? bottom : top + 1;
-                int endY = up ? top + 1 : bottom;
+                // 0.212.2 (Aaron's Cook's Hut): a ladder that runs past a floor, from the cellar to the upper floor,
+                // is got on at that floor and left at the floor the goal is on, not only at its two ends.
+                int goalY = (int)Math.Floor(goal.Y);
+                bool midStart = here.Y > bottom && here.Y <= top;
+                int startY = midStart ? here.Y : up ? bottom : top + 1;
+                int endY = up ? (goalY > startY && goalY <= top ? goalY : top + 1) : (goalY < startY && goalY > bottom ? goalY : bottom);
+                bool midExit = up ? endY != top + 1 : endY != bottom;
                 if (Math.Abs(startY - here.Y) > startSlack || (up ? endY <= here.Y + 1 : endY >= here.Y - 1)) continue;
 
                 var column = new BlockPos(x, bottom, z, here.dimension);
-                var start = manager.FreeSpotNear(entity, new BlockPos(x, startY, z, here.dimension), 1);
+                var startAt = new BlockPos(x, startY, z, here.dimension);
+                // Part-way up a ladder the settler stands on the floor beside the shaft, not over the hole.
+                var start = (midStart ? manager.FreeSpotNear(entity, startAt, 1, minRadius: 1) : null) ?? manager.FreeSpotNear(entity, startAt, 1);
+                if (midStart && start != null && Math.Abs(start.Y - startY) > 1.1) start = null;
+                var endAt = new BlockPos(x, endY, z, here.dimension);
                 // Going up, step off onto the block the ladder hangs on, so the settler never steps out into the air.
-                var exit = (up ? OntoWall(manager, entity, x, top, z) : null)
-                    ?? manager.FreeSpotNear(entity, new BlockPos(x, endY, z, here.dimension), 1);
+                var exit = (midExit ? manager.FreeSpotNear(entity, endAt, 1, minRadius: 1) : up ? OntoWall(manager, entity, x, top, z) : null)
+                    ?? manager.FreeSpotNear(entity, endAt, 1);
                 if (start == null || exit == null || Math.Abs(exit.Y - endY) > 1.5) continue;
                 double gained = Math.Min(Math.Abs(endY - here.Y), Math.Abs(rise));
                 double score = start.DistanceTo(entity.Pos.XYZ) + Horizontal(exit, goal) + 2 * Math.Abs(goal.Y - exit.Y) - gained;
                 if (skip.Contains(column) || score >= bestScore) continue;
                 bestScore = score;
-                best = new LadderClimb { Start = start, Exit = exit, Column = column, Up = up };
+                best = new LadderClimb { Start = start, Exit = exit, Column = column, Up = up, MidExit = midExit };
             }
         }
         return best;
@@ -176,6 +187,10 @@ public class LadderClimb
             return spot != null && Math.Abs(spot.Y - bottom) <= 1.5 ? spot : null;
         }
         bool up = goal.Y > entity.Pos.Y + 0.75;
+        // The floor the goal is on, when the ladder runs past it (0.212.2).
+        int goalY = (int)Math.Floor(goal.Y);
+        if (goalY > bottom && goalY <= top && manager.FreeSpotNear(entity, new BlockPos(x, goalY, z, dim), 1, minRadius: 1) is { } floorSpot && Math.Abs(floorSpot.Y - goalY) <= 1.1)
+            return floorSpot;
         return up ? Upper() ?? Lower() : Lower() ?? Upper();
     }
 
@@ -232,7 +247,7 @@ public class LadderClimb
             return true;
         }
 
-        bool atHeight = Up ? pos.Y >= Exit.Y - 0.05 : pos.Y <= Exit.Y + 0.3 && entity.OnGround;
+        bool atHeight = Up ? pos.Y >= Exit.Y - 0.05 : pos.Y <= Exit.Y + 0.3 && (entity.OnGround || MidExit);
         if (atHeight && !steppingOff)
         {
             steppingOff = true;
