@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 20;
+    public const int CurrentConfigVersion = 21;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -61,7 +61,7 @@ public class ColonyConfig
     /// <summary>The Hunter skins any dead animal in its work area, whoever killed it (0.209.0, Aaron).</summary>
     public bool HunterSkinsAnyKill = true;
     /// <summary>A dead animal the hunters did not kill is left alone this many seconds first, so a player can take their own kill.</summary>
-    public int HunterLeavesKillsSeconds = 120;
+    public int HunterLeavesKillsSeconds = 0;
     /// <summary>
     /// How fast a settler is taken to get home, in blocks per real second, when working out how far out it may still
     /// go before bedtime (0.200.0). Lower is safer: the gatherer turns for home earlier.

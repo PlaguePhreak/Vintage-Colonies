@@ -407,6 +407,10 @@ public class ColonyReportSystem : ModSystem
                         sb.AppendLine($"    Walk, day {note.Hours / api.World.Calendar.HoursPerDay:0.00}: {note.Task}, {note.Result}"
                             + $", from {note.At.ToLocalPosition(api)}" + (note.Goal != null ? $" to {note.Goal.ToLocalPosition(api)}" : "") + (note.Times > 1 ? $", {note.Times} times" : ""));
                     }
+                    if (c.JobCode == Jobs.Hunter && c.WorkplacePos != null && manager.GetBuilding(colony, c.WorkplacePos) is { } hunterHut && api.World.GetEntityById(c.EntityId) is { } hunterEntity)
+                    {
+                        foreach (var line in manager.CarcassLines(colony, hunterHut, hunterEntity)) sb.AppendLine("    Dead animal: " + line);
+                    }
                     if (manager.TallyLine(c.CitizenId) is { } counts) sb.AppendLine("    Counts (since the game started): " + counts);
                     foreach (var d in manager.DiaryOf(c.CitizenId))
                         sb.AppendLine($"    Diary, day {d.Hours / api.World.Calendar.HoursPerDay:0.00}: {d.Text}" + (d.Times > 1 ? $" ({d.Times} times)" : ""));

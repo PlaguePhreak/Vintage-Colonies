@@ -270,6 +270,11 @@ public partial class ColonyManager : ModSystem
             // 0.209.7 (Aaron): a report of every colony every 15 minutes; an old file kept 30.
             if (config.TimedReportMinutes == 30) config.TimedReportMinutes = 15;
         }
+        if (config.ConfigVersion < 21)
+        {
+            // 0.209.8 (Aaron): the hunter takes dead animals at once; an old file kept a 2 minute wait.
+            if (config.HunterLeavesKillsSeconds == 120) config.HunterLeavesKillsSeconds = 0;
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

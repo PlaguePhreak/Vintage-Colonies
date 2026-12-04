@@ -96,12 +96,40 @@ public partial class ColonyManager
             if (e.WatchedAttributes.GetString(HuntedByAttr) == colony.ColonyId) return true;
             if (!Config.HunterSkinsAnyKill || e.Pos.HorDistanceTo(center) > r || !CanWorkAt(colony, e.Pos.AsBlockPos)) return false;
             if (carcassClaims.TryGetValue(e.EntityId, out var c) && c.By != hunterId && c.Until >= now) return false;
+            // 0.209.8 (Aaron): dead animals come first, with no wait, before they rot. A wait can still be set.
+            if (Config.HunterLeavesKillsSeconds <= 0) return true;
             if (!carcassSeen.TryGetValue(e.EntityId, out long since)) carcassSeen[e.EntityId] = since = now;
             return now - since >= Config.HunterLeavesKillsSeconds * 1000L;
         }
-        return sapi.World.GetEntitiesAround(from, 40, 16, e => !skip(e.EntityId) && Skinnable(e) && Mine(e))
+        return sapi.World.GetEntitiesAround(from, 60, 16, e => !skip(e.EntityId) && Skinnable(e) && Mine(e))
             .OrderBy(e => e.Pos.SquareDistanceTo(from))
             .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// For the report (0.209.8): every dead animal within 60 blocks of the hunter, and whether it is the hunter's
+    /// to take or why not.
+    /// </summary>
+    public List<string> CarcassLines(Colony colony, Building hut, Entity hunter)
+    {
+        var lines = new List<string>();
+        long now = sapi.World.ElapsedMilliseconds;
+        int r = GatherRadius(hut);
+        var center = hut.HutPos.ToVec3d().Add(0.5, 0, 0.5);
+        foreach (var e in sapi.World.GetEntitiesAround(hunter.Pos.XYZ, 60, 16, e => !e.Alive && e is EntityAgent && e is not EntityPlayer && e is not Settlers.EntitySettler && e.GetBehavior<EntityBehaviorHarvestable>() != null)
+            .OrderBy(e => e.Pos.SquareDistanceTo(hunter.Pos.XYZ)))
+        {
+            string why;
+            if (!Skinnable(e)) why = "already skinned, nothing left on it";
+            else if (e.WatchedAttributes.GetString(HuntedByAttr) == colony.ColonyId) why = "the colony's kill, to be skinned";
+            else if (!Config.HunterSkinsAnyKill) why = "left: not a hunter's kill (HunterSkinsAnyKill is off)";
+            else if (e.Pos.HorDistanceTo(center) > r) why = $"left: outside the hut's work area ({(int)e.Pos.HorDistanceTo(center)} of {r} blocks)";
+            else if (!CanWorkAt(colony, e.Pos.AsBlockPos)) why = "left: on land claimed by someone else";
+            else if (carcassClaims.TryGetValue(e.EntityId, out var c) && c.By != hunter.EntityId && c.Until >= now) why = "left: another settler is on its way to it";
+            else why = "to be skinned";
+            lines.Add($"{e.GetName()} at {e.Pos.AsBlockPos.ToLocalPosition(sapi)}, {(int)e.Pos.DistanceTo(hunter.Pos.XYZ)} blocks away: {why}");
+        }
+        return lines;
     }
 
     /// <summary>When (world ms) the hunters first saw each dead animal that was not their own kill.</summary>

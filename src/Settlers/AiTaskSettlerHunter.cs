@@ -67,8 +67,30 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         // The arrows (or stones) for the bow or sling it carries.
         || ColonyManager.IsAmmo(stack) && Citizen is { } me && Bow(me) is { } bow && ColonyManager.IsAmmoFor(bow, stack);
     protected override bool WantsInHand(ItemStack? stack) => skinning && !pickingUp ? ColonyManager.IsKnife(stack)
-        : stack != null && (Shooting ? ColonyManager.IsRangedWeapon(stack) : ColonyManager.IsWeapon(stack) || !hasMelee && ColonyManager.IsRangedWeapon(stack));
+        : stack != null && (Shooting ? ColonyManager.IsRangedWeapon(stack) : IsBestMelee(stack) || !hasMelee && ColonyManager.IsRangedWeapon(stack));
     bool hasMelee;
+
+    /// <summary>A knife is the last choice to fight with: it is for skinning (0.209.8, the hunter fought with its knife while carrying a spear).</summary>
+    static float MeleeScore(ItemStack stack) => !ColonyManager.IsWeapon(stack) ? -1f : ColonyManager.WeaponScore(stack) * (ColonyManager.IsKnife(stack) ? 0.01f : 1f);
+
+    IEnumerable<ItemStack> Carried(CitizenRecord citizen)
+    {
+        if (Hand?.Itemstack is { } held) yield return held;
+        foreach (var s in manager!.PackItems(citizen)) if (s != null) yield return s;
+        foreach (var s in manager.ToolBarItems(citizen).OfType<ItemStack>()) yield return s;
+    }
+
+    /// <summary>True for the strongest spear, blade or club the hunter has on it.</summary>
+    bool IsBestMelee(ItemStack stack)
+    {
+        float mine = MeleeScore(stack);
+        if (mine < 0) return false;
+        return Citizen is not { } me || mine >= Carried(me).Max(MeleeScore) - 0.0001f;
+    }
+
+    bool HasProperMelee(CitizenRecord citizen) => Carried(citizen).Any(s => ColonyManager.IsWeapon(s) && !ColonyManager.IsKnife(s));
+    static bool ProperMelee(ItemStack? s) => s != null && ColonyManager.IsWeapon(s) && !ColonyManager.IsKnife(s);
+    long nextWeaponAskMs;
     protected override bool WorkNeedsTool => deliverTo == 0 && trapMode == TrapMode.None;
     // With traps to look after, a hunter works without a weapon (0.208.0): it only hunts once it has one.
     protected override bool NeedsTool => !(Colony is { } c && Citizen is { } me && !HasWeapon(me) && manager!.TrapAtHand(c));
@@ -91,6 +113,14 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (now < nextLookMs) return false;
         nextLookMs = now + 1000;
         if (Colony is not { } colony || Citizen?.WorkplacePos is not { } at || manager!.GetBuilding(colony, at) is not { } hut) return false;
+        // A dead animal first (0.209.8, Aaron: it walked past bodies that then rotted), then a live one.
+        if (Citizen is { } walker && !manager.PackFull(walker) && manager.HunterCarcass(colony, hut, entity.Pos.XYZ, CannotReach, entity.EntityId) is { } body
+            && (HasKnife(walker) || manager.Config.HunterBringsCarcasses && manager.ButcherWorks(colony) && manager.ForTheButcher(colony, body)))
+        {
+            manager.Diary(walker, "stopped the far trip for a dead " + body.GetName());
+            travelling = false;
+            return true;
+        }
         if (manager.FindPrey(colony, hut, entity.Pos.XYZ, LetGo, manager.FarTripRadius(hut)) is not { } seen) return false;
         if (Citizen is { } me) manager.Diary(me, "stopped the far trip for " + seen.GetName());
         travelling = false;
@@ -104,6 +134,9 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         letGo.Remove(id);
         return false;
     }
+
+    /// <summary>A dead animal is only passed over when there is no way to it. One let go while alive is taken once dead.</summary>
+    bool CannotReach(long id) => entity.World.GetEntityById(id) is { } e && IsUnreachable(e.Pos.AsBlockPos);
 
     bool HasKnife(CitizenRecord citizen) => ColonyManager.IsKnife(Hand?.Itemstack) || manager!.PackCount(citizen, s => ColonyManager.IsKnife(s)) > 0;
 
@@ -190,6 +223,19 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             SetStatus("hunter-traps");
             return false;
         }
+        // Only a knife to fight with (the spear broke): take a spear or blade from the hut or the colony's spares, or
+        // ask for one, and hunt on with what there is meanwhile (0.209.8).
+        if (!HasProperMelee(citizen) && now >= nextWeaponAskMs)
+        {
+            nextWeaponAskMs = now + 60_000;
+            var spearChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ProperMelee(s.Itemstack))) ?? m.SpareToolChest(colony, s => ProperMelee(s));
+            if (spearChest != null && !IsUnreachable(spearChest.Pos) && !m.PackFull(citizen))
+            {
+                m.Diary(citizen, "went for a spear or blade: had only a knife to fight with");
+                return FetchSupplies(spearChest.Pos, s => ProperMelee(s), 1);
+            }
+            RequestTool(colony, hut);
+        }
         pickingUp = false;
         deliverTo = 0;
         travelling = false;
@@ -199,7 +245,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         int carried = m.PackCount(citizen, ColonyManager.IsCarcass);
         // Carrying a full load of carcasses, or nothing else of its own to pick up: off to the butcher.
         if (carried > 0 && forButcher
-            && (carried >= System.Math.Max(1, m.Config.CarcassLoad) || m.PackFull(citizen) || m.HunterCarcass(colony, hut, entity.Pos.XYZ, LetGo, entity.EntityId) is not { } next || !m.ForTheButcher(colony, next)))
+            && (carried >= System.Math.Max(1, m.Config.CarcassLoad) || m.PackFull(citizen) || m.HunterCarcass(colony, hut, entity.Pos.XYZ, CannotReach, entity.EntityId) is not { } next || !m.ForTheButcher(colony, next)))
         {
             skinning = false;
             workRange = 2f;
@@ -222,8 +268,10 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             chaseStartMs = now;
             onPest = true;
         }
-        // Its own kills next, before they rot: whole for the butcher, else skinned.
-        if (!onPest && !m.PackFull(citizen) && m.HunterCarcass(colony, hut, entity.Pos.XYZ, LetGo, entity.EntityId) is { } carcass
+        // Dead animals next, before they rot, and before any live one (0.209.8, Aaron): whole for the butcher, else
+        // skinned. Only an animal eating the crops or one attacking the hunter comes first.
+        bool attacked = m.FleeingFrom(entity) is { Alive: true };
+        if (!onPest && !attacked && !m.PackFull(citizen) && m.HunterCarcass(colony, hut, entity.Pos.XYZ, CannotReach, entity.EntityId) is { } carcass
             && (knife || forButcher && m.ForTheButcher(colony, carcass)))
         {
             skinning = true;
@@ -267,7 +315,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
                 m.EnsureAmmoRequest(colony, hut, bow);
             }
             bool chasing = prey is { Alive: true } && !LetGo(preyId);
-            if (!chasing && !m.PackFull(citizen) && m.LooseAmmoNear(colony, entity, m.Config.ArrowPickupRadius, unreachableAmmo) is { } loose)
+            if (!chasing && !m.PackFull(citizen) && m.LooseAmmoNear(colony, entity, System.Math.Max(40f, m.Config.ArrowPickupRadius), unreachableAmmo, true) is { } loose)
             {
                 if (IsUnreachable(loose.Pos.AsBlockPos)) unreachableAmmo.Add(loose.EntityId);
                 else

@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Hunter: dead animals first, bones, best weapon (0.209.8)
+
+- Dead animals come first. The Hunter skins any dead animal in its work area at once, before hunting a live one, so the meat does not rot. Only an animal eating the crops or one attacking the Hunter comes before a body. (`HunterLeavesKillsSeconds`, now 0, sets a wait for animals it did not kill.)
+- It also stops for a dead animal while walking further out to hunt.
+- A dead animal it let go while alive, it now takes once dead.
+- A skinned animal leaves the game's carcass, as for a player. The settler who skinned it breaks the carcass and takes the bones.
+- It fights with its strongest spear, blade or club. A knife is the last choice. With only a knife it takes a weapon from its hut or the colony's spares, or asks for one.
+- It picks up loose arrows up to 40 blocks away, also off the colony's land.
+- `/colony report` lists every dead animal within 60 blocks of the Hunter and why it is taking or leaving it.
+
 ## More detail in the report (0.209.7)
 
 `/colony report` now says much more, so a bug can be found from the file alone.
