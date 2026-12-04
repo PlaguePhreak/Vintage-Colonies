@@ -121,6 +121,7 @@ public partial class ColonyManager
         int Rank(BlockEntityFirepit p)
         {
             if (!p.outputSlot.Empty) return 0;
+            if (RenderedWaiting(p)) return 0;
             if (p.inputSlot.Empty) return 2;
             var input = p.inputSlot.Itemstack;
             return (input.Block is BlockCookingContainer ? PotWillCook(p) : IsGrillable(input)) ? 1 : 3;

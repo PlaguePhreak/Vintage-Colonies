@@ -22,7 +22,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerCook : AiTaskSettlerWorker
 {
-    enum Work { Load, LoadMeal, Fuel, Empty, Shelve, OvenLoad, OvenFuel, OvenEmpty, Wash, Brew, Serve, Ladle, Clear, Water, Station, ClayFuel, ClayCold }
+    enum Work { Load, LoadMeal, Fuel, Empty, Shelve, OvenLoad, OvenFuel, OvenEmpty, Wash, Brew, Serve, Ladle, Clear, Water, Station, ClayFuel, ClayCold, TakeFat }
 
     Work work;
     ColonyManager.KitchenKind? kind;
@@ -52,6 +52,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     protected override bool AlsoKeeps(ItemStack stack) =>
         ColonyManager.IsFirewood(stack) || ColonyManager.IsCleanPot(stack) || meal?.Uses(stack) == true || bake?.Uses(stack) == true
         || manager!.IsEmptyCrock(stack) || manager.IsRottenMeal(stack)
+        // Rendered fat, to seal crocks with (ColonyManager.Fat.cs), and raw fat on its way to the pot.
+        || ColonyManager.IsRenderedFat(stack) || rendering && ColonyManager.IsRawFat(stack)
         // Juice or honey and what goes with it, for the brewing barrels (ColonyManager.Brewing.cs).
         || brewing && (manager.HoldsBrewLiquid(stack) || manager.IsBrewSolid(stack))
         // Bowls to set out on the tables at meal times, and a bucket of water for the meal (ColonyManager.Serving.cs).
@@ -59,6 +61,9 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         || meal?.Water > 0 && ColonyManager.IsWaterVessel(stack)
         // What a food station recipe takes (ColonyManager.FoodStations.cs).
         || stationRecipe != null && (stationRecipe.IsInput(stack) || stationRecipe.Water > 0 && ColonyManager.IsWaterVessel(stack));
+
+    /// <summary>Whether the cook is fetching or loading raw fat to render, so it keeps the fat it carries.</summary>
+    bool rendering;
 
     /// <summary>Whether the cook is brewing now, so it keeps what it fetched for the barrels.</summary>
     bool brewing;
@@ -82,6 +87,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         // Pot meals go into crocks: they keep there and the pot is free for the next meal (ColonyManager.Crocks.cs).
         crockAtHand = m.CrockAtHand(colony, hut, citizen);
         if (m.FillCrocks(colony, citizen) > 0) SetStatus("filling-crocks");
+        // A full crock gets a seal of rendered fat when the cook has some: the meal keeps far longer.
+        m.SealCrocks(colony, citizen);
         if (PlanServe(colony, citizen, hut)) return true;
         if (PlanCrocks(colony, citizen, hut)) return true;
         // Food fetched to keep cool goes down to the cool chest it was fetched for.
@@ -144,6 +151,13 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             return false;
         }
 
+        // Rendered fat is done: the game leaves it in the pot, in the fire pit's input slot.
+        if (m.RenderedWaiting(pit))
+        {
+            if (m.PackFull(citizen)) return false;
+            return Go(Work.TakeFat, pit, "firepit-emptying");
+        }
+
         // Cooked food waiting in the fire pit comes out first.
         if (!pit.outputSlot.Empty && !m.PackFull(citizen)) return Go(Work.Empty, pit, "firepit-emptying");
 
@@ -169,6 +183,25 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             }
             if (!pit.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0) return Go(Work.Fuel, pit, "firepit-lighting");
             return FetchFirewood(colony, hut, storage);
+        }
+
+        // Raw fat first: it rots in a few days, and rendered fat never does (ColonyManager.Fat.cs).
+        rendering = false;
+        if (m.RenderedFatStock(colony, hut, citizen) < m.Config.CookRenderedFatKeep)
+        {
+            if (m.RenderPlan(colony, hut, citizen, storage) is { } render)
+            {
+                rendering = true;
+                meal = render;
+                if (PlanMeal(colony, citizen, hut, storage, pit, render) is { } renders) return renders;
+                rendering = false;
+            }
+            else if (!m.PackFull(citizen) && m.RawFatToFetch(colony) is { } fatChest && !IsUnreachable(fatChest))
+            {
+                rendering = true;
+                SetStatus("fetching-food");
+                return FetchSupplies(fatChest, ColonyManager.IsRawFat, 24);
+            }
         }
 
         // Pot meals first: they feed more for the same food.
@@ -748,6 +781,9 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
                 break;
             case Work.Empty:
                 m.EmptyFirepit(colony, citizen, pit);
+                break;
+            case Work.TakeFat:
+                m.TakeRendered(colony, citizen, pit);
                 break;
         }
     }

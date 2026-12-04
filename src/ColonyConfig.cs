@@ -487,6 +487,8 @@ public class ColonyConfig
     /// <summary>When the colony runs low on food the gatherer digs up reeds for their roots and roasts them on a fire pit by its hut.</summary>
     public bool GathererDigsRoots = true;
     /// <summary>A gatherer with a knife takes cuttings from berry bushes (one per bush a year, as a player can).</summary>
+    /// <summary>The cook renders raw fat in a pot until the kitchen and warehouse hold this much rendered fat (0.209.20). 0 turns rendering off.</summary>
+    public int CookRenderedFatKeep = 32;
     public bool GathererTakesCuttings = true;
     /// <summary>How many cuttings of each bush the colony keeps (hut and warehouse) before the gatherer stops taking them.</summary>
     public int GathererCuttingsKeep = 4;

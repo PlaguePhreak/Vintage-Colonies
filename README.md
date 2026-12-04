@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Cook renders fat and seals crocks (0.209.20)
+
+Raw fat from Hunters and Butchers rots in a few days. The Cook now fetches it (from the kitchen, the Warehouse, or straight from a Hunter's or Butcher's Hut) and renders it in a cooking pot on the fire pit, before pot meals, until the colony holds 32 rendered fat (config `CookRenderedFatKeep`). Rendered fat never rots. The Cook keeps it and seals every crock of meal she fills with one piece, so the meal keeps far longer. A settler who eats from a sealed crock breaks the seal.
+
 ## Hunters hold their shot (0.209.19)
 
 A Hunter with a bow or sling checks again that it can see the animal right before it lets go. If the animal moved behind a bank or into a pit while the bow was drawn, the Hunter keeps the arrow and walks to where it has a clear line.

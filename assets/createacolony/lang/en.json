@@ -626,6 +626,7 @@
 	"activity-cook-load": "Putting food on the fire",
 	"activity-cook-fuel": "Lighting the fire",
 	"activity-cook-empty": "Taking cooked food off the fire",
+	"activity-cook-takefat": "Taking rendered fat off the fire",
 	"activity-cook-shelve": "Putting food on the kitchen shelves",
 	"activity-cook-wash": "Washing out a crock",
 	"activity-cook-loadmeal": "Cooking {0}",
