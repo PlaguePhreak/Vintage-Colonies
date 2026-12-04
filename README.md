@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## All the charcoal from a pit (0.212.7)
+
+A Charcoal Burner opening a pit took 1 charcoal per pile and lost the rest. A charcoal pile is made of layers, and each layer holds charcoal; the burner now takes every layer. A pit of 64 firewood gave 2 charcoal before and gives about 8 to 16 now, as it does for a player. Not tested yet.
+
 ## Leaving an upper floor (0.212.6)
 
 A settler on an upper floor or in a cellar with a goal far away now takes the ladder first. Before, the ladder was only looked for after every other try had failed, and the walk was often given up before that. This is why workers who woke upstairs sometimes did not go to work. A work spot that could not be reached from an upper floor is tried again after 5 minutes, not after 40. A Charcoal Burner who cannot get to a finished pit now says so, where it said "waiting for the pits to burn". Not tested yet.

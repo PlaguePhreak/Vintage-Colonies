@@ -138,6 +138,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Any free settler swaps torches that went out or burned out; settlers fetch a torch before dark from any hut (0.212.4, 4 Dec 2026, not tested yet)
 - Gatherer: one on/off row per ore on Allowed to collect; a requested ore is always taken (0.212.5, 4 Dec 2026, not tested yet)
 - Settlers on an upper floor or in a cellar take the ladder first on a long walk (0.212.6, 4 Dec 2026, not tested yet)
+- Charcoal Burner takes every layer of charcoal from a pit, not 1 per pile (0.212.7, 4 Dec 2026, not tested yet)
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.

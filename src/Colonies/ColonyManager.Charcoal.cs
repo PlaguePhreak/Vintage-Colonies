@@ -242,7 +242,10 @@ public partial class ColonyManager
             string path = block.Code?.Path ?? "";
             if (path.StartsWith("charcoalpile") || path == "charcoalpit")
             {
-                made.AddRange(DropsOf(block, pos));
+                // A charcoal pile is layers: for a player each break takes one layer off and drops its charcoal. Taking
+                // the block's drops once and clearing it (as before 0.212.7) gave 1 charcoal per pile and lost the rest.
+                int layers = block is BlockLayeredSlowDig layered ? Math.Max(1, layered.CountLayers()) : 1;
+                for (int n = 0; n < layers; n++) made.AddRange(DropsOf(block, pos));
                 ba.SetBlock(0, pos);
             }
             else if (ba.GetBlockEntity(pos) is BlockEntityGroundStorage pile)
