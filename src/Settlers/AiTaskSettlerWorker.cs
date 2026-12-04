@@ -650,7 +650,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         }
         // The better tool goes in the hand: a copper axe in the pack beats the flint one held (0.213.0).
         int held = WantsInHand(hand.Itemstack) ? hand.Itemstack!.Collectible.ToolTier : -1;
-        int packed = manager!.PackItems(citizen).Where(s => WantsInHand(s)).Select(s => s.Collectible.ToolTier).DefaultIfEmpty(-1).Max();
+        // The tool bar counts too (0.213.7: since 0.213.0 a tool on the tool bar was never taken in the hand again).
+        int packed = manager!.CarriedItems(citizen).Where(s => WantsInHand(s)).Select(s => s.Collectible.ToolTier).DefaultIfEmpty(-1).Max();
         if (held >= 0 && packed <= held) return;
         var tool = manager!.TakeFromPack(colony, citizen, s => WantsInHand(s) && s.Collectible.ToolTier == packed, 1);
         if (tool == null) return;

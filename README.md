@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Workers hold their tool again (0.213.7)
+
+Since 0.213.0 a worker whose tool sat on its tool bar did not take it in the hand again, for example after a restart. Fixed.
+
 ## Prospectors go to every ore marker (0.213.6)
 
 The prospectors now also go to ore markers a gatherer or explorer put down for ore bits it only saw, such as "Native copper". Before, they only went where ore bits had been picked up.
