@@ -375,6 +375,9 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>True when a spot could not be reached a little while ago, so the worker tries something else first.</summary>
     protected bool IsUnreachable(BlockPos pos)
     {
+        // What the settler has learnt about walking, whatever task it was in (0.211.1, pathfinding plan fix 5): a
+        // place that is off limits, given up, or where a walk failed a moment ago is not picked again.
+        if (manager != null && Citizen is { } me && manager.WalkBlocked(Colony, me, pos)) return true;
         if (!unreachable.TryGetValue(pos, out long until)) return false;
         if (entity.World.ElapsedMilliseconds < until) return true;
         unreachable.Remove(pos);

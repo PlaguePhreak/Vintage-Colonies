@@ -323,6 +323,13 @@ public partial class ColonyManager : ModSystem
             if (config.ScaffoldCarry == 16) config.ScaffoldCarry = 4;
             // V25MORE
         }
+        if (config.ConfigVersion < 26)
+        {
+            // 0.211.1: the Craftsman makes crude (stick) ladders only; board ladders need a saw.
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var craftsmanMakes))
+                config.HutRecipeOutputs["craftsman"] = craftsmanMakes.Select(o => o == "ladder" ? "ladder-stick*" : o).Distinct().ToArray();
+            // V26MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

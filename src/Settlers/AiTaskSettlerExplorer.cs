@@ -178,7 +178,21 @@ public class AiTaskSettlerExplorer : AiTaskSettlerWorker
     {
         if (trip == Trip.Deliver || ruin || cave != null || caveHome) return target.ToVec3d().Add(0.5, 0, 0.5);
         var ba = entity.World.BlockAccessor;
-        if (ba.GetChunkAtBlockPos(target) != null) target.Y = ba.GetTerrainMapheightAt(target) + 1;
+        if (ba.GetChunkAtBlockPos(target) != null)
+        {
+            target.Y = ba.GetTerrainMapheightAt(target) + 1;
+            // A far square that turns out to be a lake or the sea (0.211.1): it counts as seen from the shore, and
+            // the goal is the water's surface, never the lake bed.
+            if (manager!.IsUnderWater(target))
+            {
+                if (Colony?.Buildings.Find(b => b.BuildingId == hutId) is { } hut) manager.MarkExplored(hut, target);
+                MarkUnreachable(target);
+                int top = target.Y;
+                var up = target.Copy();
+                while (up.Y < top + 64 && ba.GetBlock(up, BlockLayersAccess.Fluid).Id != 0) up.Y++;
+                return new Vec3d(target.X + 0.5, up.Y, target.Z + 0.5);
+            }
+        }
         return target.ToVec3d().Add(0.5, 0, 0.5);
     }
 

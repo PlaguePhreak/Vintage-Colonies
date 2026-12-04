@@ -19,6 +19,20 @@ public partial class ColonyManager
 {
     // ---- Explorer ----
 
+    /// <summary>True when a spot on top of the solid ground has water or other liquid in it (a lake or sea bed).</summary>
+    public bool IsUnderWater(BlockPos onGround)
+    {
+        var ba = sapi.World.BlockAccessor;
+        return ba.GetBlock(onGround, BlockLayersAccess.Fluid).Id != 0 || ba.GetBlock(onGround.DownCopy(), BlockLayersAccess.Fluid).Id != 0;
+    }
+
+    /// <summary>Counts a square as looked over without going there (water seen from the shore).</summary>
+    public void MarkExplored(Building hut, BlockPos spot)
+    {
+        long cell = ExploreCell(spot.X, spot.Z);
+        if (!hut.Explored.Contains(cell)) hut.Explored.Add(cell);
+    }
+
     /// <summary>The square of land (ExplorerStep wide) a spot is in, as one number for Building.Explored.</summary>
     public long ExploreCell(int x, int z)
     {
@@ -60,7 +74,9 @@ public partial class ColonyManager
             {
                 pos.Y = ba.GetTerrainMapheightAt(pos) + 1;
                 // A lake or the sea is looked over from its shore, from the squares around it.
-                if (ba.GetBlock(pos.DownCopy(), BlockLayersAccess.Fluid).Id != 0 || !CanWorkAt(colony, pos))
+                // 0.211.1: the water lies ON the lake bed, so it is the spot itself that is checked (the old check
+                // looked inside the bed block and never found water; the Explorer walked at the lake bed for days).
+                if (IsUnderWater(pos) || !CanWorkAt(colony, pos))
                 {
                     hut.Explored.Add(ExploreCell(x, z));
                     seen.Add(ExploreCell(x, z));

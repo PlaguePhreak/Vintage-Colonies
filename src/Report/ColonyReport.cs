@@ -325,6 +325,12 @@ public class ColonyReportSystem : ModSystem
             foreach (var line in trouble) sb.AppendLine("- " + line);
         });
 
+        // 0.211.1 (pathfinding plan): how many walks work, and what stands in the way of the ones that do not.
+        Section(sb, "Walks", () =>
+        {
+            foreach (var line in manager.WalkSummary(colony)) sb.AppendLine(line);
+        });
+
         Section(sb, "Mayor and Bailiff", () =>
         {
             foreach (var line in manager.OfficeLines(colony)) sb.AppendLine(line);

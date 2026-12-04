@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 25;
+    public const int CurrentConfigVersion = 26;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -131,6 +131,11 @@ public class ColonyConfig
     public double WalkGiveUpDays = 1.0;
     /// <summary>Game hours without a failed walk after which a goal's count starts from nothing.</summary>
     public double WalkFailMemoryHours = 12;
+    /// <summary>
+    /// 0.211.1 (pathfinding plan, fix 5): after a walk to a place fails, workers do not pick a target within 3 blocks
+    /// of it again for this many game hours. 0 turns it off. A settler's own hut, home and the Warehouse never rest.
+    /// </summary>
+    public double WalkRetryRestHours = 1;
 
     // Construction
     /// <summary>When false, builders conjure blocks without materials. Handy for creative testing.</summary>
@@ -1166,7 +1171,7 @@ public class ColonyConfig
     {
         ["forester"] = new[] { "firewood", "stick", "debarkedlog", "torch" },
         // Reed baskets, reed chests, crude doors and torches (0.202.0): builds ask for them and no other hut made them.
-        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder", "cobblestone", "bow-crude*", "pan",
+        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder-stick*", "cobblestone", "bow-crude*", "pan",
             // 0.210.4 (Aaron, winter): grass clothes, so everyone has something on before there is a Tanner or Tailor.
             "clothes-upperbody-grass*", "clothes-lowerbody-grass*", "clothes-foot-strawsandals*", "clothes-head-straw-hat*" },
         // Mudbrick and daub for the builds (0.205.0, Aaron): the Potter makes them from clay, dry grass and soil (daub also takes sand).

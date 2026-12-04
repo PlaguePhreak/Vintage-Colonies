@@ -128,8 +128,9 @@ public abstract class SettlerTaskBase : AiTaskBase
                 attempts = MaxPathAttempts;
                 legDone = false;
                 pathTraverser.Stop();
-                manager.NoteWalk(lost, entity, TaskName, WalkRefusal, target);
-                if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] {0} at {1}: walk to {2} refused ({3}, {4})", lost.Name, entity.Pos.AsBlockPos, target.AsBlockPos, WalkRefusal, TaskName);
+                // Written to the log once per goal, not every time the task asks again (0.211.1).
+                bool firstTime = manager.NoteWalk(lost, entity, TaskName, WalkRefusal, target);
+                if (firstTime && manager.PathDebug) manager.Mod.Logger.Notification("[pathing] {0} at {1}: walk to {2} refused ({3}, {4})", lost.Name, entity.Pos.AsBlockPos, target.AsBlockPos, WalkRefusal, TaskName);
                 return;
             }
         }
@@ -265,8 +266,10 @@ public abstract class SettlerTaskBase : AiTaskBase
         int levels = (int)System.Math.Round(finalGoal.Y - entity.Pos.Y);
         string detail = (failWhy != null ? " (" + failWhy : " (no reason noted")
             + (System.Math.Abs(levels) >= 2 ? ", goal " + System.Math.Abs(levels) + (levels > 0 ? " up" : " down") + ", " + (ladderNote ?? "ladder not tried") : "") + ")";
-        manager.NoteWalk(citizen, entity, TaskName, result + detail, finalGoal);
+        string blocker = manager.NoteWalkBlocker(Colony?.ColonyId, entity, finalGoal);
+        manager.NoteWalk(citizen, entity, TaskName, result + detail + ", in the way: " + blocker, finalGoal);
         manager.Tally(citizen, "walks failed");
+        manager.CountWalk(Colony?.ColonyId, "failed");
     }
 
     void NoteArrival()
@@ -276,6 +279,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         if (!CountsForWillpower || Citizen is not { } citizen) return;
         manager.WalkArrived(citizen, finalGoal);
         manager.NoteWalk(citizen, entity, TaskName, "arrived", finalGoal);
+        manager.CountWalk(Colony?.ColonyId, "arrived");
     }
 
     /// <summary>The settler's step height as its entity file sets it, before any stair boost.</summary>

@@ -44,6 +44,163 @@ public partial class ColonyManager
         public int Helps;
         public double LastHours;
         public double GivenUpUntilDays;
+        /// <summary>Workers do not pick a target here again before this game hour (0.211.1).</summary>
+        public double RestUntilHours;
+    }
+
+    /// <summary>Walks of one game day, for the report's walks line (0.211.1). Kept in memory only.</summary>
+    class WalkDay
+    {
+        public int Arrived, Failed, BroughtHome;
+    }
+
+    readonly Dictionary<string, SortedDictionary<int, WalkDay>> walkDays = new();
+    readonly Dictionary<string, Dictionary<string, (int Count, BlockPos At)>> walkBlockers = new();
+
+    WalkDay WalkDayOf(string colonyId)
+    {
+        if (!walkDays.TryGetValue(colonyId, out var days)) walkDays[colonyId] = days = new SortedDictionary<int, WalkDay>();
+        int today = (int)Math.Floor(sapi.World.Calendar.TotalDays);
+        if (!days.TryGetValue(today, out var day))
+        {
+            days[today] = day = new WalkDay();
+            while (days.Count > 3) days.Remove(days.Keys.First());
+        }
+        return day;
+    }
+
+    /// <summary>Counts a walk for the report: "arrived", "failed" or "home" (brought home when lost).</summary>
+    public void CountWalk(string? colonyId, string what)
+    {
+        if (colonyId == null) return;
+        var day = WalkDayOf(colonyId);
+        if (what == "arrived") day.Arrived++;
+        else if (what == "failed") day.Failed++;
+        else day.BroughtHome++;
+    }
+
+    /// <summary>The report's walks lines: one per game day kept, then the things that most often stood in the way.</summary>
+    public List<string> WalkSummary(Colony colony)
+    {
+        var lines = new List<string>();
+        if (walkDays.TryGetValue(colony.ColonyId, out var days))
+        {
+            int today = (int)Math.Floor(sapi.World.Calendar.TotalDays);
+            foreach (var (dayNo, d) in days.Reverse())
+            {
+                int all = d.Arrived + d.Failed;
+                lines.Add($"Walks {(dayNo == today ? "today" : "on day " + dayNo)}: {d.Arrived} arrived, {d.Failed} failed, {d.BroughtHome} brought home when lost"
+                    + (all > 0 ? $" ({d.Failed * 100 / all}% failed, target under 10%)" : ""));
+            }
+        }
+        if (lines.Count == 0) lines.Add("Walks: none counted yet this session.");
+        if (walkBlockers.TryGetValue(colony.ColonyId, out var blockers) && blockers.Count > 0)
+        {
+            lines.Add("What stood in the way of failed walks (first thing on the straight line to the goal, this session):");
+            foreach (var (what, (count, at)) in blockers.OrderByDescending(b => b.Value.Count).Take(8))
+                lines.Add($"  {count}x {what}, last at {at.ToLocalPosition(sapi)}");
+        }
+        return lines;
+    }
+
+    /// <summary>
+    /// A walk failed for good: notes the first thing on the straight line from the settler to its goal that a
+    /// walker could not pass (0.211.1, pathfinding plan fix 1: find the block first). A guide to the cause, not
+    /// proof: the pathfinder may have failed somewhere else. Returns the note for the settler's walking history.
+    /// </summary>
+    public string NoteWalkBlocker(string? colonyId, Entity entity, Vec3d goal)
+    {
+        var (what, at) = FirstBlocker(entity, goal);
+        if (colonyId != null)
+        {
+            if (!walkBlockers.TryGetValue(colonyId, out var list)) walkBlockers[colonyId] = list = new();
+            list[what] = (list.TryGetValue(what, out var had) ? had.Count + 1 : 1, at);
+            if (list.Count > 60) list.Remove(list.OrderBy(b => b.Value.Count).First().Key);
+        }
+        return what;
+    }
+
+    (string What, BlockPos At) FirstBlocker(Entity entity, Vec3d goal)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var from = entity.Pos.XYZ;
+        int dim = entity.Pos.Dimension;
+        double dx = goal.X - from.X, dz = goal.Z - from.Z;
+        double dist = Math.Sqrt(dx * dx + dz * dz);
+        int y = (int)Math.Floor(from.Y + 0.3);
+        var p = new BlockPos(dim);
+        // How high the block's collision reaches: 0 for nothing in the way.
+        double High(int x, int yy, int z)
+        {
+            p.Set(x, yy, z);
+            var block = ba.GetBlock(p);
+            var boxes = block.GetCollisionBoxes(ba, p);
+            if (boxes == null || boxes.Length == 0) return 0;
+            return boxes.Max(b => (double)b.Y2);
+        }
+        string Name(int x, int yy, int z)
+        {
+            p.Set(x, yy, z);
+            var code = ba.GetBlock(p).Code;
+            if (code == null) return "unknown block";
+            var parts = code.Path.Split('-');
+            return (code.Domain == "game" ? "" : code.Domain + ":") + string.Join("-", parts.Take(Math.Min(2, parts.Length)));
+        }
+        bool Wet(int x, int yy, int z)
+        {
+            p.Set(x, yy, z);
+            return ba.GetBlock(p, BlockLayersAccess.Fluid).Id != 0;
+        }
+        int lastX = (int)Math.Floor(from.X), lastZ = (int)Math.Floor(from.Z);
+        var here = new BlockPos(lastX, y, lastZ, dim);
+        if (dist > 0.01)
+        {
+            double reach = Math.Min(dist, 48);
+            for (double t = 0.5; t <= reach; t += 0.5)
+            {
+                int x = (int)Math.Floor(from.X + dx / dist * t), z = (int)Math.Floor(from.Z + dz / dist * t);
+                if (x == lastX && z == lastZ) continue;
+                lastX = x;
+                lastZ = z;
+                here = new BlockPos(x, y, z, dim);
+                if (ba.GetChunkAtBlockPos(here) == null) return ("land not loaded", here);
+                double feet = High(x, y, z);
+                bool head = High(x, y + 1, z) > 0;
+                if (feet <= 0 && !head)
+                {
+                    if (Wet(x, y, z) || Wet(x, y - 1, z)) return ("water", here);
+                    if (High(x, y - 1, z) > 0) continue;
+                    int drop = 1;
+                    while (drop <= 4 && High(x, y - 1 - drop, z) <= 0 && !Wet(x, y - 1 - drop, z)) drop++;
+                    if (drop > 3) return ("a drop of more than 3 blocks", here);
+                    y -= drop;
+                    if (Wet(x, y, z) || Wet(x, y - 1, z)) return ("water", new BlockPos(x, y, z, dim));
+                    continue;
+                }
+                if (feet > 0 && feet <= 1.01 && !head && High(x, y + 2, z) <= 0)
+                {
+                    y++; // a step up
+                    continue;
+                }
+                if (feet > 1.01) return (Name(x, y, z) + " (too high to step over)", here);
+                if (feet > 0) return (Name(x, y, z) + " (2 or more blocks high)", here);
+                return (Name(x, y + 1, z) + " (at head height)", here);
+            }
+        }
+        int levels = (int)Math.Round(goal.Y - y);
+        if (Math.Abs(levels) >= 2) return ("nothing on the straight line, but the goal is 2 or more blocks " + (levels > 0 ? "up" : "down"), here);
+        return (dist > 48 ? "nothing in the first 48 blocks" : "nothing on the straight line (the search gave up some other way)", here);
+    }
+
+    /// <summary>
+    /// True when the settler should not pick this place as a target now (0.211.1): it is off limits, given up, or a
+    /// walk there failed a moment ago (WalkRetryRestHours).
+    /// </summary>
+    public bool WalkBlocked(Colony? colony, CitizenRecord citizen, BlockPos pos)
+    {
+        var goal = new Vec3d(pos.X + 0.5, pos.Y, pos.Z + 0.5);
+        if (IsOffLimits(colony, citizen, goal) || GaveUpOn(citizen, goal, out _)) return true;
+        return FailedGoalAt(citizen.CitizenId, goal, false) is { } f && f.RestUntilHours > sapi.World.Calendar.TotalHours;
     }
 
     readonly Dictionary<int, List<WalkNote>> walkNotes = new();
@@ -53,7 +210,7 @@ public partial class ColonyManager
     public IReadOnlyList<WalkNote> WalkNotes(int citizenId) => walkNotes.TryGetValue(citizenId, out var notes) ? notes : Array.Empty<WalkNote>();
 
     /// <summary>Writes a line into a settler's walking history; a repeat of the last line only counts up.</summary>
-    public void NoteWalk(CitizenRecord citizen, Entity entity, string task, string result, Vec3d? goal)
+    public bool NoteWalk(CitizenRecord citizen, Entity entity, string task, string result, Vec3d? goal)
     {
         if (!walkNotes.TryGetValue(citizen.CitizenId, out var notes)) walkNotes[citizen.CitizenId] = notes = new List<WalkNote>();
         var goalPos = goal?.AsBlockPos;
@@ -64,10 +221,11 @@ public partial class ColonyManager
             last.Times++;
             last.Hours = hours;
             last.At = entity.Pos.AsBlockPos;
-            return;
+            return false;
         }
         notes.Add(new WalkNote { Hours = hours, Task = task, Result = result, At = entity.Pos.AsBlockPos, Goal = goalPos });
         if (notes.Count > WalkNotesKept) notes.RemoveAt(0);
+        return true;
     }
 
     static bool SamePlace(BlockPos? a, BlockPos? b) =>
@@ -176,6 +334,7 @@ public partial class ColonyManager
         var f = FailedGoalAt(citizen.CitizenId, goal, true)!;
         f.Fails++;
         f.LastHours = sapi.World.Calendar.TotalHours;
+        if (mayGiveUp && Config.WalkRetryRestHours > 0 && !IsOwnPlace(colony, citizen, goal)) f.RestUntilHours = f.LastHours + Config.WalkRetryRestHours;
         if (mayGiveUp && NoteStuckPlace(colony, citizen, entity, goal)) return "gave up, area off limits";
         if (f.Fails < Math.Max(1, Config.WalkFailsBeforeHelp)) return "no way";
         f.Fails = 0;

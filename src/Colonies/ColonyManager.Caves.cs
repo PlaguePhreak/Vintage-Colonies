@@ -315,6 +315,8 @@ public partial class ColonyManager
         if (chest == null) return;
         string tag = RequestTag(hut);
         if (torches > 0 && !colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == "game:torch-*")) AddRequest(colony, "game:torch-*", torches, chest.Pos, tag);
-        if (ladders > 0 && !colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == "game:ladder-wood-*")) AddRequest(colony, "game:ladder-wood-*", ladders, chest.Pos, tag);
+        // Any ladder will do (0.211.1, Aaron): the old request named board ladders, which need a saw.
+        colony.Requests.RemoveAll(r => r.RequestedBy == tag && r.ItemCode == "game:ladder-wood-*");
+        if (ladders > 0 && !colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == "game:ladder-*")) AddRequest(colony, "game:ladder-*", ladders, chest.Pos, tag);
     }
 }

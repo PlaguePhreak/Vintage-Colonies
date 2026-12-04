@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Pathfinding, first step (0.211.1)
+
+First two steps of the Pathfinding plan (approved by Aaron, 4 Dec 2026), plus two Explorer fixes.
+
+- **Walks in the colony report.** A new "Walks" section says how many walks arrived, failed and ended with a settler brought home, per game day, with the share that failed (target: under 10%).
+- **What stood in the way.** Each failed walk notes the first thing on the straight line to its goal that a walker cannot pass (a block, water, a drop, or "goal 2 or more blocks up"). The report lists the most common ones. It is a guide to the cause, not proof.
+- **Settlers learn from a failed walk.** A worker no longer picks a target at a place that is off limits, given up, or where a walk failed within the last game hour (config WalkRetryRestHours). A refused walk is written to the log once, not every second.
+- **Explorer and lakes.** The Explorer no longer picks goals on a lake bed. Water is counted as seen from the shore.
+- **Ladders.** The Explorer asks for any ladder, and the Craftsman only makes crude (stick) ladders, which need no boards. Config version 26.
+
 ## Home gardens (0.211.0)
 
 Not tested in game yet.

@@ -164,6 +164,7 @@ public partial class ColonyManager
         Mod.Logger.Notification("[createacolony] {0} was lost at {1} and was brought home to {2}", citizen.Name, lostAt.AsBlockPos, spot.AsBlockPos);
         Diary(citizen, $"was lost at {lostAt.AsBlockPos} and was jumped home to {spot.AsBlockPos}");
         Tally(citizen, "jumped home when lost");
+        CountWalk(colony.ColonyId, "home");
         LogEvent(colony, "event-lost-home", citizen.Name);
         MarkDirty(colony);
         return spot;
