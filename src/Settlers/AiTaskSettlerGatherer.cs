@@ -115,6 +115,8 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     protected override bool PlanFirst(Colony colony, CitizenRecord citizen, Building hut) =>
         FetchRecipeTools(colony, citizen, hut, manager!.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList());
 
+    BlockPos? resinLog;
+
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         bool lookOnly = hut.GatherMode == GatherModes.Look;
@@ -158,6 +160,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         }
         cutting = false;
         planting = false;
+        resinLog = null;
         // 0.209.17 (Aaron): the Gatherer no longer plants its cuttings. It stores them, and a Farmer plants them by its fields.
         keepCuttings = false;
         if (spot != null)
@@ -166,6 +169,17 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             workRange = 2.5f;
             SetStatus("gathering");
             return GoWork(spot);
+        }
+        // Resin from the trees it marked, while the colony is short of it (0.210.1).
+        resinLog = lookOnly ? null : manager!.NextResin(colony, hut, entity.Pos.XYZ, Skip);
+        if (resinLog != null)
+        {
+            var ba = entity.World.BlockAccessor;
+            var foot = new BlockPos(resinLog.X, ba.GetTerrainMapheightAt(resinLog) + 1, resinLog.Z, resinLog.dimension);
+            looking = false;
+            workRange = 3f;
+            SetStatus("gathering-resin");
+            return GoWork(manager.FreeSpotNear(entity, foot, 2, minRadius: 1)?.AsBlockPos ?? foot);
         }
         spot = manager!.ForageWalk(colony, hut, Skip);
         if (spot != null)
@@ -199,6 +213,13 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             {
                 m.LoadFirepit(colony, citizen, pit, kind);
             }
+            return;
+        }
+        if (resinLog != null)
+        {
+            var log = resinLog;
+            resinLog = null;
+            if (!m.TapResin(colony, hut, citizen, log)) MarkUnreachable(log);
             return;
         }
         if (planting)

@@ -698,4 +698,67 @@ public partial class ColonyManager
         MarkDirty(colony);
         return true;
     }
+
+    // ---- Resin (0.210.1, Aaron) -----------------------------------------------------------
+
+    public static bool IsResin(ItemStack s) => s.Collectible.Code.Path == "resin";
+    static bool IsResinLog(Block block) => block.Code?.Path.StartsWith("log-resin-") == true;
+
+    /// <summary>
+    /// A resin tree the gatherer marked that has resin on it now, nearest first, while the colony holds less than
+    /// GathererResinStock resin. Null when there is none, or the stock is full.
+    /// </summary>
+    public BlockPos? NextResin(Colony colony, Building hut, Vec3d from, System.Func<BlockPos, bool> skip)
+    {
+        int keep = Config.GathererResinStock;
+        if (keep <= 0) return null;
+        if (CountItems(WarehouseContainers(colony), IsResin) + CountItems(HutStorage(colony, hut), IsResin) >= keep) return null;
+        var ba = sapi.World.BlockAccessor;
+        int r = GatherRadius(hut);
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        foreach (var marker in colony.Markers)
+        {
+            if (marker.Kind != "resin-tree") continue;
+            var pos = new BlockPos((int)Math.Floor(marker.X), (int)Math.Floor(marker.Y), (int)Math.Floor(marker.Z), 0);
+            if (pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z) > (double)r * r || skip(pos)) continue;
+            if (ba.GetChunkAtBlockPos(pos) == null || !IsResinLog(ba.GetBlock(pos)) || !CanWorkAt(colony, pos)) continue;
+            double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
+            if (dist >= bestDist) continue;
+            best = pos;
+            bestDist = dist;
+        }
+        return best;
+    }
+
+    /// <summary>Takes the resin off a resin log and the ones right by it; the logs stay and grow resin again, as for a player.</summary>
+    public bool TapResin(Colony colony, Building hut, CitizenRecord worker, BlockPos log)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var pos = new BlockPos(log.dimension);
+        int tapped = 0;
+        for (int dx = -2; dx <= 2; dx++)
+        for (int dz = -2; dz <= 2; dz++)
+        for (int dy = -6; dy <= 6; dy++)
+        {
+            pos.Set(log.X + dx, log.Y + dy, log.Z + dz);
+            var block = ba.GetBlock(pos);
+            if (!IsResinLog(block) || block.GetBehavior<BlockBehaviorHarvestable>() is not { harvestedStacks: { } stacks }) continue;
+            var bare = sapi.World.GetBlock(new AssetLocation(block.Code.Domain, block.Code.Path.Replace("log-resin-", "log-resinharvested-")));
+            if (bare == null || bare.Id == 0) continue;
+            var drops = new List<ItemStack>();
+            foreach (var drop in stacks)
+            {
+                if (drop.GetNextItemStack() is { } stack) drops.Add(stack);
+            }
+            ba.SetBlock(bare.Id, pos);
+            ba.MarkBlockDirty(pos);
+            StoreHarvest(colony, hut, worker, drops, pos);
+            tapped++;
+        }
+        if (tapped == 0) return false;
+        AddStat(hut, "gathered", tapped);
+        MarkDirty(colony);
+        return true;
+    }
 }

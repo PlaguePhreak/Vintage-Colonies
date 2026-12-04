@@ -311,6 +311,8 @@ public class ColonyConfig
     public int ExplorerOreDepth = 24;
     /// <summary>How far around itself the explorer looks for ruins to dig out and loot vessels to break; 0 turns it off (0.210.0).</summary>
     public int ExplorerRuinRadius = 12;
+    /// <summary>The Gatherer takes resin from the resin trees it marked while the colony holds less than this; 0 turns it off (0.210.1).</summary>
+    public int GathererResinStock = 16;
     /// <summary>With no Composter in the colony, rot in hut storage is thrown away so it does not fill the chests (0.210.1).</summary>
     public bool ThrowAwayRotWithoutComposter = true;
     /// <summary>Locust nests (0.210.1): rusty gears for clearing a site, days a party may be out, days before a failed party goes again, and the health share its guards need for that.</summary>
