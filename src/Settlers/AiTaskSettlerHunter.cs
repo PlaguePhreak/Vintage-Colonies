@@ -502,6 +502,13 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         {
             // One arrow or stone, as the guards shoot. A kill is counted when the shot lands (ColonyManager.OnShotKill).
             if (!e.Alive || entity.Pos.DistanceTo(e.Pos.XYZ) > workRange + 4) return;
+            // The animal moved behind something while the bow was drawn (0.209.19, Aaron: arrows shot into a bank):
+            // no shot. The next plan walks to where it can be seen.
+            if (!m.ClearShot(entity, e))
+            {
+                m.Tally(citizen, "shots held (no line of sight)");
+                return;
+            }
             if (m.Shoot(colony, citizen, entity, bowHand, e))
             {
                 chaseStartMs = entity.World.ElapsedMilliseconds;
