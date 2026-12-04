@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Hunters hold their shot (0.209.19)
+
+A Hunter with a bow or sling checks again that it can see the animal right before it lets go. If the animal moved behind a bank or into a pit while the bow was drawn, the Hunter keeps the arrow and walks to where it has a clear line.
+
 ## Guard Tower in Default Test1 (0.209.18)
 
 Aaron's level 1 Guard Tower is in the Default Test1 pack: a small log tower with a ladder to a fenced lookout.

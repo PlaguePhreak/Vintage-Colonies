@@ -120,6 +120,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Roofs take the wood or stone the builder paid with; clay storage vessels in a design may be any clay colour (0.209.16, 4 Dec 2026, not tested yet).
 - Farmers plant the Gatherer's berry cuttings along their field edges or by their hut, no limit (0.209.17, 4 Dec 2026, not tested yet).
 - Default Test1 pack: Guard Tower level 1 (0.209.18, 4 Dec 2026, not tested yet).
+- Hunters check the line of sight again before they shoot (0.209.19, 4 Dec 2026, not tested yet).
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.
