@@ -69,6 +69,15 @@ public partial class ColonyManager
 
     // ---- Torches that went out --------------------------------------------------------------
 
+    /// <summary>Spots where a torch stands in for a lantern the design has, and the lantern block that goes there (0.210.0).</summary>
+    readonly Dictionary<BlockPos, int> lanternAt = new();
+
+    /// <summary>True when the light job at this spot is putting a lantern up, not a torch.</summary>
+    public bool WantsLantern(BlockPos pos) => lanternAt.ContainsKey(pos);
+
+    /// <summary>A lantern, as an item in a pack or chest.</summary>
+    public static bool IsLanternStack(ItemStack? s) => s != null && IsLantern(s.Block);
+
     /// <summary>A placed torch that gives no light any more: gone out or burned out.</summary>
     static bool IsOutTorch(Block block) => IsTorch(block) && !block.Code.Path.Contains("-lit-");
 
@@ -91,6 +100,40 @@ public partial class ColonyManager
                 var pos = StepPos(building, step);
                 if (ba.GetChunkAtBlockPos(pos) != null && IsOutTorch(ba.GetBlock(pos)) && CanWorkAt(colony, pos)) found.Add(pos);
             }
+            // 0.210.0 (Aaron): a lantern goes up where this level's design, or a later level's, has one and a torch
+            // stands in for it, once the colony has a lantern.
+            if (Config.LanternUpgrade && ColonyHasLantern(colony))
+            {
+                for (int level = building.Level; level <= Blueprints.MaxLevel(building); level++)
+                {
+                    if (Blueprints.Get(building, level) is not { } design) continue;
+                    foreach (var step in LightSteps(design))
+                    {
+                        if (sapi.World.GetBlock(step.BlockId) is not { } wanted || !IsLantern(wanted)) continue;
+                        var pos = StepPos(building, step);
+                        if (ba.GetChunkAtBlockPos(pos) == null || !IsTorch(ba.GetBlock(pos)) || !CanWorkAt(colony, pos)) continue;
+                        lanternAt[pos] = wanted.Id;
+                        if (!found.Contains(pos)) found.Add(pos);
+                    }
+                }
+            }
+            // 0.210.0 (Aaron): torches put up by hand inside a building are looked after too.
+            if (Config.RelightHandTorches)
+            {
+                var (min, max) = BuildingBox(building);
+                if ((long)(max.X - min.X + 1) * (max.Y - min.Y + 1) * (max.Z - min.Z + 1) <= 40_000)
+                {
+                    var p = new BlockPos(min.dimension);
+                    for (int x = min.X; x <= max.X; x++)
+                    for (int y = min.Y; y <= max.Y; y++)
+                    for (int z = min.Z; z <= max.Z; z++)
+                    {
+                        p.Set(x, y, z);
+                        if (!IsOutTorch(ba.GetBlock(p)) || found.Contains(p) || !CanWorkAt(colony, p)) continue;
+                        found.Add(p.Copy());
+                    }
+                }
+            }
         }
         if (colony.WarehousePos is { } w) found = found.OrderBy(p => p.DistanceSqTo(w.X, w.Y, w.Z)).ToList();
         box.Value = (now, found);
@@ -101,9 +144,18 @@ public partial class ColonyManager
     public (BlockPos Torch, BlockEntityContainer Source)? FindTorchToRelight(Colony colony, ICollection<BlockPos> taken)
     {
         if (!Config.RelightTorches) return null;
-        var spot = TorchesOut(colony).FirstOrDefault(p => !taken.Contains(p) && IsOutTorch(sapi.World.BlockAccessor.GetBlock(p)));
+        var ba = sapi.World.BlockAccessor;
+        var spot = TorchesOut(colony).FirstOrDefault(p => !taken.Contains(p) && (IsOutTorch(ba.GetBlock(p)) || WantsLantern(p)));
         if (spot == null) return null;
-        var source = WarehouseContainers(colony).FirstOrDefault(c => c.Inventory.Any(s => IsTorch(s.Itemstack)));
+        bool lantern = WantsLantern(spot) && !IsOutTorch(ba.GetBlock(spot)) || WantsLantern(spot) && ColonyHasLantern(colony);
+        var source = lantern
+            ? WarehouseContainers(colony).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && IsLantern(s.Itemstack.Block)))
+            : WarehouseContainers(colony).FirstOrDefault(c => c.Inventory.Any(s => IsTorch(s.Itemstack)));
+        if (source == null && lantern)
+        {
+            lanternAt.Remove(spot);
+            if (IsOutTorch(ba.GetBlock(spot))) source = WarehouseContainers(colony).FirstOrDefault(c => c.Inventory.Any(s => IsTorch(s.Itemstack)));
+        }
         return source == null ? null : (spot, source);
     }
 
@@ -112,8 +164,19 @@ public partial class ColonyManager
     {
         var ba = sapi.World.BlockAccessor;
         var old = ba.GetBlock(pos);
+        // A lantern where the design has one (0.210.0): the torch comes down and goes back in the pack.
+        if (lanternAt.TryGetValue(pos, out int lanternId) && IsTorch(old) && TakeFromPack(colony, citizen, s => IsLantern(s.Block), 1) != null)
+        {
+            lanternAt.Remove(pos);
+            ba.SetBlock(lanternId, pos);
+            ba.MarkBlockDirty(pos);
+            if (!IsOutTorch(old) && ba.GetBlock(LitTorch(old.Code)) is { } spare) AddToPack(colony, citizen, new ItemStack(spare), toolBar: false);
+            return true;
+        }
         if (!IsOutTorch(old) || ba.GetBlock(LitTorch(old.Code)) is not { } lit) return false;
-        if (TakeFromPack(colony, citizen, IsTorch, 1) == null) return false;
+        // A torch that only went out (rain) is lit again; one that burned out takes a new torch (0.210.0).
+        bool wentOut = old.Code.Path.Contains("extinct");
+        if (!wentOut && TakeFromPack(colony, citizen, IsTorch, 1) == null) return false;
         ba.SetBlock(lit.Id, pos);
         ba.MarkBlockDirty(pos);
         if (lit.Sounds?.Place != null) sapi.World.PlaySoundAt(lit.Sounds.Place, pos, 0);

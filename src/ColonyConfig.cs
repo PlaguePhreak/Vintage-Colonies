@@ -1074,6 +1074,10 @@ public class ColonyConfig
     public bool LanternTorchFallback = true;
     /// <summary>Couriers put a lit torch from the warehouse up wherever a torch in a finished building has gone out.</summary>
     public bool RelightTorches = true;
+    /// <summary>Torches put up by hand inside a building are relit and replaced too (0.210.0, Aaron).</summary>
+    public bool RelightHandTorches = true;
+    /// <summary>Once the colony has a lantern, one goes up wherever a building's design (this level or a later one) has a lantern and a torch stands in (0.210.0, Aaron).</summary>
+    public bool LanternUpgrade = true;
     /// <summary>How often, in seconds, the colony's buildings are checked for torches that went out.</summary>
     public int TorchCheckSeconds = 60;
 

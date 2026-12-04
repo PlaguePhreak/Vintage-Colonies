@@ -291,7 +291,7 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         // Put a lit torch up where one in a building went out (ColonyManager.Torches.cs).
         if (manager.FindTorchToRelight(colony, torchesTaken) is { } relight)
         {
-            pickupFilter = ColonyManager.IsTorch;
+            pickupFilter = manager.WantsLantern(relight.Torch) && relight.Source.Inventory.Any(sl => ColonyManager.IsLanternStack(sl.Itemstack)) ? ColonyManager.IsLanternStack : ColonyManager.IsTorch;
             torchTarget = relight.Torch.Copy();
             torchesTaken.Add(torchTarget);
             shelfWant = 1;
