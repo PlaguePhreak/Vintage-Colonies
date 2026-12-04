@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Mines on a hillside are filled in properly (0.213.8)
+
+A prospector or miner filling in a finished mine no longer fills the open air beside it when the mine was dug into a slope or cliff. Only the hole and the tunnel are filled.
+
 ## Workers hold their tool again (0.213.7)
 
 Since 0.213.0 a worker whose tool sat on its tool bar did not take it in the hand again, for example after a restart. Fixed.

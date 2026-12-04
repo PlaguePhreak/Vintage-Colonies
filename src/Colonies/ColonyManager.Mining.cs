@@ -161,7 +161,21 @@ public partial class ColonyManager
         var ba = sapi.World.BlockAccessor;
         var boxes = DigProtected(colony);
         int depth = Math.Max(1, Config.MinerFillDepth), reach = depth * 2 + 2;
-        bool Open(BlockPos p) => ba.GetChunkAtBlockPos(p) != null && IsClear(p) && ba.GetBlock(p, BlockLayersAccess.Fluid).Id == 0 && !Inside(p, boxes);
+        // Open air beside a mine dug into a hillside is not part of the mine (0.213.8, Aaron: a prospector filled in the
+        // air along a cliff). A space under the open sky counts only when it is a hole: walled in within 3 blocks on
+        // all four sides.
+        bool OpenAir(BlockPos p)
+        {
+            if (p.Y <= ba.GetTerrainMapheightAt(p)) return false;
+            foreach (var face in BlockFacing.HORIZONTALS)
+            {
+                bool wall = false;
+                for (int i = 1; i <= 3 && !wall; i++) wall = !IsClear(p.AddCopy(face.Normali.X * i, 0, face.Normali.Z * i));
+                if (!wall) return true;
+            }
+            return false;
+        }
+        bool Open(BlockPos p) => ba.GetChunkAtBlockPos(p) != null && IsClear(p) && ba.GetBlock(p, BlockLayersAccess.Fluid).Id == 0 && !Inside(p, boxes) && !OpenAir(p);
 
         // From the first steps down beside the entrance; never along the surface, so other holes nearby are left alone.
         var seen = new HashSet<BlockPos>();
