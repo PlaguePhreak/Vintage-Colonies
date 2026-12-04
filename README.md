@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Guard Tower in Default Test1 (0.209.18)
+
+Aaron's level 1 Guard Tower is in the Default Test1 pack: a small log tower with a ladder to a fenced lookout.
+
 ## Farmers plant the berry cuttings (0.209.17)
 
 The Gatherer still takes berry bush cuttings with a knife, but no longer plants them by its own hut: it stores them. A Farmer with nothing to do on its fields fetches cuttings (from its hut, the Warehouse or a Gatherer's Hut) and plants them in a row two blocks outside the edge of its fields, every other block, or around the Farmer's Hut when the edges are full. There is no limit on bushes. Farmers already pick ripe berries near their hut. Bushes planted earlier by a Gatherer's Hut stay.
