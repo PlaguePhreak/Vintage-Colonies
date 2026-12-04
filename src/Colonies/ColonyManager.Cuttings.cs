@@ -41,7 +41,8 @@ public partial class ColonyManager
         string key = "cutting-" + cutting.Code;
         if (herbStock.TryGetValue((hut.BuildingId, key), out var cached) && now - cached.Ms < 30_000) return cached.Stocked;
         ItemMatch same = s => s.Collectible.Code == cutting.Code;
-        bool stocked = CountItems(WarehouseContainers(colony), same) + CountItems(HutStorage(colony, hut), same) >= Config.GathererCuttingsKeep;
+        bool stocked = CountItems(WarehouseContainers(colony), same) + CountItems(HutStorage(colony, hut), same)
+            + colony.Buildings.Where(b => b.Type == BuildingTypes.Farmer).Sum(b => CountItems(HutStorage(colony, b), same)) >= Config.GathererCuttingsKeep;
         herbStock[(hut.BuildingId, key)] = (now, stocked);
         return stocked;
     }
@@ -78,48 +79,86 @@ public partial class ColonyManager
         return cuttingCodes.Contains(stack.Block.Code);
     }
 
-    /// <summary>True while the Gatherer's Hut's berry garden has room for another bush.</summary>
-    public bool GardenHasRoom(Building hut) => Config.BerryGardenSize > 0 && hut.StatTotals.GetValueOrDefault("planted") < Config.BerryGardenSize;
+    /// <summary>True when the spot lies inside the square of any farm field of the colony.</summary>
+    bool InAnyField(Colony colony, int x, int z)
+    {
+        int r = Math.Max(1, Config.FieldRadius);
+        return colony.Fields.Any(f => Math.Abs(f.Pos.X - x) <= r && Math.Abs(f.Pos.Z - z) <= r);
+    }
 
     /// <summary>
-    /// A spot near the Gatherer's Hut to plant a cutting: soil with open air (or grass) above, clear of buildings and
-    /// a block away from other bushes. Null when there is none.
+    /// The air block above this column's ground when a berry bush may go there: soil with open air (or grass) above,
+    /// not in a field, clear of buildings and a block away from anything else. Null when not.
     /// </summary>
-    public BlockPos? GardenSpot(Colony colony, Building hut)
+    BlockPos? BushSpotAt(Colony colony, int x, int z, BlockPos near)
     {
         var ba = sapi.World.BlockAccessor;
-        int r = Math.Max(5, Config.BerryGardenRadius);
+        var ground = new BlockPos(x, near.Y, z, near.dimension);
+        if (ba.GetChunkAtBlockPos(ground) == null || InAnyField(colony, x, z)) return null;
+        ground.Y = ba.GetTerrainMapheightAt(ground);
+        if (Math.Abs(ground.Y - near.Y) > 6) return null;
+        var soil = ba.GetBlock(ground);
+        if (soil.Code == null || !(soil.Code.Path.StartsWith("soil-") || soil.Code.Path.StartsWith("forestfloor"))) return null;
+        var above = ground.UpCopy();
+        var on = ba.GetBlock(above);
+        if (on.Id != 0 && on.Replaceable < 6000) return null;
+        if (ba.GetBlock(above, BlockLayersAccess.Fluid).Id != 0) return null;
+        if (NearBuilding(colony, above) || ZoneAt(colony, above) != null || !CanWorkAt(colony, above)) return null;
+        for (int ox = -1; ox <= 1; ox++)
+        for (int oz = -1; oz <= 1; oz++)
+        {
+            if (ox == 0 && oz == 0) continue;
+            var beside = ba.GetBlock(above.AddCopy(ox, 0, oz));
+            if (beside.Id != 0 && beside.Replaceable < 6000) return null;
+        }
+        return above;
+    }
+
+    /// <summary>
+    /// Where a farmer plants its next berry cutting (0.209.17, Aaron): in a row two blocks outside the edge of one of
+    /// its fields, every other block, nearest the hut first; with no free edge, around the Farmer's Hut. No limit on
+    /// bushes. Null when there is no spot.
+    /// </summary>
+    public BlockPos? FarmerBushSpot(Colony colony, Building hut, IEnumerable<FieldRecord> fields, System.Func<BlockPos, bool> skip)
+    {
         BlockPos? best = null;
         double bestDist = double.MaxValue;
+        void Try(int x, int z, BlockPos near)
+        {
+            double d = hut.HutPos.DistanceSqTo(x, hut.HutPos.Y, z);
+            if (d >= bestDist || BushSpotAt(colony, x, z, near) is not { } spot || skip(spot)) return;
+            best = spot;
+            bestDist = d;
+        }
+        int ring = Math.Max(1, Config.FieldRadius) + 2;
+        foreach (var f in fields)
+        {
+            for (int i = -ring; i <= ring; i += 2)
+            {
+                Try(f.Pos.X + i, f.Pos.Z - ring, f.Pos);
+                Try(f.Pos.X + i, f.Pos.Z + ring, f.Pos);
+                Try(f.Pos.X - ring, f.Pos.Z + i, f.Pos);
+                Try(f.Pos.X + ring, f.Pos.Z + i, f.Pos);
+            }
+        }
+        if (best != null) return best;
+        int r = Math.Max(5, Config.BerryGardenRadius);
         for (int dx = -r; dx <= r; dx += 2)
         for (int dz = -r; dz <= r; dz += 2)
         {
-            double d = dx * dx + dz * dz;
-            if (d > r * r || d < 9 || d >= bestDist) continue;
-            var ground = new BlockPos(hut.HutPos.X + dx, hut.HutPos.Y, hut.HutPos.Z + dz, hut.HutPos.dimension);
-            if (ba.GetChunkAtBlockPos(ground) == null) continue;
-            ground.Y = ba.GetTerrainMapheightAt(ground);
-            if (Math.Abs(ground.Y - hut.HutPos.Y) > 6) continue;
-            var soil = ba.GetBlock(ground);
-            if (soil.Code == null || !(soil.Code.Path.StartsWith("soil-") || soil.Code.Path.StartsWith("forestfloor"))) continue;
-            var above = ground.UpCopy();
-            var on = ba.GetBlock(above);
-            if (on.Id != 0 && on.Replaceable < 6000) continue;
-            if (ba.GetBlock(above, BlockLayersAccess.Fluid).Id != 0) continue;
-            if (NearBuilding(colony, above) || ZoneAt(colony, above) != null || !CanWorkAt(colony, above)) continue;
-            bool crowded = false;
-            for (int ox = -1; ox <= 1 && !crowded; ox++)
-            for (int oz = -1; oz <= 1 && !crowded; oz++)
-            {
-                if (ox == 0 && oz == 0) continue;
-                var near = ba.GetBlock(above.AddCopy(ox, 0, oz));
-                crowded = near.Id != 0 && near.Replaceable < 6000;
-            }
-            if (crowded) continue;
-            best = above;
-            bestDist = d;
+            int d = dx * dx + dz * dz;
+            if (d > r * r || d < 9) continue;
+            Try(hut.HutPos.X + dx, hut.HutPos.Z + dz, hut.HutPos);
         }
         return best;
+    }
+
+    /// <summary>A chest with berry cuttings a farmer may take: the Warehouse first, then any Gatherer's Hut.</summary>
+    public BlockPos? CuttingsToFetch(Colony colony)
+    {
+        bool Has(BlockEntityContainer c) => c.Inventory.Any(s => !s.Empty && IsCutting(s.Itemstack));
+        return WarehouseContainers(colony).FirstOrDefault(Has)?.Pos
+            ?? colony.Buildings.Where(b => b.Type == BuildingTypes.Gatherer).SelectMany(b => HutStorage(colony, b)).FirstOrDefault(Has)?.Pos;
     }
 
     /// <summary>Plants a cutting from the gatherer's pack at the spot. False when it had none or the spot is taken.</summary>

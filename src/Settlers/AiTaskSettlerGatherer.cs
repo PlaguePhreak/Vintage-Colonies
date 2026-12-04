@@ -158,22 +158,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         }
         cutting = false;
         planting = false;
-        // Berry garden: cuttings it took go in the ground near the hut, so the colony has berries close by every year.
-        keepCuttings = !lookOnly && manager!.GardenHasRoom(hut)
-            && (manager.PackCount(citizen, manager.IsCutting) > 0 || storage.Any(c => c.Inventory.Any(sl => !sl.Empty && manager.IsCutting(sl.Itemstack))));
-        if (keepCuttings && manager!.GardenSpot(colony, hut) is { } bed)
-        {
-            looking = false;
-            if (manager.PackCount(citizen, manager.IsCutting) == 0
-                && storage.FirstOrDefault(c => c.Inventory.Any(sl => !sl.Empty && manager.IsCutting(sl.Itemstack))) is { } chest)
-            {
-                return FetchSupplies(chest.Pos, manager.IsCutting, 4);
-            }
-            planting = true;
-            workRange = 2.5f;
-            SetStatus("planting-berries");
-            return GoWork(bed);
-        }
+        // 0.209.17 (Aaron): the Gatherer no longer plants its cuttings. It stores them, and a Farmer plants them by its fields.
         keepCuttings = false;
         if (spot != null)
         {
