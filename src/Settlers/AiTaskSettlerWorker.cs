@@ -406,7 +406,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     {
         var items = manager!.PackItems(citizen);
         return items.Any(s => !IsMyTool(s) && !Stock(s) && !Keeps(s) && !ColonyManager.IsLadderStack(s))
-            || items.Where(Stock).Sum(s => s.StackSize) > StockReserve;
+            || items.Where(s => Stock(s) && !Keeps(s)).Sum(s => s.StackSize) > CarryReserve(citizen);
     }
 
     public override void StartExecute()
@@ -527,6 +527,33 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// </summary>
     protected virtual int StockReserve => manager!.SeedReserve(Job);
 
+    /// <summary>
+    /// How much stock the worker took from a chest on purpose and still carries (0.209.13). The put-away rule sent
+    /// anything over StockReserve back to the hut, so a worker that fetched more for the piece it was about to make
+    /// (24 turnips for a stew, clay for a big pot) put it back and fetched it again, for ever. What it fetched itself
+    /// now stays with it until it is used, or for StockFetchedKeepMs if it never is.
+    /// </summary>
+    int stockFetched;
+    long stockFetchedMs;
+    const long StockFetchedKeepMs = 300_000;
+
+    /// <summary>The stock the worker may carry now: its reserve, or what it fetched on purpose if that is more.</summary>
+    int CarryReserve(CitizenRecord citizen)
+    {
+        if (stockFetched > 0)
+        {
+            int have = manager!.PackCount(citizen, s => Stock(s) && !Keeps(s));
+            if (have < stockFetched)
+            {
+                // Some was used: the rest is still for the same piece of work.
+                stockFetched = have;
+                stockFetchedMs = entity.World.ElapsedMilliseconds;
+            }
+            if (entity.World.ElapsedMilliseconds - stockFetchedMs > StockFetchedKeepMs) stockFetched = 0;
+        }
+        return System.Math.Max(StockReserve, stockFetched);
+    }
+
     bool Take(Colony colony, CitizenRecord citizen, ItemMatch match, int want)
     {
         if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityContainer chest) return false;
@@ -543,6 +570,12 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 break;
             }
         }
+        if (moved > 0 && manager!.PackCount(citizen, s => Stock(s) && !Keeps(s)) is var carried && carried > StockReserve
+            && manager.PackItems(citizen).Any(s => Stock(s) && match(s)))
+        {
+            stockFetched = carried;
+            stockFetchedMs = entity.World.ElapsedMilliseconds;
+        }
         return moved > 0;
     }
 
@@ -552,8 +585,10 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         var storage = manager!.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
         manager.UnloadPack(colony, citizen, storage, s => !IsMyTool(s) && !Stock(s) && !Keeps(s) && !ColonyManager.IsLadderStack(s));
 
-        int extra = manager.PackCount(citizen, Stock) - StockReserve;
-        if (extra > 0 && manager.TakeFromPack(colony, citizen, Stock, extra) is { } seeds)
+        // Stock the job keeps for the piece it is making (a meal's ingredients) is not surplus (0.209.13).
+        ItemMatch spare = s => Stock(s) && !Keeps(s);
+        int extra = manager.PackCount(citizen, spare) - CarryReserve(citizen);
+        if (extra > 0 && manager.TakeFromPack(colony, citizen, spare, extra) is { } seeds)
         {
             foreach (var chest in storage)
             {

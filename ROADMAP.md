@@ -114,6 +114,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Small fix patch during test 5 (0.209.1, 3 Dec 2026, not tested yet): full hut no longer means endless making, workers empty their own full hut when there is no Courier, fetched things are used from the pack, settlers never give up on getting home, long jumps home should no longer leave invisible settlers, Craftsman makes reed chests, baskets, ladders and crude doors.
 - Marker fix (0.209.2, 4 Dec 2026, not tested yet): builders leave the land under buried build markers alone (no more trench in front of the door).
 - Settlers hanging part-way on a ladder are set down at its end (0.209.12, 4 Dec 2026, not tested yet).
+- Workers keep stock they fetched for a job instead of putting it back and fetching it again, every hut (0.209.13, 4 Dec 2026, not tested yet).
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.

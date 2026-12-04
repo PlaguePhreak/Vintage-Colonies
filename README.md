@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Workers keep what they fetched (0.209.13)
+
+A worker that fetches more of its own stock than it normally carries (a cook with 24 turnips for a stew, a potter with clay for a big pot) now keeps it until it is used. Before, the put-away rule sent the extra back to the hut and the worker fetched it again, over and over. This applies to every hut.
+
 ## Stuck half-way on a ladder (0.209.12)
 
 A settler that finds no way while hanging part-way on a ladder is set down at the end of that ladder nearer where it is going, and walks on from there. The game's path finding treats a ladder shaft as a drop, walks the settler in, and the ladder catches it half-way, where it used to stay.
