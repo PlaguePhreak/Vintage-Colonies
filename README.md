@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Town Hall block repairs itself (0.209.21)
+
+If a world was opened once without the mod, the game throws away the Town Hall block's own data and the block no longer opened its window. The colony itself is kept in the save. The mod now puts the link back by itself within a few seconds of loading, and puts the block back if the spot is empty.
+
 ## The Cook renders fat and seals crocks (0.209.20)
 
 Raw fat from Hunters and Butchers rots in a few days. The Cook now fetches it (from the kitchen, the Warehouse, or straight from a Hunter's or Butcher's Hut) and renders it in a cooking pot on the fire pit, before pot meals, until the colony holds 32 rendered fat (config `CookRenderedFatKeep`). Rendered fat never rots. The Cook keeps it and seals every crock of meal she fills with one piece, so the meal keeps far longer. A settler who eats from a sealed crock breaks the seal.

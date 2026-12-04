@@ -122,6 +122,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Default Test1 pack: Guard Tower level 1 (0.209.18, 4 Dec 2026, not tested yet).
 - Hunters check the line of sight again before they shoot (0.209.19, 4 Dec 2026, not tested yet).
 - The Cook renders raw fat in a pot and seals crocks of meal with it (0.209.20, 4 Dec 2026, not tested yet).
+- The Town Hall block repairs its link to the colony after a world was opened without the mod (0.209.21, 4 Dec 2026, not tested yet).
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.

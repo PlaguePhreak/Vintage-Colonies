@@ -198,10 +198,43 @@ public partial class ColonyManager
     /// <summary>Colonies saved before buildings existed get their Town Hall and Warehouse as buildings.</summary>
     void EnsureCoreBuildings(Colony colony)
     {
+        RepairTownHallBlock(colony);
         if (GetBuilding(colony, colony.TownHallPos) == null) AddBuilding(colony, BuildingTypes.TownHall, colony.TownHallPos, 0);
         if (colony.WarehousePos != null && GetBuilding(colony, colony.WarehousePos) == null)
         {
             AddBuilding(colony, BuildingTypes.Warehouse, colony.WarehousePos, 0);
+        }
+    }
+
+    /// <summary>
+    /// 0.209.21: a world opened once without the mod loses the Town Hall block's own data (the game discards block
+    /// data it does not know), so the block no longer opened its window. Puts the link to the colony back, and the
+    /// block itself when the spot is empty.
+    /// </summary>
+    void RepairTownHallBlock(Colony colony)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var pos = colony.TownHallPos;
+        if (pos == null || ba.GetChunkAtBlockPos(pos) == null) return;
+        var block = ba.GetBlock(pos);
+        if (block is not Blocks.BlockTownHall)
+        {
+            if (block.Id != 0 && !block.IsMissing) return;
+            var townHall = sapi.World.GetBlock(new AssetLocation("createacolony", "townhall"));
+            if (townHall == null || townHall.IsMissing) return;
+            ba.SetBlock(townHall.BlockId, pos);
+            Mod.Logger.Notification("Town Hall block of {0} was missing, put back at {1}", colony.Name, pos);
+        }
+        if (ba.GetBlockEntity(pos) is not Blocks.BlockEntityTownHall)
+        {
+            ba.SpawnBlockEntity("TownHall", pos);
+        }
+        if (ba.GetBlockEntity(pos) is Blocks.BlockEntityTownHall be && be.ColonyId != colony.ColonyId)
+        {
+            be.ColonyId = colony.ColonyId;
+            if (GetBuilding(colony, pos) is { } building) be.Rotation = building.Rotation;
+            be.MarkDirty(true);
+            Mod.Logger.Notification("Town Hall block of {0} had lost its link to the colony, repaired at {1}", colony.Name, pos);
         }
     }
 
