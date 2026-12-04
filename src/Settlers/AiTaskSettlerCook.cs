@@ -54,6 +54,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         || manager!.IsEmptyCrock(stack) || manager.IsRottenMeal(stack)
         // Rendered fat, to seal crocks with (ColonyManager.Fat.cs), and raw fat on its way to the pot.
         || ColonyManager.IsRenderedFat(stack) || rendering && ColonyManager.IsRawFat(stack)
+        || candleFetch && (ColonyManager.IsBeeswax(stack) || ColonyManager.IsFlaxFibers(stack))
         // Juice or honey and what goes with it, for the brewing barrels (ColonyManager.Brewing.cs).
         || brewing && (manager.HoldsBrewLiquid(stack) || manager.IsBrewSolid(stack))
         // Bowls to set out on the tables at meal times, and a bucket of water for the meal (ColonyManager.Serving.cs).
@@ -64,6 +65,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
 
     /// <summary>Whether the cook is fetching or loading raw fat to render, so it keeps the fat it carries.</summary>
     bool rendering;
+    bool candleFetch;
 
     /// <summary>Whether the cook is brewing now, so it keeps what it fetched for the barrels.</summary>
     bool brewing;
@@ -201,6 +203,27 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
                 rendering = true;
                 SetStatus("fetching-food");
                 return FetchSupplies(fatChest, ColonyManager.IsRawFat, 24);
+            }
+        }
+
+        // Candles (0.210.2): a pot of beeswax and flax fibres, while the colony has fewer than CookCandleKeep.
+        candleFetch = false;
+        int candlesShort = m.Config.CookCandleKeep - m.CandleStock(colony, hut, citizen);
+        if (candlesShort > 0)
+        {
+            if (m.CandlePlan(colony, hut, citizen, storage, candlesShort) is { } candles)
+            {
+                candleFetch = true;
+                meal = candles;
+                if (PlanMeal(colony, citizen, hut, storage, pit, candles) is { } candlePot) return candlePot;
+                candleFetch = false;
+            }
+            else if (!m.PackFull(citizen) && m.CandleStuffToFetch(colony, hut, citizen, storage) is { } stuff && !IsUnreachable(stuff.Pos))
+            {
+                candleFetch = true;
+                SetStatus("fetching-food");
+                ItemMatch want = s => stuff.Match(s);
+                return FetchSupplies(stuff.Pos, want, System.Math.Min(12, candlesShort * 3));
             }
         }
 

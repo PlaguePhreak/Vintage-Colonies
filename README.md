@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Candles and the nest count (0.210.2)
+
+Not tested in game yet.
+
+- **Candles:** the Cook makes them in a cooking pot from 3 beeswax and 1 flax fibres each, and keeps 4 in the colony. She fetches the wax and fibres from the Warehouse, the Apiary or the Farmer's Hut.
+- **Locust nests:** only cages and big stalagmites count as nests, so the Military plan suggests a sensible number of guards. The metal spikes around them are still broken.
+
 ## Everything from 4 December, part 2 (0.210.1)
 
 Not tested in game yet.

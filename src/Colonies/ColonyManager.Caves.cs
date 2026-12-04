@@ -241,6 +241,7 @@ public partial class ColonyManager
             if (IsRuinBlock(block)) AddMarker(colony, hut, "landmark-ruins", pos.ToVec3d().Add(0.5, 0.5, 0.5));
             if (IsLocustNest(block))
             {
+                if (!IsNestCore(block)) continue;
                 nests++;
                 firstNest ??= pos.Copy();
                 continue;

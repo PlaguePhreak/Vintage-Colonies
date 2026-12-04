@@ -317,6 +317,8 @@ public class ColonyConfig
     public int PansPerBlock = 8;
     public int PanSearchRadius = 40;
     public float PanSeconds = 6f;
+    /// <summary>Candles the Cook keeps in the colony, made in a pot from 3 beeswax and 1 flax fibres each; 0 turns it off (0.210.2).</summary>
+    public int CookCandleKeep = 4;
     /// <summary>With no Composter in the colony, rot in hut storage is thrown away so it does not fill the chests (0.210.1).</summary>
     public bool ThrowAwayRotWithoutComposter = true;
     /// <summary>Locust nests (0.210.1): rusty gears for clearing a site, days a party may be out, days before a failed party goes again, and the health share its guards need for that.</summary>

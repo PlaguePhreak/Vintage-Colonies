@@ -60,24 +60,81 @@ public partial class ColonyManager
         return null;
     }
 
+    // ---- Candles (0.210.2, Aaron: "candles are made in a cooking pot") -----------------------
+
+    public static bool IsCandle(ItemStack s) => s.Collectible.Code.Domain == "game" && s.Collectible.Code.Path == "candle";
+    public static bool IsBeeswax(ItemStack s) => s.Collectible.Code.Domain == "game" && s.Collectible.Code.Path == "beeswax";
+    public static bool IsFlaxFibers(ItemStack s) => s.Collectible.Code.Domain == "game" && s.Collectible.Code.Path == "flaxfibers";
+
+    List<CookingRecipe>? candleRecipes;
+    List<CookingRecipe> CandleRecipes() => candleRecipes ??= (sapi.GetCookingRecipes() ?? new List<CookingRecipe>())
+        .Where(r => r.Enabled && r.Ingredients?.Length == 2 && r.CooksInto?.ResolvedItemstack is { } made && IsCandle(made))
+        .ToList();
+
+    /// <summary>Candles the colony has: with the cook, in the kitchen and in the warehouse.</summary>
+    public int CandleStock(Colony colony, Building hut, CitizenRecord cook) =>
+        PackCount(cook, IsCandle) + CountItems(KitchenStores(colony, hut), IsCandle) + CountItems(WarehouseContainers(colony), IsCandle);
+
+    /// <summary>
+    /// A pot of candles from the beeswax and flax fibres the cook carries and the kitchen holds, with the game's own
+    /// pot recipe (3 beeswax and 1 flax fibres a candle). Null with too little of either, no pot or no recipe.
+    /// </summary>
+    public MealPlan? CandlePlan(Colony colony, Building hut, CitizenRecord cook, List<BlockEntityContainer> storage, int want)
+    {
+        var recipe = CandleRecipes().FirstOrDefault();
+        if (recipe == null || want <= 0) return null;
+        ItemStack? Sample(System.Func<ItemStack, bool> match) => PackItems(cook).FirstOrDefault(match)
+            ?? storage.SelectMany(c => c.Inventory).FirstOrDefault(s => !s.Empty && match(s.Itemstack))?.Itemstack;
+        var wax = Sample(IsBeeswax);
+        var flax = Sample(IsFlaxFibers);
+        if (wax == null || flax == null) return null;
+        var waxPart = recipe.Ingredients!.FirstOrDefault(i => i.GetMatchingStack(wax) != null);
+        var flaxPart = recipe.Ingredients.FirstOrDefault(i => i.GetMatchingStack(flax) != null);
+        if (waxPart == null || flaxPart == null || waxPart == flaxPart) return null;
+        var pot = FindCleanPot(colony, hut, cook) ?? DefaultPot();
+        if (pot?.Block is not BlockCookingContainer potBlock) return null;
+        int waxEach = Math.Max(1, waxPart.MinQuantity), flaxEach = Math.Max(1, flaxPart.MinQuantity);
+        int n = Math.Min((PackCount(cook, IsBeeswax) + CountItems(storage, IsBeeswax)) / waxEach, (PackCount(cook, IsFlaxFibers) + CountItems(storage, IsFlaxFibers)) / flaxEach);
+        n = Math.Min(Math.Min(n, want), Math.Max(1, potBlock.MaxServingSize));
+        if (n < 1) return null;
+        var slots = recipe.Ingredients.Select(i => i == waxPart ? (wax, waxEach * n) : (flax, flaxEach * n)).ToList();
+        return new MealPlan { Recipe = recipe, Slots = slots, Servings = n };
+    }
+
+    /// <summary>A Warehouse or Apiary chest with beeswax or flax fibres for candles, when the kitchen is short of that one.</summary>
+    public (BlockPos Pos, System.Func<ItemStack, bool> Match)? CandleStuffToFetch(Colony colony, Building hut, CitizenRecord cook, List<BlockEntityContainer> storage)
+    {
+        foreach (var (match, need) in new (System.Func<ItemStack, bool>, int)[] { (IsBeeswax, 3), (IsFlaxFibers, 1) })
+        {
+            if (PackCount(cook, match) + CountItems(storage, match) >= need) continue;
+            bool Has(BlockEntityContainer c) => CountItems(new[] { c }, match) >= need;
+            var chest = WarehouseContainers(colony).FirstOrDefault(Has)
+                ?? colony.Buildings.Where(b => b.Type is BuildingTypes.Apiary or BuildingTypes.Farmer).SelectMany(b => HutStorage(colony, b)).FirstOrDefault(Has);
+            if (chest == null) return null; // one of the two is nowhere: no candles
+            return (chest.Pos, match);
+        }
+        return null;
+    }
+
     /// <summary>
     /// True when the fire pit holds a pot of finished rendered fat. The game leaves the pot in the fire pit's input
     /// slot and the rendered fat in the pot's first slot; nothing goes to the output slot.
     /// </summary>
     public bool RenderedWaiting(BlockEntityFirepit pit) =>
         pit.inputSlot.Itemstack?.Block is BlockCookedContainer && pit.otherCookingSlots != null
-        && pit.otherCookingSlots.Any(s => !s.Empty && IsRenderedFat(s.Itemstack));
+        && pit.otherCookingSlots.Any(s => !s.Empty && (IsRenderedFat(s.Itemstack) || IsCandle(s.Itemstack)));
 
     /// <summary>Takes the rendered fat and the pot off the fire pit. The pot is clean again, as when a player empties it.</summary>
     public void TakeRendered(Colony colony, CitizenRecord cook, BlockEntityFirepit pit)
     {
         if (!RenderedWaiting(pit) || pit.inputSlot.Itemstack is not { Block: BlockCookedContainer cooked } potStack) return;
-        int got = 0;
+        int got = 0, candles = 0;
         // The contents first: a fire pit drops whatever is in a pot taken off it.
         foreach (var slot in pit.otherCookingSlots)
         {
             if (slot.Empty) continue;
             if (IsRenderedFat(slot.Itemstack)) got += slot.StackSize;
+            else if (IsCandle(slot.Itemstack)) candles += slot.StackSize;
             AddToPack(colony, cook, slot.Itemstack, false);
             slot.Itemstack = null;
             slot.MarkDirty();
@@ -87,6 +144,12 @@ public partial class ColonyManager
         pit.inputSlot.Itemstack = null;
         pit.inputSlot.MarkDirty();
         pit.MarkDirty(true);
+        if (candles > 0)
+        {
+            Tally(cook, "candles made", candles);
+            Diary(cook, $"took {candles}x candle off the fire");
+            return;
+        }
         Tally(cook, "fat rendered", got);
         Diary(cook, $"took {got}x rendered fat off the fire");
     }

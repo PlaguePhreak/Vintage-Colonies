@@ -19,7 +19,10 @@ namespace CreateAColony.Colonies;
 /// </summary>
 public partial class ColonyManager
 {
-    public static bool IsLocustNest(Block block) => block.Code?.Path.Contains("locustnest") == true;
+    /// <summary>Anything of a locust nest: cages, stalagmites and the metal spikes around them (game files: locustnest-cage, -stalagmite-*, -metalspike-*).</summary>
+    public static bool IsLocustNest(Block block) => block.Code?.Path.StartsWith("locustnest") == true;
+    /// <summary>What counts as one nest: a cage or a main stalagmite, not the small ones or the spikes.</summary>
+    public static bool IsNestCore(Block block) => block.Code?.Path is { } p && (p.StartsWith("locustnest-cage") || p.StartsWith("locustnest-stalagmite-main"));
 
     const int NestSiteSpacing = 32;
     const int NestReach = 24;
@@ -139,7 +142,7 @@ public partial class ColonyManager
         {
             drops = Array.Empty<ItemStack>();
         }
-        bool nest = IsLocustNest(block);
+        bool nest = IsNestCore(block);
         BreakQuietly(next);
         foreach (var drop in drops)
         {
