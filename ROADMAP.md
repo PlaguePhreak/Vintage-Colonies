@@ -136,6 +136,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Mayor: a colony with no Mayor picks one; the Mayor works a hut while any hut has no worker (0.212.3, 4 Dec 2026, not tested yet)
 - Upgrades swap old storage for the new design's storage, contents moved first (0.212.4, 4 Dec 2026, not tested yet)
 - Any free settler swaps torches that went out or burned out; settlers fetch a torch before dark from any hut (0.212.4, 4 Dec 2026, not tested yet)
+- Gatherer: one on/off row per ore on Allowed to collect; a requested ore is always taken (0.212.5, 4 Dec 2026, not tested yet)
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.

@@ -1010,6 +1010,12 @@ public partial class GuiDialogHut : GuiDialog
     static string CollectName(string key, ItemStack stack)
     {
         if (key.StartsWith("ore-") && Lang.HasTranslation(key)) return Lang.Get(key);
+        // Loose ore bits, one row per ore (0.212.5): "Native copper bits".
+        if (key.StartsWith(ColonyManager.LooseOrePrefix))
+        {
+            string ore = "ore-" + key.Substring(ColonyManager.LooseOrePrefix.Length);
+            return Lang.HasTranslation(ore) ? Lang.Get("createacolony:collect-looseore", Lang.Get(ore)) : stack.GetName();
+        }
         if (key.StartsWith("animal-")) return CreatureName(key.Substring("animal-".Length));
         if (key.StartsWith("wood-")) return TreeName(key.Substring("wood-".Length), stack);
         // A fruit tree's picture is its fruit: "Cherry tree".

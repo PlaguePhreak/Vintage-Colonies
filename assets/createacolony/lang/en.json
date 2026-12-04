@@ -4783,6 +4783,7 @@
 	"collect-loosestick": "Sticks",
 	"collect-fruittree": "{0} tree",
 	"collect-looseores": "Ore bits",
+	"collect-looseore": "{0} bits",
 	"collect-seashell": "Seashells",
 	"collect-grass": "Grass for dry grass",
 	"markers-hint": "What this worker finds goes on the Colony markers layer of the world map. Markers placed: {0}.",

@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## A list of ores to collect (0.212.5)
+
+The Gatherer's "Allowed to collect" tab now has one row per ore (native copper, quartz, borax, lead and so on) where it had a single "Ore bits" row. All are on to begin with. Turn off the ones you do not want and the gatherer walks past them. An ore a hut is waiting for (the Smelter asking for copper) is still picked up while that request is open, even when it is turned off. A hut that had "Ore bits" off keeps every ore off. Miners and Prospectors already had one row per ore. Not tested yet.
+
 ## Any free settler looks after torches (0.212.4)
 
 Torches that went out or burned out were only swapped by the Courier, as his very last job, and only when the Warehouse held a lit torch. He never got that far. Now any grown settler with nothing else to do does it: a torch that only went out is lit again, and a burned out one gets a fresh torch. A settler with no torch walks to the nearest chest that has some (the Warehouse or any hut) and takes 3 to keep. Buildings being upgraded are looked after too.

@@ -388,7 +388,7 @@ public partial class ColonyManager
                     continue;
                 }
                 scanner.Found[pos] = kind != null;
-                if (kind == null || !MayCollect(hut, ForageKey(pos))) continue;
+                if (kind == null || !MayForage(colony, hut, pos)) continue;
                 if (kind == "herb" && HerbStocked(colony, hut, ba.GetBlock(pos))) continue;
                 // Bug 128: a thing nobody asked for is left once the colony has enough of it (the hut filled with clay).
                 if (kind is not ("herb" or "cutting" or "fruit" or "leaf") && !IsRequested(colony, ba.GetBlock(pos)) && ForageStocked(colony, hut, ba.GetBlock(pos))) continue;
@@ -512,7 +512,7 @@ public partial class ColonyManager
     public bool Gather(Colony colony, Building hut, CitizenRecord worker, BlockPos pos)
     {
         string? kind = Forage(colony, pos);
-        if (kind == null || !MayCollect(hut, ForageKey(pos))) return false;
+        if (kind == null || !MayForage(colony, hut, pos)) return false;
         if (kind == "herb" && HerbStocked(colony, hut, sapi.World.BlockAccessor.GetBlock(pos))) return false;
         if (kind == "fruit")
         {
