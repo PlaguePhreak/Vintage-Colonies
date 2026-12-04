@@ -117,6 +117,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Workers keep stock they fetched for a job instead of putting it back and fetching it again, every hut (0.209.13, 4 Dec 2026, not tested yet).
 - Pit kiln marker block for Potter's Hut designs: the potter digs its pit kilns at the markers (0.209.14, 4 Dec 2026, not tested yet).
 - Default Test1 pack: Cook's Hut 2, Warehouse 2 and 3, Potter, Smelter and Hunter level 1; Primitive Craftsman makes cobblestone and thatch; chest contents are moved before an upgrade replaces the chest (0.209.15, 4 Dec 2026, not tested yet).
+- Roofs take the wood or stone the builder paid with; clay storage vessels in a design may be any clay colour (0.209.16, 4 Dec 2026, not tested yet).
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.

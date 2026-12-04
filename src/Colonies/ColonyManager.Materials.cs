@@ -21,6 +21,14 @@ public partial class ColonyManager
 
     /// <summary>Variant groups a builder may swap: oak for pine, granite for andesite.</summary>
     static readonly string[] SwappableVariants = { "wood", "rock" };
+    static readonly string[] SwappableWithColor = { "wood", "rock", "color" };
+
+    /// <summary>
+    /// The variant groups a builder may swap for this thing. A clay storage vessel may also be any clay colour
+    /// (0.209.16, Aaron: designs with blue vessels waited for ever in a world with only red clay).
+    /// </summary>
+    static string[] Swappable(CollectibleObject c) =>
+        c.Code?.Domain == "game" && c.Code.Path.StartsWith("storagevessel-") ? SwappableWithColor : SwappableVariants;
     /// <summary>A fire pit's stage once it is finished (cold, lit or burnt out); 1 to 4 are under construction.</summary>
     const int FirepitReady = 5;
     const int FirepitFirewood = 4;
@@ -81,7 +89,7 @@ public partial class ColonyManager
     /// <summary>True when the two blocks differ only in their wood or stone.</summary>
     static bool SameButStone(Block current, Block target)
     {
-        foreach (string v in SwappableVariants)
+        foreach (string v in Swappable(target))
         {
             string? theirs = VariantOf(current, v);
             if (theirs != null && VariantOf(target, v) != null && target.CodeWithVariant(v, theirs).Equals(current.Code)) return true;
@@ -128,7 +136,7 @@ public partial class ColonyManager
     /// <summary>The code to ask for when any wood or stone will do: the item's own code with its wood or rock left open.</summary>
     static string OpenType(CollectibleObject collectible)
     {
-        foreach (string v in SwappableVariants)
+        foreach (string v in Swappable(collectible))
         {
             if (VariantOf(collectible, v) != null) return collectible.CodeWithVariant(v, "*").ToString();
         }
@@ -215,7 +223,7 @@ public partial class ColonyManager
         if (IsSoil(place) && used?.Block is { } broughtSoil && IsSoil(broughtSoil)) return broughtSoil;
         if (!colony.AnyWoodOrStone || used == null) return place;
         if (SwapDaubColor(place, used) is { } recoloured) return recoloured;
-        foreach (string v in SwappableVariants)
+        foreach (string v in Swappable(place))
         {
             string? brought = VariantOf(used.Collectible, v);
             string? wanted = VariantOf(place, v);

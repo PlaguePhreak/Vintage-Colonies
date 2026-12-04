@@ -12,9 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Roofs and storage vessels use what is on hand (0.209.16)
+
+A VS Roofing roof paid for with another wood or stone than its design (maple instead of oak) is now placed in that wood or stone, fill and frame included. Roofs already built keep their wood. A clay storage vessel in a design may be any clay colour: the builder asks for any fired vessel and places the colour it was given.
+
 ## More Default Test1 builds (0.209.15)
 
-Six more of Aaron's builds are in the Default Test1 pack: Cook's Hut level 2, Warehouse levels 2 and 3, and level 1 of the Potter's Hut (with three Pit kiln markers), the Smelter's Hut and the Hunter's Hut. The Primitive Craftsman now also makes cobblestone from loose stones and thatch from dry grass, so these builds do not wait for a Stonemason. When an upgrade replaces a chest, basket or storage vessel that still holds things, the contents are moved to the Warehouse or the Builder's Hut first instead of dropping on the ground.
+Six more of Aaron's builds are in the Default Test1 pack: Cook's Hut level 2, Warehouse levels 2 and 3, and level 1 of the Potter's Hut (with three Pit kiln markers), the Smelter's Hut and the Hunter's Hut. The Primitive Craftsman now also makes cobblestone from loose stones so these builds do not wait for a Stonemason. When an upgrade replaces a chest, basket or storage vessel that still holds things, the contents are moved to the Warehouse or the Builder's Hut first instead of dropping on the ground.
 
 ## Pit kiln marker (0.209.14)
 
