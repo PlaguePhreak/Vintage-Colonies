@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The colony makes its own prospecting pick (0.212.8)
+
+A Prospector needs a prospecting pick, and nothing in a colony made one: the Potter did not make its mold and the Smelter did not cast it. Now the Potter keeps one prospecting pick mold, and the Smelter casts the pick right after the first pickaxe, once the colony has a Prospector's Hut or a Miner's Hut. A Potter's Hut whose list you set by hand gets the mold added once, when a hut first asks for a pick. Settings file version 28. Not tested yet.
+
 ## All the charcoal from a pit (0.212.7)
 
 A Charcoal Burner opening a pit took 1 charcoal per pile and lost the rest. A charcoal pile is made of layers, and each layer holds charcoal; the burner now takes every layer. A pit of 64 firewood gave 2 charcoal before and gives about 8 to 16 now, as it does for a player. Not tested yet.

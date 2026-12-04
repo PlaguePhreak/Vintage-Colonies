@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 27;
+    public const int CurrentConfigVersion = 28;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -953,7 +953,9 @@ public class ColonyConfig
         // The copper tool chain (0.205.0): molds for the Smelter's first copper pickaxe, hammer and anvil.
         ["*toolmold*-pickaxe"] = 1,
         ["*toolmold*-hammer"] = 1,
-        ["*toolmold*-anvil"] = 1
+        ["*toolmold*-anvil"] = 1,
+        // 0.212.8: the Prospector's tool; before, nothing in a colony made its mold.
+        ["*toolmold*-prospectingpick"] = 1
     };
 
     // Cook
@@ -1003,7 +1005,7 @@ public class ColonyConfig
     /// <summary>The Smelter casts copper tools in tool molds while the colony has none (0.205.0, the copper tool chain).</summary>
     public bool SmelterCastsTools = true;
     /// <summary>What the Smelter casts, first things first: the tool mold types ("pickaxe", "hammer", "anvil", "axe"...).</summary>
-    public string[] SmelterCasts = { "pickaxe", "hammer", "anvil" };
+    public string[] SmelterCasts = { "pickaxe", "prospectingpick", "hammer", "anvil" };
     /// <summary>A Blacksmith's Hut without an anvil or a forge by it sets one down from storage (works at level 0).</summary>
     public bool BlacksmithSetsUpStations = true;
     /// <summary>A Smelter's Hut without a fire pit by it lays one from firewood (works at level 0).</summary>

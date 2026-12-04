@@ -335,6 +335,16 @@ public partial class ColonyManager : ModSystem
             // 0.212.0: the rest of the pathfinding plan; only new settings.
             // V27MORE
         }
+        if (config.ConfigVersion < 28)
+        {
+            // 0.212.8: the colony makes its own prospecting pick: the Potter keeps the mold, the Smelter casts it after the pickaxe.
+            config.PotteryDefaultKeep ??= new();
+            config.PotteryDefaultKeep.TryAdd("*toolmold*-prospectingpick", 1);
+            var casts = (config.SmelterCasts ?? System.Array.Empty<string>()).ToList();
+            if (!casts.Contains("prospectingpick")) casts.Insert(casts.IndexOf("pickaxe") + 1, "prospectingpick");
+            config.SmelterCasts = casts.ToArray();
+            // V28MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

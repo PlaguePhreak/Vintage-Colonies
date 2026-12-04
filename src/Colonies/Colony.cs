@@ -334,6 +334,8 @@ public class Building
     [ProtoMember(15)] public Dictionary<string, int> PotteryKeep = new();
     /// <summary>An officer has set PotteryKeep; until then the config defaults apply.</summary>
     [ProtoMember(16)] public bool PotteryChosen;
+    /// <summary>A Potter's Hut with its own list was given the prospecting pick mold once (0.212.8, ColonyManager.Prospecting.cs).</summary>
+    [ProtoMember(7300)] public bool PickMoldOffered;
     /// <summary>The pit a potter dug for its pit kiln.</summary>
     [ProtoMember(17)] public BlockPos? KilnPos;
     /// <summary>More pit kilns the potter dug beside the first (see ColonyManager.KilnsAllowed).</summary>

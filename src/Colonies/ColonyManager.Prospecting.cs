@@ -1,3 +1,4 @@
+using Vintagestory.API.Util;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +44,27 @@ public partial class ColonyManager
         const string code = "game:prospectingpick-*";
         string tag = RequestTag(hut);
         if (!colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == code)) AddRequest(colony, code, 1, chest.Pos, tag);
+        EnsurePickMoldKept(colony);
     }
+
+    /// <summary>
+    /// A hut wants a prospecting pick (0.212.8): every Potter's Hut whose list was set by hand keeps one prospecting
+    /// pick mold too, unless the list already names it. A hut still on the defaults gets it from PotteryDefaultKeep.
+    /// Before this nothing in a colony made the mold, so a Prospector never got a pick without the player.
+    /// </summary>
+    void EnsurePickMoldKept(Colony colony)
+    {
+        var kind = PotteryKinds().FirstOrDefault(k => WildcardUtil.Match(PickMoldPattern, k.Key));
+        if (kind == null) return;
+        foreach (var potter in colony.Buildings.Where(b => b.Type == BuildingTypes.Potter && b.PotteryChosen && !b.PickMoldOffered))
+        {
+            potter.PickMoldOffered = true; // once: an officer who takes it off the list keeps it off
+            if (!potter.PotteryKeep.ContainsKey(kind.Key)) potter.PotteryKeep[kind.Key] = 1;
+            MarkDirty(colony);
+        }
+    }
+
+    public const string PickMoldPattern = "*toolmold*-prospectingpick";
 
     /// <summary>Where each Prospector's Hut's prospector is headed, so it keeps to one spot until it has read there.</summary>
     readonly Dictionary<int, BlockPos> prospectTargets = new();

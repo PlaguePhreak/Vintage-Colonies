@@ -44,6 +44,8 @@ public partial class ColonyManager
         // The hammer and the anvil are the Blacksmith's: only once the colony has a Blacksmith's Hut (a hut block will do).
         bool smithy = colony.Buildings.Any(b => b.Type == BuildingTypes.Blacksmith && !b.Removing);
         if (type is "anvil" or "hammer" && !smithy) wanted = false;
+        // A prospecting pick only once a hut uses one: a Prospector's Hut or a Miner's Hut (0.212.8).
+        else if (type == "prospectingpick" && !colony.Buildings.Any(b => b.Type is BuildingTypes.Prospector or BuildingTypes.Miner && !b.Removing)) wanted = false;
         else if (type == "anvil")
         {
             bool placed = colony.Buildings.Where(b => b.Type == BuildingTypes.Blacksmith && !b.Removing)
