@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Leaving an upper floor (0.212.6)
+
+A settler on an upper floor or in a cellar with a goal far away now takes the ladder first. Before, the ladder was only looked for after every other try had failed, and the walk was often given up before that. This is why workers who woke upstairs sometimes did not go to work. A work spot that could not be reached from an upper floor is tried again after 5 minutes, not after 40. A Charcoal Burner who cannot get to a finished pit now says so, where it said "waiting for the pits to burn". Not tested yet.
+
 ## A list of ores to collect (0.212.5)
 
 The Gatherer's "Allowed to collect" tab now has one row per ore (native copper, quartz, borax, lead and so on) where it had a single "Ore bits" row. All are on to begin with. Turn off the ones you do not want and the gatherer walks past them. An ore a hut is waiting for (the Smelter asking for copper) is still picked up while that request is open, even when it is turned off. A hut that had "Ore bits" off keeps every ore off. Miners and Prospectors already had one row per ore. Not tested yet.

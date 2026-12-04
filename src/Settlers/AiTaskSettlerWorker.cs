@@ -460,7 +460,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                         WalkTo(beside, 1.2f);
                         if (WalkRefusal == null) return true;
                     }
-                    unreachable[target.Copy()] = entity.World.ElapsedMilliseconds + (step == Step.Work ? WorkUnreachableForgetMs : UnreachableForgetMs);
+                    unreachable[target.Copy()] = entity.World.ElapsedMilliseconds + (step == Step.Work && !WalkStartedOffGround ? WorkUnreachableForgetMs : UnreachableForgetMs); // 0.212.6: a walk that failed from an upper floor says nothing about the work spot
                     SetStatus("unreachable");
                     nextSearchMs = entity.World.ElapsedMilliseconds + IdleRetryMs;
                     return false;

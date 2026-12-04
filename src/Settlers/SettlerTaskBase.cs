@@ -138,6 +138,8 @@ public abstract class SettlerTaskBase : AiTaskBase
         swims = 0;
         swimLeg = false;
         failWhy = ladderNote = null;
+        legLadderTried = false;
+        WalkStartedOffGround = OffGroundLevel();
         ladderRescues = 0;
         straightWalks = shoreWalks = 0;
         EndLadder();
@@ -542,10 +544,36 @@ public abstract class SettlerTaskBase : AiTaskBase
         if (OffTheLadder()) return;
         if (TryStraight()) return;
         if (!onLeg && TryLadder()) return;
+        // On an upper floor or in a cellar with the goal far away (0.212.6): the walk goes in stretches, and no
+        // stretch can start until the settler is off this floor, so the ladder comes first. Before this the ladder
+        // was only looked for after every stretch had failed, and by then the task had given the walk up.
+        if (onLeg && !legLadderTried && OffGroundLevel())
+        {
+            legLadderTried = true;
+            if (TryLadder())
+            {
+                legTry = 0;
+                return;
+            }
+        }
         if (!onLeg && TryShoreThenSwim()) return;
         failed = true;
         retryAtMs = entity.World.ElapsedMilliseconds + RetryDelayMs * (attempts - 1);
         if (!onLeg) Will?.NoPathFound();
+    }
+
+    bool legLadderTried;
+
+    /// <summary>True when the last walk set off from a floor above or below the ground outside: an upper floor or a cellar.</summary>
+    protected bool WalkStartedOffGround { get; private set; }
+
+    /// <summary>True when the settler stands 2 or more blocks above or below the ground level of its spot.</summary>
+    bool OffGroundLevel()
+    {
+        var at = entity.Pos.AsBlockPos;
+        var ba = entity.World.BlockAccessor;
+        if (ba.GetChunkAtBlockPos(at) == null) return false;
+        return System.Math.Abs(entity.Pos.Y - (ba.GetTerrainMapheightAt(at) + 1)) >= 2;
     }
 
     int ladderRescues;

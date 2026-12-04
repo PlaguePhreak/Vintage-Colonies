@@ -56,6 +56,13 @@ public class AiTaskSettlerCharcoalBurner : AiTaskSettlerWorker
             return GoTo(done);
         }
 
+        // A burnt-out pit it cannot get to right now (0.212.6): say so, not "waiting for the pits to burn".
+        if (pits.Any(p => m.CharcoalPitDone(p)))
+        {
+            SetStatus("unreachable");
+            return false;
+        }
+
         if (pits.Count == 0)
         {
             SetStatus("charcoal-no-spot");
