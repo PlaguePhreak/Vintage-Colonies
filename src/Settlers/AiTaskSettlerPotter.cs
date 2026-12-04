@@ -28,6 +28,14 @@ public class AiTaskSettlerPotter : AiTaskSettlerWorker
     protected override EnumTool Tool => EnumTool.Knife; // unused: a potter needs no tool
     protected override bool NeedsTool => false;
     protected override ItemMatch Stock => ColonyManager.IsClay;
+
+    /// <summary>
+    /// The clay the piece it fetched clay for takes (0.209.3, bug 198). The potter carried at most PotterClayReserve
+    /// (24) clay: for a bigger piece it took the rest from the hut, the put-away rule put it straight back, and it
+    /// did that over and over without ever shaping or firing anything.
+    /// </summary>
+    int clayNeeded;
+    protected override int StockReserve => System.Math.Max(base.StockReserve, clayNeeded);
     protected override float WorkSeconds => work == Work.Form ? manager!.Config.PotterSecondsPerLayer : manager!.Config.PotterSecondsPerKilnStep;
     protected override bool WorkNeedsTool => false;
 
@@ -89,7 +97,12 @@ public class AiTaskSettlerPotter : AiTaskSettlerWorker
         bool room = pack.Count < m.PackSlots(citizen) - 2;
         var clay = pack.Where(ColonyManager.IsClay).ToList();
         var next = room ? m.NextPottery(colony, hut, citizen, clay) : null;
-        if (next == null && room)
+        if (next != null) clayNeeded = 0;
+        // A full kiln load that can go into a pit now is fired before more clay is fetched (0.209.3, bug 198).
+        var rawFirst = pack.FirstOrDefault(m.IsRawPottery);
+        bool loadReady = rawFirst != null && pack.Where(m.IsRawPottery).Sum(s => s.StackSize) >= ColonyManager.KilnLoad(rawFirst)
+            && (kilns.Any(k => k.State == ColonyManager.KilnState.Empty) || kilns.Count < m.KilnsAllowed(hut));
+        if (next == null && room && !loadReady)
         {
             // Not enough clay on hand: fetch it from the hut, or ask for some.
             var hutClay = storage.SelectMany(c => c.Inventory).Where(s => !s.Empty && ColonyManager.IsClay(s.Itemstack)).Select(s => s.Itemstack!).ToList();
@@ -98,8 +111,9 @@ public class AiTaskSettlerPotter : AiTaskSettlerWorker
             {
                 var chest = storage.First(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsClay(s.Itemstack) && wanted.Recipe.Ingredient!.SatisfiesAsIngredient(s.Itemstack, false)));
                 SetStatus("fetching-clay");
+                clayNeeded = ColonyManager.ClayCost(wanted.Recipe);
                 return FetchSupplies(chest.Pos, s => ColonyManager.IsClay(s) && wanted.Recipe.Ingredient!.SatisfiesAsIngredient(s, false),
-                    System.Math.Max(ColonyManager.ClayCost(wanted.Recipe), m.SeedReserve(Job) - clay.Sum(s => s.StackSize)));
+                    System.Math.Max(ColonyManager.ClayCost(wanted.Recipe), m.SeedReserve(Job)) - clay.Sum(s => s.StackSize));
             }
             if (m.WantsPottery(colony, hut, citizen))
             {

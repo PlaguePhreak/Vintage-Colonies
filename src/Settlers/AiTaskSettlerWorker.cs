@@ -403,7 +403,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     {
         var items = manager!.PackItems(citizen);
         return items.Any(s => !IsMyTool(s) && !Stock(s) && !Keeps(s) && !ColonyManager.IsLadderStack(s))
-            || items.Where(Stock).Sum(s => s.StackSize) > manager.SeedReserve(Job);
+            || items.Where(Stock).Sum(s => s.StackSize) > StockReserve;
     }
 
     public override void StartExecute()
@@ -511,6 +511,12 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     }
 
     /// <summary>Takes up to want matching items from the chest at the target into the inventory. False if nothing moved.</summary>
+    /// <summary>
+    /// How much of its stock (seeds, clay, raw food, ore) the worker carries; more than this goes back into the hut.
+    /// A job raises it when the piece it is about to make takes more (0.209.3, bug 198).
+    /// </summary>
+    protected virtual int StockReserve => manager!.SeedReserve(Job);
+
     bool Take(Colony colony, CitizenRecord citizen, ItemMatch match, int want)
     {
         if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityContainer chest) return false;
@@ -536,7 +542,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         var storage = manager!.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
         manager.UnloadPack(colony, citizen, storage, s => !IsMyTool(s) && !Stock(s) && !Keeps(s) && !ColonyManager.IsLadderStack(s));
 
-        int extra = manager.PackCount(citizen, Stock) - manager.SeedReserve(Job);
+        int extra = manager.PackCount(citizen, Stock) - StockReserve;
         if (extra > 0 && manager.TakeFromPack(colony, citizen, Stock, extra) is { } seeds)
         {
             foreach (var chest in storage)

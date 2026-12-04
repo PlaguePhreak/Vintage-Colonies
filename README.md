@@ -12,6 +12,11 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Potter clay loop (0.209.3)
+
+- **The potter no longer takes clay out of his hut and puts it straight back.** He keeps the clay his next piece needs, also when that is more than the 24 he normally carries.
+- **Firing comes first.** With a full kiln load and a free pit, he loads the kiln before fetching more clay.
+
 ## Marker fix (0.209.2)
 
 - **Builders no longer dig out the build markers.** The land under a buried Ground floor or Front of build marker is left as it is. Before, the builder dug a trench there, which could stop settlers getting to the door.
