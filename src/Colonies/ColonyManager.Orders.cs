@@ -138,6 +138,16 @@ public partial class ColonyManager
         return found.CustomName.Length > 0 ? found.CustomName : Lang.Get("createacolony:building-" + found.Type);
     }
 
+    /// <summary>
+    /// Bug 212 (0.210.0): the hut that would make a thing but is not working yet (still being built, or no worker),
+    /// by name; null when no hut type makes it. For wording only.
+    /// </summary>
+    public string? FutureMakerName(Colony colony, string code)
+    {
+        try { return MakerTypeFor(colony, code) is { } type ? Lang.Get("createacolony:building-" + type) : null; }
+        catch { return null; }
+    }
+
     /// <summary>True when huts of this type gather the thing by themselves (config HutGathers), as a Forester's Hut does logs.</summary>
     bool Gathers(string type, string code)
     {

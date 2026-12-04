@@ -209,6 +209,8 @@ public partial class ColonyManager
         ba.SetBlock(0, pos);
         ba.MarkBlockDirty(pos);
         sapi.World.PlaySoundAt(new AssetLocation("sounds/block/dirt"), pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5, null, true, 16);
+        // Bug 207: a drop of nothing read "0x Bone" in the diary.
+        bones = bones.Where(b => b != null && b.StackSize > 0).ToArray();
         string list = bones.Length == 0 ? "nothing" : StackList(bones);
         foreach (var bone in bones)
         {

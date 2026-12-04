@@ -172,6 +172,7 @@ public partial class ColonyManager
             bool haulers = colony.Citizens.Any(c => c.Alive && (c.JobCode == Jobs.Courier || Config.JoblessHelpHauling && IsJobless(c)));
             string why = stock > 0 ? (haulers ? $"the warehouse has {stock} but nobody has taken it" : $"the warehouse has {stock} but the colony has no courier")
                 : MakerName(colony, r.ItemCode, r.RequestedBy) is { } maker ? $"none in the warehouse, {maker} makes it"
+                : FutureMakerName(colony, r.ItemCode) is { } notYet ? $"none in the warehouse; {notYet} makes it, but is not working yet (not built or no worker)"
                 : "none in the warehouse and no hut makes it";
             lines.Add($"{what}: open for {hours - since:0.#} h, {why}");
         }

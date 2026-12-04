@@ -78,6 +78,11 @@ public partial class ColonyManager
                 status = Lang.Get("createacolony:request-made-by", maker);
                 color = 1;
             }
+            else if (FutureMakerName(colony, r.ItemCode) is { } later)
+            {
+                status = Lang.Get("createacolony:request-maker-later", later);
+                color = 2;
+            }
             else
             {
                 status = Lang.Get("createacolony:request-nobody");
