@@ -2123,6 +2123,10 @@ public class ColonyConfig
     /// hut like anyone else (0.209.0, Aaron). 0: the Mayor never works a job.
     /// </summary>
     public int MayorWorksUpToSettlers = 4;
+    /// <summary>0.212.3 (Aaron): the Mayor also works a hut while any built hut has no worker, however big the colony is.</summary>
+    public bool MayorWorksUntilHutsFilled = true;
+    /// <summary>0.212.3: a colony with no Mayor picks one itself (not while the Mayor tab is set to Off).</summary>
+    public bool MayorAutoPick = true;
     /// <summary>With this many settlers and requests waiting, the Mayor puts a Courier's Station down (bug 130). 0: off.</summary>
     public int MayorCourierAtSettlers = 4;
     /// <summary>Couriers bring at most this many full stacks of a thing nobody asked for to the warehouse (bug 138). 0: no limit.</summary>

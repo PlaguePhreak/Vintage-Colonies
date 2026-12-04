@@ -42,6 +42,8 @@ public partial class ColonyManager
     /// Hut empty): with MayorWorksUpToSettlers grown settlers or fewer the Mayor stays Mayor but is free to be hired
     /// into a hut like anyone else. Once the colony is bigger, the Mayor goes back to being Mayor only.
     /// </summary>
+    readonly Dictionary<string, double> mayorSwitchDays = new();
+
     void TickWorkingMayor(Colony colony)
     {
         int limit = Config.MayorWorksUpToSettlers;
@@ -53,8 +55,41 @@ public partial class ColonyManager
             working = null;
             MarkDirty(colony);
         }
-        if (limit > 0 && adults <= limit)
+        // No Mayor at all (0.212.3, Aaron, test 5: the Mayor was given another job by hand and nobody planned any
+        // more): the colony picks one. A grown settler without a job becomes Mayor; if everyone works, the settler
+        // who has been here longest (not a guard) is Mayor beside its job.
+        if (Config.MayorAutoPick && colony.MayorMode != MayorModes.Off && working == null && MayorOf(colony) == null)
         {
+            var grown = colony.Citizens.Where(c => c.Alive && !c.Visitor && !c.IsChild && !c.IsDowned).OrderBy(c => c.JoinedTotalDays).ToList();
+            if (grown.Find(c => string.IsNullOrEmpty(c.JobCode)) is { } free)
+            {
+                free.JobCode = Jobs.Mayor;
+                free.WorkplacePos = null;
+                free.JobSetByPlayer = false;
+                LogEvent(colony, "event-mayor-picked", free.Name);
+                MarkDirty(colony);
+            }
+            else if (grown.Find(c => c.JobCode != Jobs.Guard && c.JobCode != Jobs.Bailiff && c.JobCode != Jobs.Priest) is { } busy)
+            {
+                colony.WorkingMayorId = working is null ? busy.CitizenId : 0;
+                working = busy;
+                LogEvent(colony, "event-mayor-picked-working", busy.Name);
+                MarkDirty(colony);
+            }
+        }
+        // The Mayor works a hut while the colony is small, and (0.212.3, decided by Aaron 4 Dec 2026) while any built
+        // hut has no worker. It goes back to Mayor only once every hut is filled AND a settler without a job can take
+        // the Mayor's hut over, so it never flips back and forth.
+        bool hutsShort = Config.MayorWorksUntilHutsFilled && UnstaffedHuts(colony) > 0;
+        bool spare = colony.Citizens.Any(c => c.Alive && !c.Visitor && !c.IsChild && string.IsNullOrEmpty(c.JobCode) && c.CitizenId != colony.WorkingMayorId);
+        bool small = limit > 0 && adults <= limit;
+        // After a change the Mayor stays as it is for a game day, so the hut it left can get its new worker first.
+        double today = sapi.World.Calendar.TotalDays;
+        bool settled = !mayorSwitchDays.TryGetValue(colony.ColonyId, out double switched) || today - switched >= 1;
+        if (!small && !settled) return;
+        if (small || hutsShort || (working != null && Config.MayorWorksUntilHutsFilled && !spare))
+        {
+            if (working == null && colony.Citizens.Exists(c => c.Alive && !c.Visitor && !c.IsChild && c.JobCode == Jobs.Mayor)) mayorSwitchDays[colony.ColonyId] = today;
             if (working != null || colony.Citizens.Find(c => c.Alive && !c.Visitor && !c.IsChild && c.JobCode == Jobs.Mayor) is not { } mayor) return;
             colony.WorkingMayorId = mayor.CitizenId;
             mayor.JobCode = null;
@@ -65,6 +100,7 @@ public partial class ColonyManager
         }
         else if (working != null)
         {
+            mayorSwitchDays[colony.ColonyId] = today;
             // Big enough now: Mayor only again; the hut gets another worker.
             working.JobCode = Jobs.Mayor;
             working.WorkplacePos = null;

@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Mayor (0.212.3)
+
+Decided by Aaron (4 Dec 2026). Not tested in game.
+
+- A colony with no Mayor picks one itself: a grown settler without a job, or else the settler who has been there longest, who then stays in their job too. Not while the Mayor tab is set to Off (config MayorAutoPick).
+- The Mayor also works a hut while any built hut has no worker, however big the colony is (config MayorWorksUntilHutsFilled). The Mayor goes back to Mayor only once every hut is filled and a settler without a job can take the hut over.
+
 ## Ladders that run past a floor (0.212.2)
 
 From Aaron's pictures of the Cook's Hut and the log, test 5. Not tested in game.
