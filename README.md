@@ -12,6 +12,14 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Ladders that run past a floor (0.212.2)
+
+From Aaron's pictures of the Cook's Hut and the log, test 5. Not tested in game.
+
+- A ladder that runs from the cellar past the ground floor to the attic can now be got on at the floor in the middle, and left at the floor the goal is on. Before, settlers only used a ladder's top and bottom, so the Cook found "no ladder" from the ground floor.
+- A settler hanging part-way on a ladder is set down at the floor its goal is on, or else at the end nearer the goal. Before, the Cook was sent to the attic and back to the cellar, and a builder at a Residence went up and down for minutes.
+- A settler steps off beside the ladder when there is room, at the top and at the bottom, so nobody is set down over the hole or works hanging on the ladder.
+
 ## Vanishing and gliding settlers, first try (0.212.1)
 
 Aaron, test 5: the Gatherer and the Forester glide when they walk and vanish while they cut grass or wood, even inside the colony. Settlers who never leave the colony do not. The cause is not proven. This patch is a first try and adds a log line to find out more.

@@ -111,6 +111,10 @@ public class LadderClimb
                 var endAt = new BlockPos(x, endY, z, here.dimension);
                 // Going up, step off onto the block the ladder hangs on, so the settler never steps out into the air.
                 var exit = (midExit ? manager.FreeSpotNear(entity, endAt, 1, minRadius: 1) : up ? OntoWall(manager, entity, x, top, z) : null)
+                    // Beside the ladder when there is room, never the hole itself at the top: a settler set down over
+                    // it dropped back onto the ladder (the builder at the Residence went up and down for minutes), and
+                    // at the bottom the Cook worked hanging on the ladder (test 5).
+                    ?? (manager.FreeSpotNear(entity, endAt, 1, minRadius: 1) is { } side && Math.Abs(side.Y - endY) < 0.6 ? side : null)
                     ?? manager.FreeSpotNear(entity, endAt, 1);
                 if (start == null || exit == null || Math.Abs(exit.Y - endY) > 1.5) continue;
                 double gained = Math.Min(Math.Abs(endY - here.Y), Math.Abs(rise));
@@ -183,7 +187,8 @@ public class LadderClimb
         }
         Vec3d? Lower()
         {
-            var spot = manager.FreeSpotNear(entity, new BlockPos(x, bottom, z, dim), 1);
+            var foot = new BlockPos(x, bottom, z, dim);
+            var spot = (manager.FreeSpotNear(entity, foot, 1, minRadius: 1) is { } side && Math.Abs(side.Y - bottom) < 0.6 ? side : null) ?? manager.FreeSpotNear(entity, foot, 1);
             return spot != null && Math.Abs(spot.Y - bottom) <= 1.5 ? spot : null;
         }
         bool up = goal.Y > entity.Pos.Y + 0.75;
@@ -191,6 +196,9 @@ public class LadderClimb
         int goalY = (int)Math.Floor(goal.Y);
         if (goalY > bottom && goalY <= top && manager.FreeSpotNear(entity, new BlockPos(x, goalY, z, dim), 1, minRadius: 1) is { } floorSpot && Math.Abs(floorSpot.Y - goalY) <= 1.1)
             return floorSpot;
+        // Else the end nearer the goal's height (0.212.2): a goal just above a settler hanging near the top sent it
+        // back to the bottom, and it climbed again, for ever.
+        up = Math.Abs(goal.Y - (top + 1)) < Math.Abs(goal.Y - bottom);
         return up ? Upper() ?? Lower() : Lower() ?? Upper();
     }
 

@@ -132,6 +132,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Pathfinding step 1: walks line and blocker list in the report, workers learn from failed walks, Explorer avoids lake beds, crude ladders only (0.211.1, 4 Dec 2026, not tested yet)
 - Pathfinding, rest of the plan: ladders by the goal, trapdoors, straight short walks, shore then swim, work from nearby, shared memory, near home after a run of failures (0.212.0, 4 Dec 2026, not tested yet)
 - Vanishing and gliding roamers: first try, all settler jumps note the new land, land list check, resend on return (0.212.1, 4 Dec 2026, not tested yet, cause not proven)
+- Ladders that run past a floor: get on and off at the floor in the middle; no more up-and-down loops (0.212.2, 4 Dec 2026, not tested yet)
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.
