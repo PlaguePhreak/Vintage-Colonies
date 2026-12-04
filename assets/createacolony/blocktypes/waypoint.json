@@ -1,6 +1,6 @@
 {
 	"code": "waypoint",
-	"variantgroups": [ { "code": "type", "states": ["mine", "quarry", "front", "ground"] } ],
+	"variantgroups": [ { "code": "type", "states": ["mine", "quarry", "front", "ground", "kiln"] } ],
 	"creativeinventory": { "general": ["*"], "vintagecolonies": ["*"] },
 	"blockmaterial": "Wood",
 	"drawtype": "cube",
@@ -11,11 +11,14 @@
 	// "ground" (0.201.0, "Ground floor marker"): put it on the ground of the yard or path, anywhere in the build. Its
 	// height is where the ground is: the build is set down so that level meets the land, and builders clear
 	// everything above it inside the outline. Without one, the front marker's height is used, else the hut block's.
+	// "kiln" (0.209.14, "Pit kiln marker"): put it in the ground of a Potter's Hut build, in place of the ground block
+	// the potter digs out for a pit kiln. Several are fine. The builder leaves the land there alone.
 	"texturesByType": {
 		"*-mine": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/black" } },
 		"*-quarry": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/red" } },
 		"*-front": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/white" } },
-		"*-ground": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/blue" } }
+		"*-ground": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/blue" } },
+		"*-kiln": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/brown" } }
 	},
 	"resistance": 1,
 	"sounds": { "place": "game:block/planks", "break": "game:block/planks", "hit": "game:block/planks" }

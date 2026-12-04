@@ -1056,6 +1056,8 @@
 	"blockdesc-waypoint-mine": "For blueprints. Put it in a Miner's Hut blueprint on the ground where the middle of the mine shaft starts. The builder skips it.",
 	"block-waypoint-front": "Front of build marker",
 	"block-waypoint-ground": "Ground floor marker",
+	"block-waypoint-kiln": "Pit kiln marker",
+	"blockdesc-waypoint-kiln": "For blueprints. Brown top. Put it in the ground of a Potter's Hut build, in place of the ground block the potter should dig out for a pit kiln. Use one for each pit kiln. It needs solid ground that does not burn under it and on all four sides, and open air above. The builder leaves that spot alone.",
 	"blockdesc-waypoint-ground": "For blueprints. Blue top. Put it on the ground of the yard or path of a build, anywhere. Its height is where the land goes: the build is set down so that level meets the ground, and builders clear everything above it inside the outline. The builder skips it.",
 	"blockdesc-waypoint-front": "For blueprints. White top. Put it on the ground at the outer end of the path to the front door of a build. The Mayor and the Builder's Wand turn the building so this side faces the Town Hall or you. The builder skips it.",
 	"blockdesc-waypoint-quarry": "For blueprints. Put it in a Quarry blueprint on the ground in the middle of where the pit goes. The builder skips it.",

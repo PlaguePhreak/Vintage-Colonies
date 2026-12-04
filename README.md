@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Pit kiln marker (0.209.14)
+
+A new blueprint block, the Pit kiln marker (brown top, in the creative inventory beside the Ground floor marker). Put it in the ground of a Potter's Hut build in place of the ground block the potter should dig out. Use one per pit kiln. A design with these markers gets its pit kilns there and nowhere else, as many as it has markers. It needs solid ground that does not burn under it and on all four sides, and open air above. Builders leave the spot alone and never fill in a pit kiln.
+
 ## Workers keep what they fetched (0.209.13)
 
 A worker that fetches more of its own stock than it normally carries (a cook with 24 turnips for a stew, a potter with clay for a big pot) now keeps it until it is used. Before, the put-away rule sent the extra back to the hut and the worker fetched it again, over and over. This applies to every hut.

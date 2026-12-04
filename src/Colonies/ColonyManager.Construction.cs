@@ -409,6 +409,8 @@ public partial class ColonyManager
     public bool IsStepDone(Colony colony, BuildStep step, BlockPos pos, Building? building = null)
     {
         if (!CanWorkAt(colony, pos)) return true;
+        // A potter's pit kiln is never built over or filled in, whatever a design says is there (0.209.14).
+        if (colony.Buildings.Any(b => b.Type == BuildingTypes.Potter && KilnsOf(b).Any(k => k.Equals(pos)))) return true;
         // A repair leaves furniture and decorations alone (ColonyManager.Repair.cs).
         if (building is { Repairing: true } && IsKeptInRepair(step, pos)) return true;
         var ba = sapi.World.BlockAccessor;

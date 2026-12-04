@@ -326,7 +326,13 @@ public partial class ColonyManager
     /// How many pit kilns the potter uses at once (Aaron, 0.155.0): one more than the hut's level,
     /// up to PotterMaxKilns, so it can fire one load while it fills the next.
     /// </summary>
-    public int KilnsAllowed(Building hut) => Math.Max(1, Math.Min(Config.PotterMaxKilns, Math.Max(1, hut.Level) + 1));
+    public int KilnsAllowed(Building hut)
+    {
+        // A design with Pit kiln markers has as many pit kilns as it has markers (0.209.14).
+        int marked = KilnMarks(hut).Count;
+        if (marked > 0) return marked;
+        return Math.Max(1, Math.Min(Config.PotterMaxKilns, Math.Max(1, hut.Level) + 1));
+    }
 
     readonly Dictionary<(string Colony, int Hut), long> lastKilnAdopt = new();
 
@@ -430,6 +436,19 @@ public partial class ColonyManager
     public BlockPos? FindKilnSpot(Colony colony, Building hut)
     {
         var ba = sapi.World.BlockAccessor;
+        // A design with Pit kiln markers (0.209.14, Aaron): the pit kilns go there and nowhere else.
+        var marked = KilnMarks(hut);
+        if (marked.Count > 0)
+        {
+            foreach (var spot in marked)
+            {
+                if (KilnsOf(hut).Any(k => k.Equals(spot))) continue;
+                var at = ba.GetBlock(spot);
+                bool diggable = at.Id == 0 || at.Replaceable >= 6000 || at.BlockMaterial is EnumBlockMaterial.Soil or EnumBlockMaterial.Gravel or EnumBlockMaterial.Sand;
+                if (diggable && ba.GetBlock(spot, BlockLayersAccess.Fluid).Id == 0 && KilnWallsOk(spot)) return spot;
+            }
+            return null;
+        }
         return FindPotterySpot(colony, hut, ground =>
         {
             var block = ba.GetBlock(ground);
@@ -439,6 +458,21 @@ public partial class ColonyManager
             if (KilnsOf(hut).Any(k => ground.ManhattenDistance(k) <= 1)) return null;
             return KilnWallsOk(ground) ? ground : null;
         });
+    }
+
+    /// <summary>
+    /// Where the hut's design has its "Pit kiln marker" blocks, in the world: the current level's design first, then
+    /// the others. Empty when the design has none, or the hut has no design.
+    /// </summary>
+    public List<BlockPos> KilnMarks(Building hut)
+    {
+        int now = Math.Max(1, hut.Level);
+        foreach (int level in Enumerable.Range(1, Math.Max(now, Blueprints.MaxLevel(hut))).OrderBy(l => l == now ? 0 : 1))
+        {
+            if (Blueprints.Get(hut, level)?.KilnSpots is { Count: > 0 } spots)
+                return spots.Select(at => hut.HutPos.AddCopy(at.Dx + hut.XOffset, at.Dy + hut.YOffset, at.Dz + hut.ZOffset)).ToList();
+        }
+        return new List<BlockPos>();
     }
 
     /// <summary>Digs the pit; the soil goes with the potter's harvest to the hut.</summary>

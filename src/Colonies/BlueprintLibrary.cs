@@ -47,6 +47,8 @@ public class Blueprint
     /// the Miner's Hut's shaft or the Quarry's pit goes.
     /// </summary>
     public Dictionary<string, (int Dx, int Dy, int Dz)> Waypoints = new();
+    /// <summary>"Pit kiln marker" blocks (waypoint-kiln, 0.209.14) as offsets from the hut block: where the potter digs its pit kilns.</summary>
+    public List<(int Dx, int Dy, int Dz)> KilnSpots = new();
     /// <summary>
     /// The lowest solid block of each column the building stands on (at or below the hut block's level), as offsets:
     /// builders fill any gap under these down to the ground (ColonyManager.Foundations.cs).
@@ -347,9 +349,12 @@ public class BlueprintLibrary
         // Waypoints mark where a mine shaft or a quarry pit goes. The builder only clears their spot, and
         // leaves out the blueprint's blocks where the miner or quarrier will dig, so the two never fight.
         var waypoints = new Dictionary<string, (int Dx, int Dy, int Dz)>();
+        var kilnSpots = new List<(int Dx, int Dy, int Dz)>();
         foreach (var ((x, y, z), b) in blocks)
         {
-            if (IsWaypoint(b)) waypoints[b.Variant["type"] ?? b.Code.Path] = (x - ax, y - ay, z - az);
+            if (!IsWaypoint(b)) continue;
+            if (b.Variant["type"] == "kiln") kilnSpots.Add((x - ax, y - ay, z - az));
+            else waypoints[b.Variant["type"] ?? b.Code.Path] = (x - ax, y - ay, z - az);
         }
         var dugOut = DugOut(waypoints);
         // The ground of the build (0.207.0, Aaron): its "Ground floor marker", else its "Front of build marker", is
@@ -385,6 +390,8 @@ public class BlueprintLibrary
                     // there is left as it is. The builder dug each one out, which left a trench along the front of the
                     // Builder's Hut that no settler could cross to the doorway, and upkeep dug it out again when filled in.
                     if ((block.Variant["type"] ?? block.Code.Path) is "ground" or "front" && dy < groundY) continue;
+                    // A Pit kiln marker (0.209.14): the land there is the potter's to dig, the builder leaves it alone.
+                    if (block.Variant["type"] == "kiln") continue;
                     clear.Add(new BuildStep(dx - ax, dy - ay, dz - az, 0));
                     continue;
                 }
@@ -425,7 +432,7 @@ public class BlueprintLibrary
         clear.Reverse();
         return new Blueprint
         {
-            Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, Footing = footing,
+            Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, KilnSpots = kilnSpots, Footing = footing,
             GroundRise = ay - groundY, HasFrontMarker = waypoints.ContainsKey("front"), HasGroundMarker = waypoints.ContainsKey("ground")
         };
     }
