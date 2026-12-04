@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Vintagestory.API.Common;
+using Vintagestory.GameContent;
+using ItemMatch = System.Func<Vintagestory.API.Common.ItemStack, bool>;
+
+namespace CreateAColony.Colonies;
+
+/// <summary>
+/// Ore chunks into nuggets (0.213.1, Aaron: "we need a hammer to smash the ores"). A miner brings ore chunks, but a
+/// crucible only takes nuggets. A player breaks a chunk with a hammer in the crafting grid; the Smelter does the same
+/// with the game's own recipes: she fetches chunks from any hut, and with a hammer in her pack or hut she breaks them.
+/// </summary>
+public partial class ColonyManager
+{
+    readonly Dictionary<AssetLocation, (GridRecipe Recipe, CraftingRecipeIngredient Ore, CraftingRecipeIngredient Hammer)?> crushRecipes = new();
+    readonly Dictionary<int, long> crushChecked = new();
+
+    /// <summary>The game's grid recipe that breaks this with a hammer into something a crucible melts; null when there is none.</summary>
+    (GridRecipe Recipe, CraftingRecipeIngredient Ore, CraftingRecipeIngredient Hammer)? CrushRecipe(ItemStack stack)
+    {
+        var code = stack.Collectible.Code;
+        if (crushRecipes.TryGetValue(code, out var known)) return known;
+        (GridRecipe, CraftingRecipeIngredient, CraftingRecipeIngredient)? found = null;
+        if (!IsSmeltable(stack))
+        {
+            foreach (var recipe in sapi.World.GridRecipes)
+            {
+                var output = recipe.Output?.ResolvedItemStack;
+                if (output == null || recipe.ResolvedIngredients == null || !IsSmeltable(output)) continue;
+                var parts = recipe.ResolvedIngredients.Where(i => i != null).Select(i => i!).ToList();
+                if (parts.Count != 2) continue;
+                var hammer = parts.FirstOrDefault(i => i.IsTool && (i.ResolvedItemStack?.Collectible.Tool == EnumTool.Hammer || i.Code?.Path.StartsWith("hammer") == true));
+                var ore = parts.FirstOrDefault(i => i != hammer && !i.IsTool);
+                if (hammer == null || ore == null || !ore.SatisfiesAsIngredient(stack, false)) continue;
+                found = (recipe, ore, hammer);
+                break;
+            }
+        }
+        crushRecipes[code] = found;
+        return found;
+    }
+
+    /// <summary>True for an ore chunk a hammer breaks into nuggets.</summary>
+    public bool IsCrushable(ItemStack? stack) => stack != null && Config.SmelterCrushesOre && CrushRecipe(stack) != null;
+
+    static bool IsCrushHammer(ItemStack? s) => ToolFits(s, EnumTool.Hammer, 0);
+
+    /// <summary>True when the smelter has a hammer: in her pack or her hut's storage.</summary>
+    public bool SmelterHasHammer(Colony colony, Building hut, CitizenRecord? smelter) =>
+        smelter != null && PackCount(smelter, IsCrushHammer) > 0 || CountItems(HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList(), IsCrushHammer) > 0;
+
+    /// <summary>A chest in another hut or the Warehouse with ore chunks to break, so the smelter goes for them herself.</summary>
+    public BlockEntityContainer? CrushOreChest(Colony colony, Building hut)
+    {
+        if (!Config.SmelterCrushesOre) return null;
+        var own = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToHashSet();
+        return ColonyStores(colony).FirstOrDefault(c => !own.Contains(c) && c.Inventory.Any(s => !s.Empty && IsCrushable(s.Itemstack)));
+    }
+
+    /// <summary>True when the colony has ore chunks but a Smelter's Hut has no hammer to break them: a hammer is cast for it.</summary>
+    bool HammerForCrushing(Colony colony)
+    {
+        if (!Config.SmelterCrushesOre) return false;
+        var smelters = colony.Buildings.Where(b => b.Type == BuildingTypes.Smelter && !b.Removing).ToList();
+        if (smelters.Count == 0) return false;
+        bool ore = ColonyStores(colony).Any(c => c.Inventory.Any(s => !s.Empty && IsCrushable(s.Itemstack)))
+            || colony.Citizens.Any(c => c.Alive && !c.Visitor && PackCount(c, s => IsCrushable(s)) > 0);
+        if (!ore) return false;
+        return smelters.Any(h => !SmelterHasHammer(colony, h, colony.Citizens.FirstOrDefault(c => c.Alive && c.JobCode == Jobs.Smelter && c.WorkplacePos != null && c.WorkplacePos.Equals(h.HutPos))));
+    }
+
+    /// <summary>
+    /// Breaks ore chunks in the smelter's pack and hut into nuggets with her hammer, up to config SmelterCrushPerGo
+    /// chunks a go, every 20 seconds. The nuggets go into the hut. Returns how many chunks were broken.
+    /// </summary>
+    public int CrushOre(Colony colony, Building hut, CitizenRecord smelter)
+    {
+        if (!Config.SmelterCrushesOre) return 0;
+        long now = sapi.World.ElapsedMilliseconds;
+        if (crushChecked.TryGetValue(hut.BuildingId, out long last) && now - last < 20_000) return 0;
+        crushChecked[hut.BuildingId] = now;
+        if (!SmelterHasHammer(colony, hut, smelter)) return 0;
+        var stores = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        int left = Math.Max(1, Config.SmelterCrushPerGo), done = 0;
+        string? name = null;
+        while (left > 0)
+        {
+            var chunk = TakeFromPack(colony, smelter, s => IsCrushable(s), 1) ?? TakeItems(stores, s => IsCrushable(s), 1);
+            if (chunk == null || CrushRecipe(chunk) is not { } how) break;
+            int need = Math.Max(1, how.Ore.Quantity);
+            if (need > 1)
+            {
+                var more = TakeFromPack(colony, smelter, s => how.Ore.SatisfiesAsIngredient(s, false), need - 1)
+                    ?? TakeItems(stores, s => how.Ore.SatisfiesAsIngredient(s, false), need - 1);
+                if (more == null || more.StackSize < need - 1)
+                {
+                    PutBack(stores, chunk);
+                    if (more != null) PutBack(stores, more);
+                    break;
+                }
+            }
+            name ??= chunk.GetName();
+            var nuggets = how.Recipe.Output!.ResolvedItemStack!.Clone();
+            PutBack(stores, nuggets);
+            left -= need;
+            done += need;
+        }
+        if (done > 0)
+        {
+            AddStat(hut, "crushed", done);
+            LogEvent(colony, "event-smelter-crushed", smelter.Name, done.ToString(), name ?? "");
+            sapi.World.PlaySoundAt(new AssetLocation("sounds/block/rock-hit-pickaxe"), hut.HutPos, 0);
+            MarkDirty(colony);
+        }
+        return done;
+    }
+}

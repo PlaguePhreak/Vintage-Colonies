@@ -45,7 +45,7 @@ public partial class ColonyManager
         // The hammer and the anvil are the Blacksmith's: only once the colony has a Blacksmith's Hut (a hut block will do).
         bool smithy = colony.Buildings.Any(b => b.Type == BuildingTypes.Blacksmith && !b.Removing);
         // Without one they may still be cast early, last in line (0.213.0, Aaron): see CastQueue.
-        if (type is "anvil" or "hammer" && !smithy && !(Config.SmelterKeepsAllMolds && Config.SmelterEarlySmithTools)) wanted = false;
+        if (type is "anvil" or "hammer" && !smithy && !(Config.SmelterKeepsAllMolds && Config.SmelterEarlySmithTools) && !(type == "hammer" && HammerForCrushing(colony))) wanted = false;
         // A prospecting pick only once a hut uses one: a Prospector's Hut or a Miner's Hut (0.212.8).
         else if (type == "prospectingpick" && !colony.Buildings.Any(b => b.Type is BuildingTypes.Prospector or BuildingTypes.Miner && !b.Removing)) wanted = false;
         else if (type == "anvil")
@@ -61,6 +61,8 @@ public partial class ColonyManager
             bool waiting = Has(s => s.Collectible.Code.Path.StartsWith(head));
             if (tool == null || waiting) wanted = false;
             // The tools on the list: one for the colony while it has no metal one.
+            // A hammer for the Smelter's Hut itself while it has ore chunks to break and none to break them with (0.213.1).
+            else if (type == "hammer" && HammerForCrushing(colony)) wanted = true;
             else if (listed) wanted = !Has(s => s.Collectible.Tool == tool && s.Collectible.ToolTier >= 2 && (type != "prospectingpick") == !IsProspectingPick(s));
             // Every other mold (0.213.0): only when a hut asks for the tool, or a worker still uses a stone one.
             else wanted = ToolAskedFor(colony, tool.Value, stores) || FlintToReplace(colony, type, tool.Value, stores);
@@ -111,6 +113,8 @@ public partial class ColonyManager
         var order = Config.SmelterKeepsAllMolds ? listed.Concat(MoldTypes().Where(t => !listed.Contains(t))).ToList() : listed;
         if (!colony.Buildings.Any(b => b.Type == BuildingTypes.Blacksmith && !b.Removing))
             order = order.Where(t => t is not ("hammer" or "anvil")).Concat(order.Where(t => t is "hammer" or "anvil")).ToList();
+        // Ore chunks waiting and no hammer to break them: the hammer comes first, or no more copper is made (0.213.1).
+        if (order.Contains("hammer") && HammerForCrushing(colony)) order = new[] { "hammer" }.Concat(order.Where(t => t != "hammer")).ToList();
         return order.Where(t => CastWanted(colony, t)).ToList();
     }
 

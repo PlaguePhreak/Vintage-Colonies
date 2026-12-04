@@ -41,6 +41,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
     /// <summary>It carries fuel, crucibles and molds; ingots and blooms go to the hut.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
         ColonyManager.IsEmptyCrucible(stack) || ColonyManager.IsFullCrucible(stack) || ColonyManager.IsIngotMold(stack) || ColonyManager.IsToolMold(stack)
+        || ColonyManager.ToolFits(stack, EnumTool.Hammer, 0) || manager!.IsCrushable(stack)
         || ColonyManager.IsSmeltFuel(stack, manager!.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(stack);
 
     protected override string WorkAnimation(ItemSlot? hand) => "interactstatic";
@@ -60,6 +61,13 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
 
         m.FinishHeads(colony, hut, citizen);
         m.EnsureMoldRequests(colony, hut, citizen);
+        // Ore chunks into nuggets (0.213.1): break what is here, and fetch chunks lying in other huts.
+        m.CrushOre(colony, hut, citizen);
+        if (m.SmelterHasHammer(colony, hut, citizen) && !m.PackFull(citizen) && m.CrushOreChest(colony, hut) is { } chunkChest)
+        {
+            SetStatus("smelter-fetching-chunks");
+            return FetchSupplies(chunkChest.Pos, s => m.IsCrushable(s), 64);
+        }
         // Cooled ingots come out of the molds first, so the molds are free again; then a finished bloom.
         if (!m.PackFull(citizen) && m.MoldWithIngot(hut) is { } done) return Go(Work.Collect, done.Pos, "smelter-collecting");
         if (!m.PackFull(citizen) && m.CastReady(hut) is { } cast) return Go(Work.Collect, cast.Pos, "smelter-collecting-cast");

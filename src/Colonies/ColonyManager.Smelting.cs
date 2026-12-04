@@ -445,7 +445,7 @@ public partial class ColonyManager
     }
 
     /// <summary>At a Smelter's Hut ore, fuel, crucibles and molds stay; ingots and everything else go to the warehouse.</summary>
-    ItemMatch SmelterHutJunk() => s => !IsSmeltable(s) && !IsEmptyCrucible(s) && !IsFullCrucible(s) && !IsIngotMold(s)
+    ItemMatch SmelterHutJunk() => s => !IsSmeltable(s) && !IsCrushable(s) && !IsCrushHammer(s) && !IsToolMold(s) && !IsEmptyCrucible(s) && !IsFullCrucible(s) && !IsIngotMold(s)
         && !IsSmeltFuel(s, Config.SmelterKeepFuelTemperature) && !IsFirewood(s);
 
     /// <summary>A line about the fire pit and molds for the hut window.</summary>

@@ -5363,6 +5363,8 @@
 	"event-bailiff-turned-away": "{0} the bailiff turned {1} away",
 	"event-bailiff-job": "{0} the bailiff made {1} the {2} at the {3}",
 	"event-smelter-cast": "{0} the smelter cast a {1}",
+	"event-smelter-crushed": "{0} the smelter broke {1}x {2} into nuggets",
+	"workstatus-smelter-fetching-chunks": "fetching ore chunks to break",
 	"event-smith-station": "{0} set a {1} down by the {2}",
 	"event-bailiff-rent": "{0} the bailiff collected {1} rusty gears in rent from {2} settlers",
 	"thought-bailiff": "The bailiff is watching",
