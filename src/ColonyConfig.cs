@@ -2127,6 +2127,8 @@ public class ColonyConfig
     public bool MayorWorksUntilHutsFilled = true;
     /// <summary>0.212.3: a colony with no Mayor picks one itself (not while the Mayor tab is set to Off).</summary>
     public bool MayorAutoPick = true;
+    /// <summary>Upgrades swap old storage (a reed chest) for the storage the new design wants there, contents moved first (0.212.4).</summary>
+    public bool BuildersSwapOldStorage = true;
     /// <summary>With this many settlers and requests waiting, the Mayor puts a Courier's Station down (bug 130). 0: off.</summary>
     public int MayorCourierAtSettlers = 4;
     /// <summary>Couriers bring at most this many full stacks of a thing nobody asked for to the warehouse (bug 138). 0: no limit.</summary>

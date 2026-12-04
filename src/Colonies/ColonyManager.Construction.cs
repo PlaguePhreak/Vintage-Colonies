@@ -474,13 +474,29 @@ public partial class ColonyManager
         // A half-built fire pit already has its container (the fuel slot), but the firewood still has to go on.
         // A wattle fence or a first coat of daub waits for more daub the same way.
         if (InProgress(colony, current, step.BlockId, pos)) return false;
-        if (ba.GetBlockEntity(pos) is BlockEntityContainer) return true;
+        if (ba.GetBlockEntity(pos) is BlockEntityContainer) return !SwapsStorage(building, current, step);
         // The top half of a door belongs to the door below it; clearing it would break the door. The same goes
         // for the other cells of a furniture shelf.
         if (step.BlockId == 0 && (current is BlockMultiblock || IsFurnitureCell(pos))) return true;
         // Water and lava are left alone when clearing; builders do not drain lakes.
         if (step.BlockId == 0 && current.IsLiquid()) return true;
         return false;
+    }
+
+    /// <summary>
+    /// True when an upgrade's design wants another kind of storage where an old one stands (0.212.4, Aaron: builders
+    /// upgrading a Warehouse left the old reed chests). Only inside a building with a work order, only storage for
+    /// storage, and never for the same kind turned another way or in another colour. Anything else that holds
+    /// things stays untouched, as before.
+    /// </summary>
+    public bool SwapsStorage(Building? building, Block current, BuildStep step)
+    {
+        if (!Config.BuildersSwapOldStorage || building is not { HasWorkOrder: true } || building.Upkeep || building.Repairing || step.BlockId == 0) return false;
+        var wanted = sapi.World.GetBlock(step.BlockId);
+        if (wanted?.EntityClass == null || wanted.Code == null || current.Code == null) return false;
+        if (wanted.FirstCodePart() == current.FirstCodePart()) return false;
+        var type = sapi.ClassRegistry.GetBlockEntity(wanted.EntityClass);
+        return type != null && typeof(BlockEntityContainer).IsAssignableFrom(type);
     }
 
     /// <summary>Finds the next step that still needs doing, starting at the cursor and wrapping round once.</summary>

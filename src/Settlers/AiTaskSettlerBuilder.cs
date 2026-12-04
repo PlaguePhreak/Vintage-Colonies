@@ -575,10 +575,13 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             TakeDown(colony, citizen, order, hut);
             return;
         }
-        if (manager.IsStepDone(colony, buildStep, target)) return;
+        if (manager.IsStepDone(colony, buildStep, target, order)) return;
 
         var ba = entity.World.BlockAccessor;
         var current = ba.GetBlock(target);
+        // Old storage is only taken out when the new one is in the pack (0.212.4): the colony never loses a chest for nothing.
+        if (ba.GetBlockEntity(target) is BlockEntityContainer && manager.SwapsStorage(order, current, buildStep)
+            && manager.NextPlacement(colony, buildStep, target).Costs.Any(c => manager.PackCount(citizen, ColonyManager.Matcher(c.Code)) < c.Count)) return;
         if (current.Id != 0 && !manager.KeepsBlock(colony, current, buildStep.BlockId, target))
         {
             var toolNeed = manager.ToolNeededAt(colony, buildStep, target);
