@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Kitchen in the report (0.209.9)
+
+`/colony report` has a part for each Cook's Hut: the cook's level, the pot, fire pit and water it found, the food it counts, and for every pot meal whether it can be made now or which ingredient is missing.
+
 ## Hunter: dead animals first, bones, best weapon (0.209.8)
 
 - Dead animals come first. The Hunter skins any dead animal in its work area at once, before hunting a live one, so the meat does not rot. Only an animal eating the crops or one attacking the Hunter comes before a body. (`HunterLeavesKillsSeconds`, now 0, sets a wait for animals it did not kill.)

@@ -374,6 +374,15 @@ public class ColonyReportSystem : ModSystem
             }
         });
 
+        foreach (var kitchen in colony.Buildings.Where(b => b.Type == BuildingTypes.Cook))
+        {
+            Section(sb, "Kitchen of the Cook's Hut at " + kitchen.HutPos.ToLocalPosition(api), () =>
+            {
+                var cook = colony.Citizens.FirstOrDefault(c => c.Alive && c.WorkplacePos != null && c.WorkplacePos.Equals(kitchen.HutPos));
+                foreach (var line in manager.KitchenLines(colony, kitchen, cook)) sb.AppendLine("- " + line);
+            });
+        }
+
         Section(sb, "Settlers (" + colony.Citizens.Count + ")", () =>
         {
             foreach (var c in colony.Citizens)

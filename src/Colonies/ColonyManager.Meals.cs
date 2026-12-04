@@ -222,6 +222,50 @@ public partial class ColonyManager
         }
     }
 
+    /// <summary>
+    /// For the report (0.209.9, Aaron: the cook made no stew): what the kitchen has to cook with, and for every pot
+    /// meal whether it can be made now, or which ingredient is missing.
+    /// </summary>
+    public List<string> KitchenLines(Colony colony, Building hut, CitizenRecord? cook)
+    {
+        var lines = new List<string>();
+        var found = cook != null ? FindCleanPot(colony, hut, cook) : null;
+        var (slots, maxSlotStack, _) = PotSize(colony, hut, cook);
+        var larder = Larder(colony, hut, cook);
+        bool water = cook != null && WaterAvailable(colony, hut, cook);
+        lines.Add("Cook: " + (cook == null ? "none" : $"{cook.Name}, Cooking {SkillLevel(cook, "cooking")}, cooks at level {CookLevel(colony, cook)} (the hut's level limits it)"));
+        lines.Add("Dishes: " + (hut.KitchenChosen ? "only the ones picked on the Kitchen tab" : $"the cook chooses, {Config.KitchenAutoMealKeep} of each pot meal"));
+        lines.Add("Cooking pot: " + (found != null ? found.GetName() : "none clean found (cook, hut storage, warehouse)") + $", {slots} slots");
+        lines.Add("Fire pit: " + (CookFirepit(colony, hut) is { } pit ? "at " + pit.Pos.ToLocalPosition(sapi) : "none found for this hut"));
+        lines.Add("Water: " + (water ? "yes" : "no (needs CookUsesWater, water nearby and a bucket or jug with the cook or in the hut)"));
+        lines.Add("Food counted: " + (larder.Count == 0 ? "none" : string.Join(", ", larder.Values.OrderByDescending(a => a.Count).Take(30).Select(a => a.Count + "x " + a.Sample.GetName()))));
+        if (water && WaterSample() is { } sample) larder[sample.Collectible.Code] = (sample, 1_000_000);
+        var recipes = MealRecipes();
+        lines.Add($"Pot meals the game knows: {recipes.Count}");
+        foreach (var recipe in recipes)
+        {
+            string head = $"{recipe.Code}: needs Cooking {MealLevel(recipe)}, keep {MealKeep(hut, recipe)}, ready {MealStock(colony, hut, recipe, cook)}";
+            if (slots > 0 && PlanMeal(recipe, larder, slots, 1, maxSlotStack) is { } plan)
+            {
+                lines.Add(head + ". CAN be made from " + string.Join(", ", plan.Slots.Select(x => x.Count + "x " + x.Sample.GetName())));
+                continue;
+            }
+            var parts = new List<string>();
+            bool allThere = true;
+            foreach (var i in recipe.Ingredients!)
+            {
+                var fits = larder.Values.Where(a => i.GetMatchingStack(a.Sample) != null).Select(a => a.Sample.GetName()).ToList();
+                if (i.MinQuantity <= 0 && fits.Count == 0) continue;
+                if (i.MinQuantity > 0 && fits.Count == 0) allThere = false;
+                parts.Add($"{i.Code} {i.MinQuantity} to {i.MaxQuantity}: " + (fits.Count == 0 ? "NOTHING on hand fits" : string.Join("/", fits.Take(4))));
+            }
+            string why = slots <= 0 ? "no cooking pot" : recipe.Ingredients!.Sum(i => i.MinQuantity) > slots ? "needs more slots than the pot has"
+                : allThere ? "every needed ingredient is on hand, but not enough of one, or the game refused the mix" : "an ingredient is missing";
+            lines.Add(head + ". Cannot be made: " + why + ". " + string.Join("; ", parts));
+        }
+        return lines;
+    }
+
     /// <summary>A clean cooking pot the cook can use: one it carries, one in the hut storage or one in the warehouse.</summary>
     ItemStack? FindCleanPot(Colony colony, Building hut, CitizenRecord cook) =>
         PackItems(cook).FirstOrDefault(IsCleanPot)
