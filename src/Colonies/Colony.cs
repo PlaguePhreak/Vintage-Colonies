@@ -593,7 +593,9 @@ public static class GatherModes
     public const string Both = "both";
     public const string Look = "look";
     public const string Gather = "gather";
-    public static readonly string[] All = { Both, Look, Gather };
+    /// <summary>Pans sand and gravel beside water with a wooden pan (ColonyManager.Panning.cs).</summary>
+    public const string Pan = "pan";
+    public static readonly string[] All = { Both, Look, Gather, Pan };
 }
 
 public static class MineFillBlocks
