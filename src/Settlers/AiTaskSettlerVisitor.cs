@@ -57,7 +57,7 @@ public class AiTaskSettlerVisitor : SettlerTaskBase
             {
                 failures = 0;
                 var spot = manager!.Beside(colony.TownHallPos);
-                entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+                SettlerJump.To(entity, spot.X, spot.Y, spot.Z);
                 ColonyManager.SetWanderHome(entity, spot);
             }
             nextTryMs = entity.World.ElapsedMilliseconds + RetryAfterMs;

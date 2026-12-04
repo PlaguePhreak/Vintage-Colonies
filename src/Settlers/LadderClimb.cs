@@ -220,7 +220,7 @@ public class LadderClimb
         if (!Up && !steppingOff && !nudged && now - beganMs > NudgeMs && Math.Abs(pos.Y - highestY) < 0.2)
         {
             nudged = true;
-            entity.TeleportToDouble(Column.X + 0.5, pos.Y, Column.Z + 0.5);
+            SettlerJump.To(entity, Column.X + 0.5, pos.Y, Column.Z + 0.5);
         }
 
         // Fell off on the way up: stop, so the walk is planned again from where it landed.
@@ -278,7 +278,7 @@ public class LadderClimb
         if (floor == null || floor.Length == 0) return false;
         entity.Controls.WalkVector.Set(0, 0, 0);
         entity.Pos.Motion.Set(0, 0, 0);
-        entity.TeleportToDouble(Exit.X, Exit.Y + 0.01, Exit.Z);
+        SettlerJump.To(entity, Exit.X, Exit.Y + 0.01, Exit.Z);
         Carried = true;
         return true;
     }

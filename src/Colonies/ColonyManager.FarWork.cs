@@ -76,6 +76,15 @@ public partial class ColonyManager
                         continue;
                     }
                     bool far = FarFromPlayers(players, entity.Pos.XYZ, entity.SimulationRange);
+                    CheckLand(citizen, entity);
+                    // Back near a player after being far out (0.212.1, Aaron: roamers glided and vanished while working
+                    // until the game was restarted): everything about the settler is sent to the players again.
+                    if (entity.AlwaysActive && !far)
+                    {
+                        entity.WatchedAttributes.MarkAllDirty();
+                        entity.AnimManager.AnimationsDirty = true;
+                        if (PathDebug) Mod.Logger.Notification("[createacolony] [land] {0} is back near a player, sent afresh", citizen.Name);
+                    }
                     if (entity.AlwaysActive != far) entity.AlwaysActive = far;
                     if (!far) continue;
                     // The game stops running a creature once no player is within its simulation range, and AlwaysActive
@@ -112,6 +121,47 @@ public partial class ColonyManager
             if (players.Any(p => HorizontalDistanceSq(p.Pos.XYZ, center) <= releaseSq)) continue;
             sapi.WorldManager.UnloadChunkColumn(column.X, column.Y);
             releasingColumns.Remove(column);
+        }
+    }
+
+    readonly Dictionary<int, int> landMismatch = new();
+
+    /// <summary>
+    /// The game lists every entity in the piece of land (chunk) it stands in, and moves it to the next list once a
+    /// second, but only while the old piece is loaded. A settler left in a wrong list is treated as being somewhere
+    /// else (0.212.1, bug 184). When a settler's list has been wrong for 3 seconds, it is put right here and the log
+    /// says so.
+    /// </summary>
+    void CheckLand(CitizenRecord citizen, EntitySettler entity)
+    {
+        try
+        {
+            const int size = GlobalConstants.ChunkSize;
+            var at = entity.Pos.AsBlockPos;
+            long real = ((long)(at.Y / size) * 2097152L + at.Z / size) * 2097152L + at.X / size;
+            if (entity.InChunkIndex3d == real || entity.Teleporting)
+            {
+                landMismatch.Remove(citizen.CitizenId);
+                return;
+            }
+            int n = landMismatch.GetValueOrDefault(citizen.CitizenId) + 1;
+            landMismatch[citizen.CitizenId] = n;
+            if (n < 3) return;
+            landMismatch.Remove(citizen.CitizenId);
+            var newChunk = sapi.World.BlockAccessor.GetChunkAtBlockPos(at);
+            if (newChunk == null) return;
+            var oldChunk = sapi.WorldManager.GetChunk(entity.InChunkIndex3d);
+            oldChunk?.RemoveEntity(entity.EntityId);
+            oldChunk?.MarkModified();
+            newChunk.RemoveEntity(entity.EntityId);
+            newChunk.AddEntity(entity);
+            newChunk.MarkModified();
+            entity.InChunkIndex3d = real;
+            Mod.Logger.Notification("[createacolony] [land] {0} at {1} was listed in the wrong piece of land ({2}); put right", citizen.Name, at, oldChunk == null ? "old piece not loaded" : "old piece loaded");
+        }
+        catch (System.Exception e)
+        {
+            Mod.Logger.Warning("[createacolony] [land] check failed for {0}: {1}", citizen.Name, e.Message);
         }
     }
 

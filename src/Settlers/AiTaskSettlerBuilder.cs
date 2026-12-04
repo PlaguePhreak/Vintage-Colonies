@@ -415,7 +415,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
                 if (clearOf != null && stepAsideTo != null && manager!.Overlaps(entity, clearOf)
                     && entity.Pos.XYZ.DistanceTo(stepAsideTo) < 2.5)
                 {
-                    entity.TeleportToDouble(stepAsideTo.X, stepAsideTo.Y, stepAsideTo.Z);
+                    SettlerJump.To(entity, stepAsideTo.X, stepAsideTo.Y, stepAsideTo.Z);
                 }
                 stepAsideTo = null;
                 clearOf = null;
@@ -636,7 +636,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             && manager.FreeSpotNear(entity, target, 3, target) is { } hop)
         {
             StopWalking();
-            entity.TeleportToDouble(hop.X, hop.Y, hop.Z);
+            SettlerJump.To(entity, hop.X, hop.Y, hop.Z);
         }
         if (manager.EntityInTheWay(place, target) is { } inTheWay)
         {

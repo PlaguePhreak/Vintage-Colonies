@@ -175,29 +175,5 @@ public partial class ColonyManager
     /// "duplicate entityid" and the player saw the settler vanish or glide. Here the move from the old land to the new
     /// is noted the moment the settler lands.
     /// </summary>
-    public void FarJump(Entity entity, Vec3d spot)
-    {
-        var from = entity.Pos.AsBlockPos;
-        entity.TeleportToDouble(spot.X, spot.Y, spot.Z, () =>
-        {
-            try
-            {
-                const int size = GlobalConstants.ChunkSize;
-                var to = entity.Pos.AsBlockPos;
-                if (from.X / size == to.X / size && from.Y / size == to.Y / size && from.Z / size == to.Z / size) return;
-                var ba = sapi.World.BlockAccessor;
-                var newChunk = ba.GetChunkAtBlockPos(to);
-                if (newChunk == null) return; // the game moves it once that land is loaded
-                ba.GetChunkAtBlockPos(from)?.RemoveEntity(entity.EntityId);
-                newChunk.RemoveEntity(entity.EntityId); // never twice in one list
-                newChunk.AddEntity(entity);
-                entity.InChunkIndex3d = ((long)(to.Y / size) * 2097152L + to.Z / size) * 2097152L + to.X / size;
-                if (PathDebug) Mod.Logger.Notification("[pathing] far jump: {0} moved from land at {1} to land at {2}", entity.GetName(), from, to);
-            }
-            catch (Exception e)
-            {
-                Mod.Logger.Warning("Far jump: could not note the new land for {0}: {1}", entity.GetName(), e.Message);
-            }
-        });
-    }
+    public void FarJump(Entity entity, Vec3d spot) => SettlerJump.To(entity, spot.X, spot.Y, spot.Z);
 }

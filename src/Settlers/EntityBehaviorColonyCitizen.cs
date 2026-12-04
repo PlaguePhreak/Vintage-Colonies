@@ -292,7 +292,7 @@ public class EntityBehaviorColonyCitizen : EntityBehavior
         if (++stuckChecks < 2) return;
         stuckChecks = 0;
         var spot = manager!.FreeSpotNear(entity, entity.Pos.AsBlockPos, 4);
-        if (spot != null) entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+        if (spot != null) SettlerJump.To(entity, spot.X, spot.Y, spot.Z);
     }
 
     /// <summary>Once a second: build or lose Willpower, show it when debugging, relocate when it is full.</summary>
@@ -338,7 +338,7 @@ public class EntityBehaviorColonyCitizen : EntityBehavior
         var here = agent.ServerPos.XYZ;
         bool crowded = entity.World.GetEntitiesAround(here, 0.5f, 1f, e => e is EntitySettler && e.Alive && e.EntityId < entity.EntityId).Length > 0;
         if (!crowded || manager!.OwnSpotNear(agent, agent.ServerPos.AsBlockPos, 2) is not { } spot) return;
-        agent.TeleportToDouble(spot.X, spot.Y, spot.Z);
+        SettlerJump.To(agent, spot.X, spot.Y, spot.Z);
     }
 
     float swimSeconds;
@@ -360,7 +360,7 @@ public class EntityBehaviorColonyCitizen : EntityBehavior
         swimSeconds = limit * 0.5f; // try again in a while when no shore was found
         var from = agent.Pos.AsBlockPos;
         if (manager.ShoreNear(agent, Willpower.LastGoal, 32) is not { } shore) return;
-        agent.TeleportToDouble(shore.X, shore.Y, shore.Z);
+        SettlerJump.To(agent, shore.X, shore.Y, shore.Z);
         swimSeconds = 0;
         var record = FindRecord();
         if (record != null) manager.NoteWalk(record, agent, "Swimming", "set down on the shore", shore);

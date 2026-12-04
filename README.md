@@ -12,6 +12,14 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Vanishing and gliding settlers, first try (0.212.1)
+
+Aaron, test 5: the Gatherer and the Forester glide when they walk and vanish while they cut grass or wood, even inside the colony. Settlers who never leave the colony do not. The cause is not proven. This patch is a first try and adds a log line to find out more.
+
+- Every jump the mod gives a settler (set down beyond a door, carried to bed or to the end of a ladder, a builder's hop) now notes the new piece of land at once. Only the long jump home and the "moved closer" help did this before.
+- Once a second, each settler's place in the game's land lists is checked. If it has been wrong for 3 seconds it is put right, and the log says "[land] ... was listed in the wrong piece of land".
+- When a settler comes back near a player after being far out, everything about it is sent to the players again.
+
 ## Pathfinding, the rest of the plan (0.212.0)
 
 The other fixes of the Pathfinding plan (approved by Aaron, 4 Dec 2026). Not tested in game yet. Config version 27.

@@ -315,7 +315,7 @@ public class AiTaskSettlerGuard : SettlerTaskBase
             {
                 StopWalking();
                 walkingTo = null;
-                entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+                SettlerJump.To(entity, spot.X, spot.Y, spot.Z);
             }
             return;
         }

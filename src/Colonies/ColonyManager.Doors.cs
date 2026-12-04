@@ -168,7 +168,7 @@ public partial class ColonyManager
         if (best.SquareDistanceTo(goal) >= pos.XYZ.SquareDistanceTo(goal) && pos.XYZ.SquareDistanceTo(best) < 0.5) return false;
         if (PathDebug) Mod.Logger.Notification("[doors] {0} kept bumping at the door at {1} and was set down beyond it, at {2}", Name(settler), through, best.AsBlockPos);
         settler.Pos.Motion.Set(0, 0, 0);
-        settler.TeleportToDouble(best.X, best.Y, best.Z);
+        SettlerJump.To(settler, best.X, best.Y, best.Z);
         return true;
     }
 

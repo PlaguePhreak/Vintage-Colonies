@@ -69,7 +69,7 @@ public class AiTaskSettlerSleep : SettlerTaskBase
             {
                 // Lie along the bed as a player does (on its own half of a furniture double bed).
                 (spot, spotYaw) = manager!.BedSpot(Colony!, Citizen!, bedPos);
-                entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+                SettlerJump.To(entity, spot.X, spot.Y, spot.Z);
             }
             PlayAnimation("sleep");
             lyingDown = true;
@@ -102,7 +102,7 @@ public class AiTaskSettlerSleep : SettlerTaskBase
         if (lyingDown && bedPos != null && spot != null)
         {
             // Step off the bed so the settler does not start the day standing on it.
-            entity.TeleportToDouble(bedPos.X + 0.5, bedPos.Y + 1, bedPos.Z + 0.5);
+            SettlerJump.To(entity, bedPos.X + 0.5, bedPos.Y + 1, bedPos.Z + 0.5);
         }
         lyingDown = false;
         base.FinishExecute(cancelled);

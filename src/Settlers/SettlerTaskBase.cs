@@ -613,7 +613,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         var from = entity.Pos.AsBlockPos;
         entity.Controls.WalkVector.Set(0, 0, 0);
         entity.Pos.Motion.Set(0, 0, 0);
-        entity.TeleportToDouble(spot.X, spot.Y + 0.01, spot.Z);
+        SettlerJump.To(entity, spot.X, spot.Y + 0.01, spot.Z);
         if (Citizen is { } me)
         {
             manager.Tally(me, "set down from the middle of a ladder");
