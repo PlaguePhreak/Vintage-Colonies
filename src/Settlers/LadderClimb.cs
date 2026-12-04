@@ -129,6 +129,50 @@ public class LadderClimb
         return null;
     }
 
+    /// <summary>
+    /// For a settler hanging part-way on a ladder (0.209.12): the spot to stand on at the end of that ladder nearer
+    /// the goal's height, or null when the settler is not on a ladder. The game's pathfinder treats a ladder shaft
+    /// as a drop and walks settlers into it; the ladder then catches them half-way, where no path starts and where
+    /// Find does not look (it wants the settler at one end). Aaron saw the cook stand in the Cook's Hut shaft, two
+    /// blocks under the floor, for good.
+    /// </summary>
+    public static Vec3d? OffLadderSpot(ColonyManager manager, EntityAgent entity, Vec3d goal)
+    {
+        var ba = entity.World.BlockAccessor;
+        var here = entity.Pos.AsBlockPos;
+        var at = here.Copy();
+        if (!IsLadder(ba, at))
+        {
+            // Standing on the top edge of a ladder: the ladder is the block under the feet.
+            at.Y--;
+            if (!IsLadder(ba, at)) return null;
+        }
+        else
+        {
+            // At the foot of a ladder, on solid ground: nothing to do.
+            var under = here.DownCopy();
+            if (!IsLadder(ba, under) && ba.GetBlock(under).GetCollisionBoxes(ba, under) is { Length: > 0 }) return null;
+        }
+        int x = at.X, z = at.Z, dim = at.dimension;
+        int bottom = at.Y, top = at.Y;
+        var p = new BlockPos(dim);
+        while (bottom > at.Y - 40 && IsLadder(ba, p.Set(x, bottom - 1, z))) bottom--;
+        while (top < at.Y + 40 && IsLadder(ba, p.Set(x, top + 1, z))) top++;
+
+        Vec3d? Upper()
+        {
+            var spot = OntoWall(manager, entity, x, top, z) ?? manager.FreeSpotNear(entity, new BlockPos(x, top + 1, z, dim), 1);
+            return spot != null && Math.Abs(spot.Y - (top + 1)) <= 1.5 && !(Math.Abs(spot.X - (x + 0.5)) < 0.1 && Math.Abs(spot.Z - (z + 0.5)) < 0.1) ? spot : null;
+        }
+        Vec3d? Lower()
+        {
+            var spot = manager.FreeSpotNear(entity, new BlockPos(x, bottom, z, dim), 1);
+            return spot != null && Math.Abs(spot.Y - bottom) <= 1.5 ? spot : null;
+        }
+        bool up = goal.Y > entity.Pos.Y + 0.75;
+        return up ? Upper() ?? Lower() : Lower() ?? Upper();
+    }
+
     static double Horizontal(Vec3d a, Vec3d b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
     static bool IsLadder(IBlockAccessor ba, BlockPos pos)

@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Stuck half-way on a ladder (0.209.12)
+
+A settler that finds no way while hanging part-way on a ladder is set down at the end of that ladder nearer where it is going, and walks on from there. The game's path finding treats a ladder shaft as a drop, walks the settler in, and the ladder catches it half-way, where it used to stay.
+
 ## Bigger meals first (0.209.11)
 
 The cook fills every slot of the pot, using an ingredient a second time if it has to, so settlers get the hearty and hefty meals. It only repeats an ingredient while plenty is left (`CookFullPotSpareMeals`, 3 more slots' worth). When food runs low it goes back to smaller meals.

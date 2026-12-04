@@ -137,6 +137,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         swims = 0;
         swimLeg = false;
         failWhy = ladderNote = null;
+        ladderRescues = 0;
         EndLadder();
         triedLadders.Clear();
         ladderFalls = 0;
@@ -533,10 +534,37 @@ public abstract class SettlerTaskBase : AiTaskBase
             return;
         }
         failWhy = "no path found";
+        if (OffTheLadder()) return;
         if (!onLeg && TryLadder()) return;
         failed = true;
         retryAtMs = entity.World.ElapsedMilliseconds + RetryDelayMs * (attempts - 1);
         if (!onLeg) Will?.NoPathFound();
+    }
+
+    int ladderRescues;
+
+    /// <summary>
+    /// No path because the settler hangs part-way on a ladder (0.209.12): it is set down at the end of that ladder
+    /// nearer its goal's height and the walk is planned again from there. At most three times a walk.
+    /// </summary>
+    bool OffTheLadder()
+    {
+        if (manager == null || !manager.Config.LadderClimbing || goal == null || ladderRescues >= 3) return false;
+        if (LadderClimb.OffLadderSpot(manager, entity, finalGoal ?? goal) is not { } spot) return false;
+        ladderRescues++;
+        var from = entity.Pos.AsBlockPos;
+        entity.Controls.WalkVector.Set(0, 0, 0);
+        entity.Pos.Motion.Set(0, 0, 0);
+        entity.TeleportToDouble(spot.X, spot.Y + 0.01, spot.Z);
+        if (Citizen is { } me)
+        {
+            manager.Tally(me, "set down from the middle of a ladder");
+            manager.Diary(me, $"hung part-way on a ladder at {from}, set down at {spot.AsBlockPos}");
+            manager.Mod.Logger.Notification("[createacolony] [ladders] {0} hung part-way on a ladder at {1}, set down at {2}", me.Name, from, spot.AsBlockPos);
+        }
+        attempts = System.Math.Max(0, attempts - 1);
+        StartPath();
+        return true;
     }
 
     /// <summary>
