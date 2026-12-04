@@ -79,6 +79,14 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         // Builders, foresters and farmers carry their own tools and supplies, so their loads are left to them.
         if (citizen == null || colony == null || manager.IsBrokenDown(citizen)) return false;
         if (Jobs.CarriesOwnLoad(citizen.JobCode) && !manager.WinterFarmerHelps(colony, citizen)) return TrySelfFetch(colony, citizen);
+        // 0.210.0 (Aaron, bug 208): every other worker with a hut also goes for what its hut asked for (craftsman,
+        // hunter, gatherer, tanner and so on), under the same waits. Nothing to fetch: it carries on as before.
+        if (citizen.JobCode != Jobs.Courier && !string.IsNullOrEmpty(citizen.JobCode) && citizen.WorkplacePos != null
+            && entity.World.ElapsedMilliseconds >= nextSelfFetchMs)
+        {
+            if (manager.OverdueOwnRequest(colony, citizen) != null) { if (TrySelfFetch(colony, citizen)) return true; }
+            else nextSelfFetchMs = entity.World.ElapsedMilliseconds + SelfFetchEveryMs;
+        }
         if (citizen.JobCode != Jobs.Courier && !Helps(citizen) && manager.PackEmpty(citizen))
         {
             carryingSinceMs = -1;

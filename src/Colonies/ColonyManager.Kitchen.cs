@@ -219,7 +219,8 @@ public partial class ColonyManager
                 if (!slot.Empty && kind.IsRaw(slot.Itemstack)) return slot.Itemstack;
             }
         }
-        return null;
+        // 0.210.0 (bug 208): the harvest still at the Farmer's or Gatherer's Hut counts too, so the cook asks for it.
+        return SpareInHuts(colony, kind.IsRaw, colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Cook));
     }
 
     /// <summary>A line about the fire pit for the hut window.</summary>
