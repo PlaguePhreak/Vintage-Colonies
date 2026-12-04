@@ -381,6 +381,10 @@ public class BlueprintLibrary
                 if (IsMeta(block)) continue;
                 if (IsWaypoint(block))
                 {
+                    // A Ground floor or Front of build marker buried in the ground layer (0.209.2, Aaron, bug 194): the land
+                    // there is left as it is. The builder dug each one out, which left a trench along the front of the
+                    // Builder's Hut that no settler could cross to the doorway, and upkeep dug it out again when filled in.
+                    if ((block.Variant["type"] ?? block.Code.Path) is "ground" or "front" && dy < groundY) continue;
                     clear.Add(new BuildStep(dx - ax, dy - ay, dz - az, 0));
                     continue;
                 }

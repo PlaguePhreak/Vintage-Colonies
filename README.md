@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Marker fix (0.209.2)
+
+- **Builders no longer dig out the build markers.** The land under a buried Ground floor or Front of build marker is left as it is. Before, the builder dug a trench there, which could stop settlers getting to the door.
+
 ## Small fix patch during test 5 (0.209.1)
 
 - **A full hut no longer means endless making.** What a maker made and still carries counts as stock, so the Craftsman stops at the number he is asked to keep.

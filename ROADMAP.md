@@ -112,6 +112,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Ask for everything, rest of the huts (0.208.2, 3 Dec 2026, not tested yet): Blacksmith, Baker, Cook, Tanner and Sawyer ask ahead too. Approved with 0.209.0.
 - Test 5 fixes in one patch (0.209.0, 3 Dec 2026, not tested yet): workers fetch from other huts when there is no Courier, old requests close, makers store what they make, gatherer soil at the claim edge, leaves for sticks, own fire pit, swimming across water, stuck settlers brought home after 2 game hours, builder digs by hand, small colony Mayor also works, quests stay ready to claim, pack renamed Default Test1 and made the starting pack. Includes 0.208.1 and 0.208.2 (approved with it).
 - Small fix patch during test 5 (0.209.1, 3 Dec 2026, not tested yet): full hut no longer means endless making, workers empty their own full hut when there is no Courier, fetched things are used from the pack, settlers never give up on getting home, long jumps home should no longer leave invisible settlers, Craftsman makes reed chests, baskets, ladders and crude doors.
+- Marker fix (0.209.2, 4 Dec 2026, not tested yet): builders leave the land under buried build markers alone (no more trench in front of the door).
 
 ## Partly done
 
