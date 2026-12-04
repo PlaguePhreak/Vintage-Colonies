@@ -90,6 +90,9 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     protected virtual Vec3d WalkGoal() => target.ToVec3d().Add(0.5, 0, 0.5);
 
     /// <summary>False for a job that works by hand and has no tool to fetch (the potter).</summary>
+    /// <summary>True to stop a walk that is under way and plan again; asked every tick while walking.</summary>
+    protected virtual bool CutWalkShort() => false;
+
     protected virtual bool NeedsTool => true;
 
     /// <summary>True when the current work is done with the tool in hand, false when it is done bare-handed.</summary>
@@ -448,6 +451,13 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             }
             else if (!Arrived)
             {
+                // Something better turned up on the way (0.209.6: a hunter on a far trip sees an animal): plan again.
+                if (CutWalkShort())
+                {
+                    StopWalking();
+                    walking = false;
+                    return false;
+                }
                 KeepWalking();
                 return true;
             }

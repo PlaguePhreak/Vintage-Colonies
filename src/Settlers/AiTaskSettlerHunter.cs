@@ -78,6 +78,24 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         ? (Hand is { } hand && entity.World.GetEntityById(preyId) is { } carcass ? ColonyManager.SkinSeconds(carcass, hand, entity) : 1f)
         : manager!.Config.HunterSecondsPerHit / (Colony is { } c && Citizen is { } me ? manager.SwingFactor(c, me) : 1f);
 
+    long nextLookMs;
+
+    /// <summary>
+    /// On the walk out on a far trip the hunter looks around once a second, and stops for the first animal it may
+    /// hunt (0.209.6, Aaron: it walked 300 blocks past many animals).
+    /// </summary>
+    protected override bool CutWalkShort()
+    {
+        if (!travelling || trapMode != TrapMode.None) return false;
+        long now = entity.World.ElapsedMilliseconds;
+        if (now < nextLookMs) return false;
+        nextLookMs = now + 1000;
+        if (Colony is not { } colony || Citizen?.WorkplacePos is not { } at || manager!.GetBuilding(colony, at) is not { } hut) return false;
+        if (manager.FindPrey(colony, hut, entity.Pos.XYZ, LetGo, manager.FarTripRadius(hut)) == null) return false;
+        travelling = false;
+        return true;
+    }
+
     bool LetGo(long id)
     {
         if (!letGo.TryGetValue(id, out long until)) return false;
