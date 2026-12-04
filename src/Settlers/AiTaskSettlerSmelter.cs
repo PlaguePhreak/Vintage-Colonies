@@ -58,6 +58,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             return false;
         }
 
+        m.FinishHeads(colony, hut, citizen);
         // Cooled ingots come out of the molds first, so the molds are free again; then a finished bloom.
         if (!m.PackFull(citizen) && m.MoldWithIngot(hut) is { } done) return Go(Work.Collect, done.Pos, "smelter-collecting");
         if (!m.PackFull(citizen) && m.CastReady(hut) is { } cast) return Go(Work.Collect, cast.Pos, "smelter-collecting-cast");

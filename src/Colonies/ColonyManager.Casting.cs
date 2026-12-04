@@ -146,6 +146,34 @@ public partial class ColonyManager
         MarkDirty(colony);
     }
 
+    readonly Dictionary<int, long> headsChecked = new();
+
+    /// <summary>
+    /// A cast head left in the Smelter's Hut or the smelter's pack (no stick at the time) goes on a stick now (0.212.9).
+    /// Checked every 20 seconds; true when a tool was made.
+    /// </summary>
+    public bool FinishHeads(Colony colony, Building hut, CitizenRecord smelter)
+    {
+        long now = sapi.World.ElapsedMilliseconds;
+        if (headsChecked.TryGetValue(hut.BuildingId, out long last) && now - last < 20_000) return false;
+        headsChecked[hut.BuildingId] = now;
+        var stores = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        ItemMatch isHead = s => s.Item != null && s.Collectible.Tool == null && s.Collectible.FirstCodePart().EndsWith("head");
+        var head = TakeFromPack(colony, smelter, isHead, 1) ?? TakeItems(stores, isHead, 1);
+        if (head == null) return false;
+        var tool = OnAStick(colony, hut, smelter, head);
+        if (tool == null)
+        {
+            PutBack(stores, head);
+            return false;
+        }
+        PutBack(stores, tool);
+        AddStat(hut, "cast:" + tool.Collectible.Code.Path);
+        LogEvent(colony, "event-smelter-cast", smelter.Name, tool.GetName());
+        MarkDirty(colony);
+        return true;
+    }
+
     /// <summary>A head put on a stick, as the game's grid recipe does (pickaxe head and stick make a pickaxe); null when it needs none or there is no stick.</summary>
     ItemStack? OnAStick(Colony colony, Building hut, CitizenRecord worker, ItemStack head)
     {
@@ -157,7 +185,9 @@ public partial class ColonyManager
         int need = Math.Max(1, handle.Quantity);
         var stick = TakeFromPack(colony, worker, isHandle, need)
             ?? TakeItems(HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList(), isHandle, need)
-            ?? TakeItems(WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList(), isHandle, need);
+            ?? TakeItems(WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList(), isHandle, need)
+            // Any other hut's storage (0.212.9): sticks often sit with the Builder or Forester, not in the Warehouse.
+            ?? TakeItems(ColonyStores(colony).ToList(), isHandle, need);
         if (stick == null || stick.StackSize < need)
         {
             EnsureCraftRequest(colony, hut, "game:stick", need);
