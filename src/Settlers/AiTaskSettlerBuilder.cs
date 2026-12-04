@@ -658,7 +658,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         var placedFrom = manager.PlacementStacks(buildStep, place, target, paid);
         manager.PlaceForBuild(place.Id, target, placedFrom?.FirstOrDefault());
         manager.FinishPlacement(place, target);
-        if (place.Id == buildStep.BlockId) manager.RestoreSavedDetails(buildStep, target, placedFrom);
+        if (place.Id == buildStep.BlockId) manager.RestoreSavedDetails(buildStep, target, placedFrom, paid);
         manager.GainWorkXp(colony, citizen, Jobs.Builder);
         if (manager.EnsureBuilderHut(colony, citizen) is { } builderHut) manager.AddStat(builderHut, "blocks-placed");
     }
