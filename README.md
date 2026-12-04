@@ -12,6 +12,23 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Everything from 4 December, part 2 (0.210.1)
+
+Not tested in game yet.
+
+- **Caves mode for the Explorer** (Markers tab, "Where the explorer goes"). While walking the land it notes cave mouths. In Caves mode it goes in, hangs a wall torch about every 8 blocks, hangs ladders down every drop and leaves them, marks all ore (on the map and for the prospectors and miners), breaks loot vessels and brings the loot home. It carries 16 torches and 64 ladders from its hut, goes home at half health and back in when healed. "Escort by guard" on the Work area tab sends a guard along.
+- **Locust nests.** The cave explorer marks them. The Barracks has a new **Military plan** tab: pick how many guards go (2 per nest is suggested) and send them. They kill the monsters, break the nests and loot vessels and carry the loot. Cleared: 10 rusty gears in the Warehouse and a happy thought for everyone. Beaten: an unhappy thought, and the party goes again after a day once healed.
+- **Pan for copper**: a new choice for the Gatherer. It needs a wooden pan (a log and a knife, made by the Gatherer or the Craftsman), pans sand and gravel beside water, and brings home copper nuggets, flint and other finds from the game's own table.
+- **Resin**: the Gatherer takes resin from the resin trees it marked while the colony has fewer than 16.
+- **Recipes tab**: a search box (matches the thing or what it takes) and a "Kept only" switch.
+- **Tannery** can make oiled hides, the **Blacksmith** lanterns (set how many to keep on their Crafting recipes tab).
+- **Rot** in hut chests is thrown away while the colony has no Composter.
+- **Ore in cliffs** the Explorer sees now also goes to the prospectors and miners.
+- **Bug 214**: the Mayor adds no second hut of a kind while the first is waiting for materials.
+- Settlers carry at most 4 ladders (the cave explorer carries its own 64).
+
+Not in this patch: candles (the game has no hand recipe for them here), curing and pickling (goes into the winter review), bones without a Composter, refilling panned shores.
+
 ## Everything from 4 December, part 1 (0.210.0)
 
 Not tested in game yet.

@@ -298,6 +298,11 @@ public partial class ColonyManager : ModSystem
             config.HutRecipeTraits.TryAdd("craftsman", fresh.HutRecipeTraits["craftsman"]);
             // Crops never dip under half water (Aaron).
             if (config.FarmerWaterBelow == 0.5f) config.FarmerWaterBelow = 0.6f;
+            // 0.210.1: the wooden pan, oiled hides, lanterns.
+            foreach (string hutType in new[] { "craftsman", "gatherer", "tannery", "blacksmith" })
+                config.HutRecipeOutputs[hutType] = (config.HutRecipeOutputs.GetValueOrDefault(hutType) ?? Array.Empty<string>()).Union(fresh.HutRecipeOutputs[hutType]).ToArray();
+            // At most 4 ladders per settler (Aaron); the cave explorer carries its own load (CaveLaddersCarried).
+            if (config.ScaffoldCarry == 16) config.ScaffoldCarry = 4;
             // V23MORE
         }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;

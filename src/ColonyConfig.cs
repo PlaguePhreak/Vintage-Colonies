@@ -1164,12 +1164,17 @@ public class ColonyConfig
     {
         ["forester"] = new[] { "firewood", "stick", "debarkedlog", "torch" },
         // Reed baskets, reed chests, crude doors and torches (0.202.0): builds ask for them and no other hut made them.
-        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder", "cobblestone", "bow-crude*" },
+        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder", "cobblestone", "bow-crude*", "pan" },
         // Mudbrick and daub for the builds (0.205.0, Aaron): the Potter makes them from clay, dry grass and soil (daub also takes sand).
         ["potter"] = new[] { "mudbrick", "daubraw" },
         ["farmer"] = new[] { "flaxtwine", "rope", "linen", "hay" },
         // Poultices from the horsetail and reed tops it picks (ColonyManager.Healing.cs).
-        ["gatherer"] = new[] { "basket", "flaxtwine", "poultice" },
+        // The wooden pan (0.210.1): a log and a knife, for the Gatherer's "Pan for copper".
+        ["gatherer"] = new[] { "basket", "flaxtwine", "poultice", "pan" },
+        // Oiled hides from raw hides and rendered fat (0.210.1): early fur clothes need them.
+        ["tannery"] = new[] { "hide-oiled" },
+        // Lanterns from metal plate, nails and strips, clear quartz and a candle (0.210.1), for builds that have one.
+        ["blacksmith"] = new[] { "lantern" },
         ["miner"] = new[] { "cobblestone", "stonebricks", "torch" },
         ["quarry"] = new[] { "cobblestone", "stonebricks", "stonepath" },
         // Every piece of clothing but jewellery, the sewing kit, and armor of leather or linen (never metal).
@@ -1617,7 +1622,7 @@ public class ColonyConfig
     /// </summary>
     public bool ScaffoldClimbing = true;
     /// <summary>How many ladders a worker takes from its hut's storage to carry.</summary>
-    public int ScaffoldCarry = 16;
+    public int ScaffoldCarry = 4;
     /// <summary>The highest cliff, in blocks, a settler puts ladders up.</summary>
     public int ScaffoldMaxHeight = 16;
     /// <summary>
