@@ -12,6 +12,23 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Everything from 4 December, part 1 (0.210.0)
+
+Not tested in game yet.
+
+- **Craftsman:** keeps 32 crude arrows, makes flint arrows instead when he has a feather, and can make a crude bow.
+- **Cook:** uses every fire pit inside her hut, and only those. Free pits come before burning ones.
+- **Farmer:** cuts crops into seeds (every crop that has a seed), keeps 8 spare seeds per crop, takes a crop from his hut or the Warehouse when he is short. Waters at 60% and waters empty farmland too.
+- **Every worker** fetches what its hut asked for when no Courier brings it, and requests now see spare goods in other huts.
+- **Group hunts:** Hunters join the Guards against a wolf or bear on colony land (3 for a wolf, 8 for a bear).
+- **Forester:** plants spare tree seeds 50 blocks or more from buildings, keeps 8, asks for seeds when out.
+- **Torches:** hand-placed torches inside buildings are relit too. A lantern goes in where the design (this level or a later one) has one.
+- **Explorer:** digs earth off ruins, breaks loot vessels and brings the loot home, marks ruins, and marks ore that shows in cliffs and cave mouths.
+- **Safety:** settlers that vanished come back after 60 seconds when their land is loaded; every hut block repairs its link to the colony; only one Mint per colony.
+- **Wording:** bugs 207, 212, 213.
+
+Still to come in part 2: Caves mode for the Explorer, locust nests and the Military plan button, bone meal, rot, resin, curing, candles, panning, travel food, the recipe search bar.
+
 ## Town Hall block repairs itself (0.209.21)
 
 If a world was opened once without the mod, the game throws away the Town Hall block's own data and the block no longer opened its window. The colony itself is kept in the save. The mod now puts the link back by itself within a few seconds of loading, and puts the block back if the spot is empty.
