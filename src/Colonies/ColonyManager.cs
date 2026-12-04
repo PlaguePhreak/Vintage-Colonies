@@ -286,6 +286,18 @@ public partial class ColonyManager : ModSystem
                 map["craftsman"] = (map.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fromNew["craftsman"]).ToArray();
             }
         }
+        if (config.ConfigVersion < 23)
+        {
+            // 0.210.0 (Aaron, 4 Dec): the Primitive Craftsman keeps 32 crude arrows and makes the crude bow.
+            var fresh = new ColonyConfig();
+            config.CraftsmanDefaultKeep ??= new();
+            config.CraftsmanDefaultKeep.TryAdd("game:arrow-crude", 32);
+            config.HutRecipeOutputs ??= new();
+            config.HutRecipeOutputs["craftsman"] = (config.HutRecipeOutputs.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fresh.HutRecipeOutputs["craftsman"]).ToArray();
+            config.HutRecipeTraits ??= new();
+            config.HutRecipeTraits.TryAdd("craftsman", fresh.HutRecipeTraits["craftsman"]);
+            // V23MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

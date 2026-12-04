@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 22;
+    public const int CurrentConfigVersion = 23;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -1034,8 +1034,12 @@ public class ColonyConfig
         ["game:knife-*flint"] = 2,
         ["game:shovel-*flint"] = 2,
         ["game:hoe-*flint"] = 2,
-        ["game:spear-*flint"] = 2
+        ["game:spear-*flint"] = 2,
+        // 0.210.0 (Aaron): crude arrows for the Hunter (flint arrows instead when a feather is on hand).
+        ["game:arrow-crude"] = 32
     };
+    /// <summary>Recipes only a player class can make that the Primitive Craftsman puts together too (0.210.0): the Hunter class's crude arrow and crude bow.</summary>
+    public string[] CraftsmanClassRecipes = { "bowyer" };
 
     // Foundations and upkeep
     /// <summary>Builders fill gaps under a building's floor with soil, down to the ground or this many blocks at most. 0 turns it off.</summary>
@@ -1103,7 +1107,7 @@ public class ColonyConfig
     {
         ["forester"] = new[] { "firewood", "stick", "debarkedlog", "torch" },
         // Reed baskets, reed chests, crude doors and torches (0.202.0): builds ask for them and no other hut made them.
-        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder", "cobblestone" },
+        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder", "cobblestone", "bow-crude*" },
         // Mudbrick and daub for the builds (0.205.0, Aaron): the Potter makes them from clay, dry grass and soil (daub also takes sand).
         ["potter"] = new[] { "mudbrick", "daubraw" },
         ["farmer"] = new[] { "flaxtwine", "rope", "linen", "hay" },
@@ -1146,6 +1150,8 @@ public class ColonyConfig
     public System.Collections.Generic.Dictionary<string, string[]> HutRecipeTraits = new()
     {
         ["tailor"] = new[] { "clothier" },
+        // 0.210.0: the crude bow is a Hunter class recipe in the game.
+        ["craftsman"] = new[] { "bowyer" },
         ["jeweller"] = new[] { "tinkerer" },
         // "*": the Healer may make healing recipes whatever class they are for.
         ["healer"] = new[] { "*" }

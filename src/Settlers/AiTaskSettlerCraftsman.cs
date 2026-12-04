@@ -136,6 +136,21 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
         var m = manager!;
         fetching = false;
         bool missing = false;
+        // 0.210.0: the extra parts of the better make (a feather for a flint arrow) are taken along when the hut has
+        // them and asked for when the warehouse has them; never waited for.
+        foreach (var (part, quantity) in want.BetterHandles)
+        {
+            ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
+            if (want.Handles.Any(h => h.Part.Code?.Equals(part.Code) == true) || m.PackCount(citizen, fits) >= quantity) continue;
+            var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && fits(s.Itemstack)));
+            if (chest != null && !m.PackFull(citizen))
+            {
+                SetStatus("craftsman-fetching-handle");
+                fetching = FetchSupplies(chest.Pos, fits, quantity * m.Config.CraftsmanBatch);
+                if (fetching) return true;
+            }
+            else if (m.CodeInWarehouse(colony, fits) is { } extra) m.EnsureCraftRequest(colony, hut, extra, quantity * m.Config.CraftsmanBatch);
+        }
         foreach (var (part, quantity) in want.Handles)
         {
             ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);

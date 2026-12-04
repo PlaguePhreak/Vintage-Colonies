@@ -30,12 +30,18 @@ public partial class ColonyManager
         public required ItemStack Piece;
         /// <summary>The crafting recipe that puts the head on a handle, and what else it takes; null when the head is the finished thing.</summary>
         public GridRecipe? Assembly;
+        /// <summary>
+        /// 0.210.0: a better thing the same head makes when its extra parts are on hand (a flint arrow with a
+        /// feather instead of a crude arrow), and everything that recipe takes besides the head.
+        /// </summary>
+        public GridRecipe? Better;
+        public List<(CraftingRecipeIngredient Part, int Quantity)> BetterHandles = new();
         public List<(CraftingRecipeIngredient Part, int Quantity)> Handles = new();
 
         public bool IsStone(ItemStack s) => Stones.Any(i => i.SatisfiesAsIngredient(s, false));
         public bool IsPiece(ItemStack s) => s.Collectible.Code.Equals(Piece.Collectible.Code);
-        public bool IsMine(ItemStack s) => s.Collectible.Code.ToString() == Key;
-        public bool IsHandle(ItemStack s) => Handles.Any(h => h.Part.SatisfiesAsIngredient(s, false));
+        public bool IsMine(ItemStack s) => s.Collectible.Code.ToString() == Key || (Better?.Output?.ResolvedItemStack is { } b && b.Collectible.Code.Equals(s.Collectible.Code));
+        public bool IsHandle(ItemStack s) => Handles.Any(h => h.Part.SatisfiesAsIngredient(s, false)) || BetterHandles.Any(h => h.Part.SatisfiesAsIngredient(s, false));
     }
 
     List<KnapKind>? knapKinds;
@@ -45,7 +51,7 @@ public partial class ColonyManager
     {
         if (knapKinds != null) return knapKinds;
         var kinds = new Dictionary<string, KnapKind>();
-        var assemblies = sapi.World.GridRecipes.Where(r => r?.Output?.ResolvedItemStack != null && r.Enabled && r.RequiresTrait == null
+        var assemblies = sapi.World.GridRecipes.Where(r => r?.Output?.ResolvedItemStack != null && r.Enabled && (r.RequiresTrait == null || Config.CraftsmanClassRecipes.Contains(r.RequiresTrait))
             && r.ResolvedIngredients != null && r.ResolvedIngredients.Count(i => i != null) >= 2).ToList();
         foreach (var recipe in sapi.GetKnappingRecipes())
         {
@@ -53,6 +59,14 @@ public partial class ColonyManager
             var stone = recipe?.Ingredient;
             if (recipe == null || piece == null || stone == null || piece.Collectible.Code.Domain == "createacolony") continue;
             var (assembly, handles) = FindHafting(assemblies, piece);
+            // A class recipe (crude arrow) is the plain make; the recipe anyone can make with more parts is the better one.
+            GridRecipe? better = null;
+            List<(CraftingRecipeIngredient, int)> betterHandles = new();
+            if (assembly?.RequiresTrait != null)
+            {
+                (better, betterHandles) = FindHafting(assemblies.Where(r => r.RequiresTrait == null).ToList(), piece);
+                if (better != null && better.Output!.ResolvedItemStack!.Collectible.Code.Equals(assembly.Output!.ResolvedItemStack!.Collectible.Code)) better = null;
+            }
             var finished = assembly?.Output?.ResolvedItemStack ?? piece;
             string key = finished.Collectible.Code.ToString();
             if (kinds.TryGetValue(key, out var known))
@@ -69,7 +83,9 @@ public partial class ColonyManager
                 Stones = new List<CraftingRecipeIngredient> { stone },
                 Piece = piece.Clone(),
                 Assembly = assembly,
-                Handles = handles
+                Handles = handles,
+                Better = better,
+                BetterHandles = better == null ? new() : betterHandles
             };
         }
         return knapKinds = kinds.Values.OrderBy(k => FirstPart(k.Sample.Collectible.Code)).ThenBy(k => k.Key).ToList();
@@ -159,14 +175,17 @@ public partial class ColonyManager
     /// <summary>Puts a head on its handle. False, taking nothing, if the head or a handle part is missing.</summary>
     public bool Haft(Colony colony, Building hut, CitizenRecord craftsman, KnapKind kind)
     {
-        if (kind.Assembly == null || PackCount(craftsman, kind.IsPiece) < 1 || !HasHandles(craftsman, kind)) return false;
+        if (kind.Assembly == null || PackCount(craftsman, kind.IsPiece) < 1) return false;
+        // The better make (flint arrow) when every part of it is in the pack, else the plain one (crude arrow).
+        bool better = kind.Better != null && kind.BetterHandles.All(h => PackCount(craftsman, s => h.Part.SatisfiesAsIngredient(s, false)) >= h.Quantity);
+        if (!better && !HasHandles(craftsman, kind)) return false;
         TakeFromPack(colony, craftsman, kind.IsPiece, 1);
-        foreach (var (part, quantity) in kind.Handles)
+        foreach (var (part, quantity) in better ? kind.BetterHandles : kind.Handles)
         {
             int left = quantity;
             while (left > 0 && TakeFromPack(colony, craftsman, s => part.SatisfiesAsIngredient(s, false), left) is { } taken) left -= taken.StackSize;
         }
-        var made = kind.Assembly.Output!.ResolvedItemStack!.Clone();
+        var made = (better ? kind.Better! : kind.Assembly).Output!.ResolvedItemStack!.Clone();
         int count = made.StackSize;
         StoreMade(colony, hut, craftsman, made, hut.HutPos);
         AddStat(hut, "hafted", count);
