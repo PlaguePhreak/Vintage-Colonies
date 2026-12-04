@@ -17,6 +17,21 @@ public static class SettlerJump
     public static void To(Entity entity, double x, double y, double z)
     {
         var from = entity.Pos.AsBlockPos;
+        // Every jump writes one line saying which part of the mod asked for it (0.213.3: a farmer kept jumping to
+        // one corner of her field and nothing in the log said why).
+        try
+        {
+            var trace = new System.Diagnostics.StackTrace(1, false);
+            var who = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < trace.FrameCount && who.Count < 4; i++)
+            {
+                var m = trace.GetFrame(i)?.GetMethod();
+                if (m != null) who.Add((m.DeclaringType?.Name ?? "?") + "." + m.Name);
+            }
+            entity.World.Logger.Notification("[createacolony] [jump] {0} ({1}) from {2} to {3:0.0}, {4:0.0}, {5:0.0}, asked by {6}",
+                entity.GetName(), entity.EntityId, from, x, y, z, string.Join(" < ", who));
+        }
+        catch { }
         entity.TeleportToDouble(x, y, z, () =>
         {
             try
