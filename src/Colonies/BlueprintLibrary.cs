@@ -49,6 +49,8 @@ public class Blueprint
     public Dictionary<string, (int Dx, int Dy, int Dz)> Waypoints = new();
     /// <summary>"Pit kiln marker" blocks (waypoint-kiln, 0.209.14) as offsets from the hut block: where the potter digs its pit kilns.</summary>
     public List<(int Dx, int Dy, int Dz)> KilnSpots = new();
+    /// <summary>"Garden marker" blocks (waypoint-garden, 0.211.0) as offsets from the hut block: the ground of a home's garden.</summary>
+    public List<(int Dx, int Dy, int Dz)> GardenSpots = new();
     /// <summary>
     /// The lowest solid block of each column the building stands on (at or below the hut block's level), as offsets:
     /// builders fill any gap under these down to the ground (ColonyManager.Foundations.cs).
@@ -350,10 +352,12 @@ public class BlueprintLibrary
         // leaves out the blueprint's blocks where the miner or quarrier will dig, so the two never fight.
         var waypoints = new Dictionary<string, (int Dx, int Dy, int Dz)>();
         var kilnSpots = new List<(int Dx, int Dy, int Dz)>();
+        var gardenSpots = new List<(int Dx, int Dy, int Dz)>();
         foreach (var ((x, y, z), b) in blocks)
         {
             if (!IsWaypoint(b)) continue;
             if (b.Variant["type"] == "kiln") kilnSpots.Add((x - ax, y - ay, z - az));
+            else if (b.Variant["type"] == "garden") gardenSpots.Add((x - ax, y - ay, z - az));
             else waypoints[b.Variant["type"] ?? b.Code.Path] = (x - ax, y - ay, z - az);
         }
         var dugOut = DugOut(waypoints);
@@ -391,7 +395,7 @@ public class BlueprintLibrary
                     // Builder's Hut that no settler could cross to the doorway, and upkeep dug it out again when filled in.
                     if ((block.Variant["type"] ?? block.Code.Path) is "ground" or "front" && dy < groundY) continue;
                     // A Pit kiln marker (0.209.14): the land there is the potter's to dig, the builder leaves it alone.
-                    if (block.Variant["type"] == "kiln") continue;
+                    if (block.Variant["type"] is "kiln" or "garden") continue;
                     clear.Add(new BuildStep(dx - ax, dy - ay, dz - az, 0));
                     continue;
                 }
@@ -432,7 +436,7 @@ public class BlueprintLibrary
         clear.Reverse();
         return new Blueprint
         {
-            Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, KilnSpots = kilnSpots, Footing = footing,
+            Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, KilnSpots = kilnSpots, GardenSpots = gardenSpots, Footing = footing,
             GroundRise = ay - groundY, HasFrontMarker = waypoints.ContainsKey("front"), HasGroundMarker = waypoints.ContainsKey("ground")
         };
     }

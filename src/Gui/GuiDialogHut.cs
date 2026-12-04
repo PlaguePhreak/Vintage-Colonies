@@ -1503,15 +1503,35 @@ public partial class GuiDialogHut : GuiDialog
         double y = composer.Text(Lang.Get("createacolony:residence-beds", snapshot.ResidenceBeds, snapshot.ResidenceFreeBeds), GuiKit.Body(), 0, 34, Width - 180);
         y = composer.Text(Lang.Get("createacolony:residence-hint"), GuiKit.Muted(), 0, y, Width, 10);
         y = AutoFlagSwitch(composer, "autoresidents", "home", "createacolony:hut-takes-autoresidents", snapshot.TakesAutoResidents, y);
+        // The home's garden (0.211.0): what the family chose, and buttons for officers to change it.
+        int perPage = HouseholdsPerPage;
+        if (snapshot.GardenPlots > 0)
+        {
+            perPage = Math.Max(1, HouseholdsPerPage - 1);
+            string use = snapshot.GardenUse.Length == 0 ? Lang.Get("createacolony:garden-none-yet")
+                : Lang.Get("createacolony:garden-" + snapshot.GardenUse) + (snapshot.GardenUse2.Length > 0 ? " + " + Lang.Get("createacolony:garden-" + snapshot.GardenUse2) : "");
+            y = composer.Text(Lang.Get("createacolony:garden-line", use, snapshot.GardenPlots), GuiKit.Body(), 0, y, Width, 6);
+            if (Officer)
+            {
+                y = AddStringChoice(composer, y, snapshot.GardenUse, ColonyAction.SetGardenUse, GardenUses.All.Select(u => (u, "createacolony:garden-" + u)).ToArray());
+                if (snapshot.GardenUse.Length > 0 && snapshot.GardenPlots >= 2)
+                {
+                    var mixes = new[] { ("none", "createacolony:garden-mix-none") }
+                        .Concat(GardenUses.All.Where(u => u != snapshot.GardenUse && !GardenUses.Clash(u, snapshot.GardenUse)).Select(u => (u, "createacolony:garden-" + u))).ToArray();
+                    y = AddStringChoice(composer, y, snapshot.GardenUse2.Length == 0 ? "none" : snapshot.GardenUse2, ColonyAction.SetGardenMix, mixes);
+                }
+            }
+            y += 4;
+        }
         if (snapshot.Households.Count == 0)
         {
             composer.Text(Lang.Get("createacolony:residence-empty"), GuiKit.Body(), 0, y, Width);
             return;
         }
 
-        int pages = (snapshot.Households.Count + HouseholdsPerPage - 1) / HouseholdsPerPage;
+        int pages = (snapshot.Households.Count + perPage - 1) / perPage;
         page = Math.Clamp(page, 0, pages - 1);
-        foreach (var house in snapshot.Households.Skip(page * HouseholdsPerPage).Take(HouseholdsPerPage))
+        foreach (var house in snapshot.Households.Skip(page * perPage).Take(perPage))
         {
             string title = house.Members.Count > 1 || house.Surname.Length == 0
                 ? Lang.Get("createacolony:residence-household", house.Surname.Length > 0 ? house.Surname : house.Members[0].Name)

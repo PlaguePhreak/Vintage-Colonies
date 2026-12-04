@@ -1,6 +1,6 @@
 {
 	"code": "waypoint",
-	"variantgroups": [ { "code": "type", "states": ["mine", "quarry", "front", "ground", "kiln"] } ],
+	"variantgroups": [ { "code": "type", "states": ["mine", "quarry", "front", "ground", "kiln", "garden"] } ],
 	"creativeinventory": { "general": ["*"], "vintagecolonies": ["*"] },
 	"blockmaterial": "Wood",
 	"drawtype": "cube",
@@ -13,12 +13,15 @@
 	// everything above it inside the outline. Without one, the front marker's height is used, else the hut block's.
 	// "kiln" (0.209.14, "Pit kiln marker"): put it in the ground of a Potter's Hut build, in place of the ground block
 	// the potter digs out for a pit kiln. Several are fine. The builder leaves the land there alone.
+	// "garden" (0.211.0, "Garden marker"): put it in the ground of a home's fenced garden, in place of each ground block of
+	// the garden. The builder leaves the land there alone, and the family that lives in the home makes a garden of it.
 	"texturesByType": {
 		"*-mine": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/black" } },
 		"*-quarry": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/red" } },
 		"*-front": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/white" } },
 		"*-ground": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/blue" } },
-		"*-kiln": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/brown" } }
+		"*-kiln": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/brown" } },
+		"*-garden": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/green" } }
 	},
 	"resistance": 1,
 	"sounds": { "place": "game:block/planks", "break": "game:block/planks", "hit": "game:block/planks" }

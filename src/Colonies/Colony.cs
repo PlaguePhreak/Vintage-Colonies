@@ -297,6 +297,15 @@ public class Building
     [ProtoMember(3704)] public int CompostGrass;
     /// <summary>The in-game day the compost heap is ready to turn soil into compost.</summary>
     [ProtoMember(3705)] public double CompostReadyDay;
+    /// <summary>A Residence with Garden markers (0.211.0, ColonyManager.Gardens.cs): what the family grows or keeps there (GardenUses), and a second use on a big plot.</summary>
+    [ProtoMember(5200)] public string GardenUse = "";
+    [ProtoMember(5201)] public string GardenUse2 = "";
+    /// <summary>True once the family has set something up in the garden (the happy thought).</summary>
+    [ProtoMember(5202)] public bool GardenReady;
+    /// <summary>The in-game day the garden's herbs were last picked.</summary>
+    [ProtoMember(5203)] public double GardenHerbDay;
+    /// <summary>True when a player chose the garden: the family does not choose again.</summary>
+    [ProtoMember(5204)] public bool GardenSetByPlayer;
     [ProtoMember(1)] public int BuildingId;
     /// <summary>Building type, also the blueprint folder name: "builder", "townhall", "warehouse".</summary>
     [ProtoMember(2)] public string Type = "";
@@ -586,6 +595,19 @@ public static class ExploreModes
     public const string Land = "land";
     public const string Caves = "caves";
     public static readonly string[] All = { Land, Caves };
+}
+
+/// <summary>What a family does with its home's garden (0.211.0).</summary>
+public static class GardenUses
+{
+    public const string Crops = "crops";
+    public const string Berries = "berries";
+    public const string Hens = "hens";
+    public const string Wood = "wood";
+    public const string Herbs = "herbs";
+    public static readonly string[] All = { Crops, Berries, Hens, Wood, Herbs };
+    /// <summary>Hens eat crops, so the two never share a garden (Aaron).</summary>
+    public static bool Clash(string a, string b) => (a == Crops && b == Hens) || (a == Hens && b == Crops);
 }
 
 public static class GatherModes

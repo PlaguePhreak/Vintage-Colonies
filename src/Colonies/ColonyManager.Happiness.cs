@@ -157,6 +157,7 @@ public partial class ColonyManager
         if (c.HomeBedPos == null) Standing("nobed", -10);
         else if (ResidenceAt(colony, c.HomeBedPos) is { } home)
         {
+            if (home.GardenReady && Config.HomeGardens) Standing("garden", Config.GardenMood);
             if (home.Type == BuildingTypes.BoardingHouse) Standing("boarding", BoardingMood(home));
             else Standing("bed", 3 + Math.Max(0, home.Level - 1));
         }

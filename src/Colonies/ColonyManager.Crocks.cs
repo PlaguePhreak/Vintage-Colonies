@@ -120,6 +120,27 @@ public partial class ColonyManager
         return washed;
     }
 
+    /// <summary>
+    /// Washes every rotten bowl, crock and pot in a chest where it stands (0.211.0): a family does this for its own
+    /// pantry. The rot stays in the chest if it fits (for the Composter), else it is thrown away. Returns how many.
+    /// </summary>
+    public int WashInChest(BlockEntityContainer chest)
+    {
+        var rot = new List<ItemStack>();
+        int washed = 0;
+        foreach (var slot in chest.Inventory)
+        {
+            if (slot.Empty || !IsRottenMeal(slot.Itemstack, update: true) || Washed(slot.Itemstack, rot) is not { } clean) continue;
+            slot.Itemstack = clean;
+            slot.MarkDirty();
+            washed++;
+        }
+        if (washed == 0) return 0;
+        foreach (var r in rot) PutItems(chest, r);
+        chest.MarkDirty(true);
+        return washed;
+    }
+
     /// <summary>True when the settler carries a rotten bowl, crock or pot to wash.</summary>
     public bool CarriesRotten(CitizenRecord citizen) =>
         PackItems(citizen).Any(s => IsRottenMeal(s, update: true)) || LunchItems(citizen).Any(s => IsRottenMeal(s, update: true));

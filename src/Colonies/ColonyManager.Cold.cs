@@ -286,6 +286,8 @@ public partial class ColonyManager
         {
             if (HomeChests(home).FirstOrDefault() is not { } chest) continue;
             pantries[chest.Pos.Copy()] = home;
+            // The family washes out what rotted in its own pantry (0.211.0), when someone is in.
+            if (people.Any(c => HomeOf(colony, c) == home && AtHome(home, c)) && WashInChest(chest) is > 0 and var n) Mod.Logger.Notification("[createacolony] [pantry] {0} rotten bowls, crocks or pots washed out at home {1}", n, home.BuildingId);
             withChest.Add((home, chest));
         }
         if (eater == null || withChest.Count == 0) return;

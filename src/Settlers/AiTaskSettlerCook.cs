@@ -360,18 +360,33 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     /// A crock or pot of rotten food in the kitchen is taken to water and washed out, as a player does by dropping
     /// it in water. False when there is none, or no water within WashWaterRadius.
     /// </summary>
+    long nextRottenLookMs;
+
     bool PlanWash(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
         bool carries = m.PackItems(citizen).Any(s => m.IsRottenMeal(s, update: true));
         var chest = carries || m.PackFull(citizen) ? null : storage.FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack)));
+        // Rotten bowls, crocks and pots in the Warehouse, the Tavern and the other huts too (0.211.0, Aaron), looked for twice a minute.
+        if (!carries && chest == null && !m.PackFull(citizen) && entity.World.ElapsedMilliseconds >= nextRottenLookMs)
+        {
+            nextRottenLookMs = entity.World.ElapsedMilliseconds + 30_000;
+            chest = colony.Buildings.Where(b => b.BuildingId != hut.BuildingId && b.Level > 0 && !ColonyManager.IsHome(b.Type))
+                .SelectMany(b => m.HutStorage(colony, b)).Concat(m.WarehouseContainers(colony))
+                .FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack)));
+        }
         if (!carries && chest == null) return false;
-        var water = m.WashWater(colony, hut.HutPos);
-        if (water == null || IsUnreachable(water)) return false;
         if (!carries)
         {
             SetStatus("fetching-rotten");
             return FetchSupplies(chest!.Pos, s => m.IsRottenMeal(s), 1);
+        }
+        var water = m.WashWater(colony, hut.HutPos);
+        if (water == null || IsUnreachable(water))
+        {
+            // No water near (0.211.0): scraped out on the spot instead, so rotten food never stays for good.
+            m.WashCarried(colony, citizen, entity.Pos.XYZ);
+            return false;
         }
         work = Work.Wash;
         SetStatus("washing");

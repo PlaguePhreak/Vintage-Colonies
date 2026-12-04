@@ -12,6 +12,32 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Home gardens (0.211.0)
+
+Not tested in game yet.
+
+- **Garden marker** (new block, green top, in the creative tab). Put one in the ground of a home design for each ground block of its fenced garden. The builder leaves that ground alone.
+- **Each family chooses its own garden** once it has moved in: Crops, Berries, Hens, Wood yard or Herbs. Jobs steer the choice (Farmer: crops, Gatherer: berries, Hunter or herder: hens, Forester: wood yard, Healer: herbs). Other families take what the fewest homes have, so homes differ.
+- **Mixes.** A garden with 6 or more markers can have two uses, half each. Hens and crops never share a garden.
+- **The family tends it.** Settlers with a job do it from 17:00 until bedtime, jobless settlers at any time, and children help with the simple work. Guards do not.
+  - Crops: tilled, sown, watered and harvested like the home crop plots.
+  - Berries: cuttings from the home chest or the Warehouse are planted, ripe bushes are picked.
+  - Hens: the family sets down a hen box and a small trough, and takes up to 2 grown hens from a Chicken Coop that has more than 3. They feed them and collect eggs.
+  - Wood yard: firewood piles, stacked 8 at a time while the Warehouse has more than 32 firewood. The home fire burns from them.
+  - Herbs: horsetail from the home chest or Warehouse is planted. Every 4 days each plant gives one herb, which goes to the Healer's Hut.
+- **Where it goes.** The family keeps up to 24 of each thing in its home chest; the rest goes to the Warehouse.
+- **Residence window, Residents tab:** shows the garden and its plots. Officers can change the main use and the second use.
+- **Mood:** +3 for everyone living in a home with a garden that has been set up.
+- Changing a garden does not remove what is already there (bushes, hen box, piles).
+- Hens need a Chicken Coop with spare hens. Berries need cuttings (the Gatherer takes them). Herbs need at least one horsetail in storage.
+
+Rotten food (the 3 gaps):
+- The Cook now also collects rotten bowls, crocks and pots from the Warehouse, the Tavern and every other hut, and washes them.
+- A family washes out what rots in its own pantry chest when someone is home.
+- With no water within 32 blocks, rotten food is scraped out on the spot, so it never stays for good.
+
+Also: builders carry 4 scaffolding, not 16, in worlds whose settings missed that change (config v25).
+
 ## Winter that matters (0.210.4)
 
 Aaron's Winter design (4 Dec 2026), all of it approved. Nothing here is tested in game yet.

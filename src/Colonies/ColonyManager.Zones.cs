@@ -87,6 +87,8 @@ public partial class ColonyManager
                 if (sapi.World.GetBlock(step.BlockId)?.Code?.Path.StartsWith("farmland-") == true) plots.Add(StepPos(home, step));
             }
         }
+        // The kitchen garden part of the home's garden (0.211.0, ColonyManager.Gardens.cs).
+        foreach (var p in GardenPlotsFor(home, GardenUses.Crops)) plots.Add(p);
         var list = plots.Where(p => !InFarmedField(colony, p)).ToList();
         plotCache[home.BuildingId] = (now + PlotCacheMs, list);
         return list;

@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 24;
+    public const int CurrentConfigVersion = 25;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -1353,6 +1353,24 @@ public class ColonyConfig
     public double PantryDaysBeforeWinter = 7;
     /// <summary>Pantries only fill while the Warehouse holds more than this many days of food for everyone.</summary>
     public double PantryColonyReserveDays = 1;
+    /// <summary>Home gardens (0.211.0): a Residence whose design has Garden markers gets a garden its family chooses and tends.</summary>
+    public bool HomeGardens = true;
+    /// <summary>Settlers with a job tend the home garden from this hour until bedtime (SleepStartHour). Jobless ones and children do at any time.</summary>
+    public float GardenStartHour = 17f;
+    /// <summary>A garden with this many Garden markers or more can have two uses.</summary>
+    public int GardenMixPlots = 6;
+    /// <summary>Hens a hen garden keeps, taken from a Chicken Coop that has more than GardenHensLeaveInCoop grown birds.</summary>
+    public int GardenHens = 2;
+    public int GardenHensLeaveInCoop = 3;
+    /// <summary>A wood yard is only stacked while the Warehouse holds more firewood than this; GardenWoodLoad pieces a trip.</summary>
+    public int GardenWoodWarehouseKeep = 32;
+    public int GardenWoodLoad = 8;
+    /// <summary>Days between picking a herb bed (one herb from each plant; the plants stay).</summary>
+    public double GardenHerbDays = 4;
+    /// <summary>Of each thing the garden gives, the family keeps this many at home; the rest goes to the Warehouse.</summary>
+    public int GardenPantryKeep = 24;
+    /// <summary>Mood points for living in a home with a garden the family has set up.</summary>
+    public int GardenMood = 3;
     /// <summary>Mood points for each piece of jewellery worn, up to JewelleryMoodMax pieces.</summary>
     public int JewelleryMood = 3;
     public int JewelleryMoodMax = 2;

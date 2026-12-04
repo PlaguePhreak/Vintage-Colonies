@@ -317,6 +317,12 @@ public partial class ColonyManager : ModSystem
             if (config.HomeFireKeep == 8) config.HomeFireKeep = 16;
             // V24MORE
         }
+        if (config.ConfigVersion < 25)
+        {
+            // 0.211.0: the 0.210.1 change missed configs already at 23.
+            if (config.ScaffoldCarry == 16) config.ScaffoldCarry = 4;
+            // V25MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 
@@ -505,6 +511,7 @@ public partial class ColonyManager : ModSystem
             TickWinter(colony);
             TickHomeFires(colony);
             TickPantries(colony);
+            TickGardens(colony);
             TickSchool(colony);
             TickRequests(colony, now);
             EnsureMinStock(colony);

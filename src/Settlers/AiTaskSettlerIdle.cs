@@ -124,7 +124,9 @@ public class AiTaskSettlerIdle : SettlerTaskBase
             spot = chestPos.ToVec3d().Add(0.5, 0, 0.5);
             return true;
         }
-        if (manager.CarriesRotten(citizen) && manager.WashWater(colony, entity.Pos.AsBlockPos) is { } water)
+        // No water near (0.211.0): scraped out on the spot.
+        if (manager.CarriesRotten(citizen) && manager.WashWater(colony, entity.Pos.AsBlockPos) == null) manager.WashCarried(colony, citizen, entity.Pos.XYZ);
+        else if (manager.CarriesRotten(citizen) && manager.WashWater(colony, entity.Pos.AsBlockPos) is { } water)
         {
             errand = Errand.Wash;
             chestPos = water;

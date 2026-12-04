@@ -190,6 +190,8 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.SetGatherMode => SetGatherMode(colony, role, packet),
             ColonyAction.SendNestParty => NestParty(colony, role, packet, send: true),
             ColonyAction.RecallNestParty => NestParty(colony, role, packet, send: false),
+            ColonyAction.SetGardenUse or ColonyAction.SetGardenMix => role < ColonyRole.Officer ? "createacolony:denied-officer"
+                : colony.Buildings.Find(b => b.BuildingId == packet.BuildingId) is { } gardenHome ? Manager.SetGardenUse(colony, gardenHome, packet.Text, packet.Action == ColonyAction.SetGardenMix) : "createacolony:bad-building",
             ColonyAction.SetExploreMode => role < ColonyRole.Officer ? "createacolony:denied-officer"
                 : colony.Buildings.Find(b => b.BuildingId == packet.BuildingId) is { } explorerHut ? Manager.SetExploreMode(colony, explorerHut, packet.Text) : "createacolony:bad-building",
             ColonyAction.WelcomeVisitor or ColonyAction.TurnAwayVisitor => VisitorAction(colony, role, packet),
@@ -1379,6 +1381,12 @@ public partial class ColonyNetwork : ModSystem
             }
         }
         if (ColonyManager.IsHome(building.Type)) AddResidence(snapshot, colony, building);
+        snapshot.GardenPlots = Manager.GardenPlotCount(building);
+        if (snapshot.GardenPlots > 0)
+        {
+            snapshot.GardenUse = building.GardenUse;
+            snapshot.GardenUse2 = building.GardenUse2;
+        }
 
         if (ColonyManager.IsGatherHut(building.Type))
         {

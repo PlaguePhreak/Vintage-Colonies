@@ -463,6 +463,8 @@ public partial class ColonyManager
         if (!CanWorkAt(colony, pos)) return true;
         // A potter's pit kiln is never built over or filled in, whatever a design says is there (0.209.14).
         if (colony.Buildings.Any(b => b.Type == BuildingTypes.Potter && KilnsOf(b).Any(k => k.Equals(pos)))) return true;
+        // A home's garden is the family's (0.211.0): its ground and what grows or stands on it are never cleared or built over.
+        if (InGarden(colony, pos)) return true;
         // A repair leaves furniture and decorations alone (ColonyManager.Repair.cs).
         if (building is { Repairing: true } && IsKeptInRepair(step, pos)) return true;
         var ba = sapi.World.BlockAccessor;

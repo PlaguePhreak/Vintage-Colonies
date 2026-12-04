@@ -522,6 +522,10 @@ public class HutSnapshot
     [ProtoMember(4923)] public bool IsBarracks;
     [ProtoMember(4924)] public List<NestSiteView> NestSites = new();
     [ProtoMember(4925)] public int FreeGuards;
+    /// <summary>A Residence with a garden (0.211.0): its plots, and what the family uses it for (GardenUses; empty until chosen).</summary>
+    [ProtoMember(4930)] public int GardenPlots;
+    [ProtoMember(4931)] public string GardenUse = "";
+    [ProtoMember(4932)] public string GardenUse2 = "";
     [ProtoMember(4921)] public int CavesKnown;
     [ProtoMember(4922)] public int CavesDone;
     /// <summary>A Gatherer's Hut: its collecting order (ColonyManager.GatherCategories), for the Priorities tab; empty for other huts.</summary>
@@ -1095,6 +1099,10 @@ public enum ColonyAction
     SendNestParty = 126,
     /// <summary>Barracks, Military plan: calls the party of the nest site with id Text home.</summary>
     RecallNestParty = 127,
+    /// <summary>A Residence's garden: Text is the GardenUses value for its main use.</summary>
+    SetGardenUse = 128,
+    /// <summary>A Residence's garden: Text is the GardenUses value for its second use, or "none".</summary>
+    SetGardenMix = 129,
     /// <summary>Colony militia switches (officers); Text is "1" or "0".</summary>
     SetSelfDefence = 140,
     SetSupportAllies = 141,

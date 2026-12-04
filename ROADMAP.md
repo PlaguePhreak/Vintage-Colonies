@@ -128,6 +128,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - The Cook makes candles in a pot; locust nest count fixed (0.210.2, 4 Dec 2026, not tested yet).
 - Winter tab counts Hunters, Fishers and the Forester, shows food as days, says what to do (0.210.3, 4 Dec 2026, not tested yet).
 - Cold hurts in stages, settlers warm up at fires, grass clothes (Craftsman), hide and fur clothes (Tanner), firewood piles in homes, family pantry (0.210.4, 4 Dec 2026, not tested yet).
+- Home gardens: Garden marker, each family chooses crops, berries, hens, a wood yard or herbs and tends it after work; rotten food washed everywhere (0.211.0, 4 Dec 2026, not tested yet)
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.
