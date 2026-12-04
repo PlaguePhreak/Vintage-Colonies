@@ -230,6 +230,14 @@ public partial class ColonyManager
     {
         if (source?.SourceEntity is not IProjectile || source.CauseEntity is not EntitySettler { ColonyId: { } id } shooter) return;
         if (GetById(id) is not { } colony || colony.Citizens.Find(c => c.CitizenId == shooter.CitizenId) is not { } citizen) return;
+        // A hunter's shot (0.209.5): the kill is its own to skin, and counts for its hut, as a spear kill does.
+        if (citizen.JobCode == Jobs.Hunter && !IsThreat(dead))
+        {
+            dead.WatchedAttributes.SetString(HuntedByAttr, colony.ColonyId);
+            if (colony.Buildings.Find(b => b.Type == BuildingTypes.Hunter && !b.Removing && citizen.WorkplacePos != null && b.HutPos.Equals(citizen.WorkplacePos)) is { } hunterHut)
+                AddStat(hunterHut, "kill:" + dead.Code.Path);
+            return;
+        }
         CountKill(colony, citizen);
         GainWorkXp(colony, citizen, Jobs.Guard, 5);
         if (citizen.JobCode == Jobs.Guard && TowerOf(colony, citizen) is { } tower) AddStat(tower, "kill:" + dead.Code.Path);

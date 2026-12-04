@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Hunter uses a bow (0.209.5)
+
+A Hunter with a bow or sling and ammunition shoots animals from up to 14 blocks (`HunterShootRange`). Once the animal is at 40% health or less (`HunterFinishBelow`), or has come close, the Hunter finishes it with a spear or blade if it has one. It keeps its arrows, tops up from the hut or the Warehouse, asks for more when low, and picks spent arrows back up.
+
 ## More than one Warehouse (0.209.4)
 
 A colony can now have several Warehouses. Stock is counted across all of them. The first Warehouse fills first, then the next. A Courier's Station can stand in any of them. The Mayor plans another Warehouse when 90% of the slots are used (`MayorWarehouseFullAt`). Warehouses still cannot be removed with the Remove button.

@@ -737,6 +737,10 @@ public class ColonyConfig
     // Bows and slings (0.178.0)
     /// <summary>A ranged guard (Colony militia tab) shoots from up to this far with a bow; a sling reaches SlingRange.</summary>
     public float BowRange = 24f;
+    /// <summary>A hunter with a bow or sling shoots from at most this far (0.209.5); closer than the guards, so fewer arrows miss.</summary>
+    public float HunterShootRange = 14f;
+    /// <summary>A hunter with a bow and a melee weapon stops shooting and closes in once the animal's health is at or below this share (0.209.5).</summary>
+    public float HunterFinishBelow = 0.4f;
     public float SlingRange = 16f;
     /// <summary>Shooting from closer than this, the guard switches to its melee weapon (or steps back without one).</summary>
     public float RangedCloseRange = 3.5f;
