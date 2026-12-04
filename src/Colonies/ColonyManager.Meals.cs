@@ -41,7 +41,10 @@ public partial class ColonyManager
         var all = sapi.GetCookingRecipes();
         if (all == null || all.Count == 0) return new List<CookingRecipe>();
         return mealRecipes = all
-            .Where(r => r.Enabled && r.IsFood && r.CooksInto == null && r.Code != null && r.Ingredients?.Length > 0)
+            // A meal is a recipe that does not cook into an item (glue, pitch and such do). IsFood was asked for too
+            // until 0.209.10, but the game only sets it on recipes that cook into a food item, so no stew, soup or
+            // porridge passed and the cook knew no pot meal at all (Aaron, test 5).
+            .Where(r => r.Enabled && r.CooksInto == null && r.Code != null && r.Ingredients?.Length > 0)
             .GroupBy(r => r.Code)
             .Select(g => g.First())
             .OrderBy(r => r.Code)

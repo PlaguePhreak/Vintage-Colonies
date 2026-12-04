@@ -37,6 +37,9 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     readonly Dictionary<long, long> letGo = new();
     /// <summary>Bow or sling (0.209.5): shooting = the next work is a shot from a distance; collecting = picking a spent arrow up.</summary>
     bool shooting, collecting;
+    /// <summary>Breaking a carcass block for its bones (0.209.10).</summary>
+    bool breaking;
+    long nextBoneLookMs;
     long ammoId;
     readonly HashSet<long> unreachableAmmo = new();
 
@@ -58,7 +61,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     protected override ItemMatch Stock => _ => false;
     // A bow or sling is a hunter's weapon too (0.209.5, Aaron).
     protected override bool IsToolStack(ItemStack? stack) => stack != null && (ColonyManager.IsWeapon(stack) || ColonyManager.IsRangedWeapon(stack));
-    bool Shooting => shooting && trapMode == TrapMode.None && deliverTo == 0 && !travelling && !skinning && !collecting;
+    bool Shooting => shooting && trapMode == TrapMode.None && deliverTo == 0 && !travelling && !skinning && !collecting && !breaking;
     ItemStack? Bow(CitizenRecord citizen) => manager!.BestRanged(citizen, Hand?.Itemstack);
     // Carcasses stay in its pack while there is a butcher to take them to; otherwise they go in the hut storage.
     protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsKnife(stack)
@@ -95,7 +98,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     // With traps to look after, a hunter works without a weapon (0.208.0): it only hunts once it has one.
     protected override bool NeedsTool => !(Colony is { } c && Citizen is { } me && !HasWeapon(me) && manager!.TrapAtHand(c));
 
-    protected override float WorkSeconds => collecting ? 0.5f : Shooting ? (Hand?.Itemstack is { } drawn && ColonyManager.IsRangedWeapon(drawn) ? manager!.DrawSecondsOf(drawn) : 1f)
+    protected override float WorkSeconds => breaking ? 2f : collecting ? 0.5f : Shooting ? (Hand?.Itemstack is { } drawn && ColonyManager.IsRangedWeapon(drawn) ? manager!.DrawSecondsOf(drawn) : 1f)
         : trapMode == TrapMode.Walk ? 0.5f : trapMode != TrapMode.None ? 3f : travelling || deliverTo != 0 ? 0.5f : pickingUp ? manager!.Config.CarcassPickUpSeconds : skinning
         ? (Hand is { } hand && entity.World.GetEntityById(preyId) is { } carcass ? ColonyManager.SkinSeconds(carcass, hand, entity) : 1f)
         : manager!.Config.HunterSecondsPerHit / (Colony is { } c && Citizen is { } me ? manager.SwingFactor(c, me) : 1f);
@@ -148,7 +151,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     {
         var m = manager!;
         trapMode = TrapMode.None;
-        shooting = collecting = false;
+        shooting = collecting = breaking = false;
         int wanted = m.TrapsWanted(hut);
         if (wanted <= 0 && hut.Traps.Count == 0) return false;
         double hours = entity.World.Calendar.TotalHours;
@@ -212,7 +215,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         var m = manager!;
         long now = entity.World.ElapsedMilliseconds;
         trapMode = TrapMode.None;
-        shooting = collecting = false;
+        shooting = collecting = breaking = false;
         hasMelee = Hand?.Itemstack is { } inHand && ColonyManager.IsWeapon(inHand) || m.PackCount(citizen, s => ColonyManager.IsWeapon(s)) > 0;
         // A trapper with no weapon yet (0.208.0) does not chase animals bare-handed; the hut asks for a weapon meanwhile.
         if (!HasWeapon(citizen))
@@ -285,6 +288,22 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (!onPest && m.PackFull(citizen)) return false;
 
         skinning = false;
+        // Carcasses lying about (skinned earlier, or rotted): broken for their bones, after the dead animals and
+        // before a new hunt. Looked for every few seconds, and not in the middle of a chase.
+        bool midChase = preyId != 0 && entity.World.GetEntityById(preyId) is { Alive: true } && !LetGo(preyId);
+        if (!onPest && !attacked && !midChase && now >= nextBoneLookMs)
+        {
+            nextBoneLookMs = now + 5000;
+            if (m.BoneCarcassNear(colony, hut, entity.Pos.XYZ, IsUnreachable) is { } bones)
+            {
+                nextBoneLookMs = 0;
+                breaking = true;
+                preyId = 0;
+                workRange = 2f;
+                SetStatus("hunter-bones");
+                return GoWork(bones);
+            }
+        }
         // An animal that hurt the hunter is hunted again at once, even one it had let go (0.209.6, Aaron: a wounded
         // caribou came back at the hunter, who was off on a far trip and ignored it).
         if (m.FleeingFrom(entity) is { Alive: true } attacker && attacker.EntityId != preyId)
@@ -397,15 +416,15 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
     }
 
     /// <summary>The animal moves: walk to where it is now.</summary>
-    protected override Vec3d WalkGoal() => trapMode == TrapMode.None && deliverTo == 0 && !travelling && entity.World.GetEntityById(preyId)?.Pos.XYZ is { } at ? at : target.ToVec3d().Add(0.5, 0, 0.5);
+    protected override Vec3d WalkGoal() => trapMode == TrapMode.None && deliverTo == 0 && !travelling && !breaking && entity.World.GetEntityById(preyId)?.Pos.XYZ is { } at ? at : target.ToVec3d().Add(0.5, 0, 0.5);
 
-    protected override bool CloseEnough() => trapMode == TrapMode.None && deliverTo == 0 && !travelling && entity.World.GetEntityById(preyId) is { } e
+    protected override bool CloseEnough() => trapMode == TrapMode.None && deliverTo == 0 && !travelling && !breaking && entity.World.GetEntityById(preyId) is { } e
         // A shot needs a clear line too: with something in the way the hunter keeps walking closer.
         ? entity.Pos.DistanceTo(e.Pos.XYZ) <= workRange + 0.5 && (!Shooting || manager!.ClearShot(entity, e))
         : base.CloseEnough();
 
     protected override string WorkAnimation(ItemSlot? hand) => Shooting && hand?.Itemstack is { } aimed && ColonyManager.IsRangedWeapon(aimed) ? ColonyManager.AimAnimation(aimed)
-        : collecting || trapMode != TrapMode.None || travelling || deliverTo != 0 || pickingUp ? "interactstatic" : skinning ? "knifecut" : base.WorkAnimation(hand);
+        : breaking || collecting || trapMode != TrapMode.None || travelling || deliverTo != 0 || pickingUp ? "interactstatic" : skinning ? "knifecut" : base.WorkAnimation(hand);
 
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
     {
@@ -425,6 +444,12 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
                 // Baited at once when the hunter carries bait.
                 m.TendTrap(colony, hut, citizen, entity, target);
             }
+            return;
+        }
+        if (breaking)
+        {
+            breaking = false;
+            m.BreakBoneCarcass(colony, citizen, target);
             return;
         }
         if (collecting)
@@ -504,5 +529,5 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
 
     protected override string DescribeWork() => Lang.Get(trapMode == TrapMode.Visit ? "createacolony:activity-hunter-traps" : trapMode == TrapMode.Place ? "createacolony:activity-hunter-trap-set"
         : trapMode == TrapMode.Walk ? "createacolony:activity-hunter-trap-walk" : travelling ? "createacolony:activity-hunter-far" : deliverTo != 0 ? "createacolony:activity-hunter-to-butcher" : pickingUp ? "createacolony:activity-hunter-pick-up"
-        : collecting ? "createacolony:activity-hunter-arrows" : skinning ? "createacolony:activity-hunter-skin" : "createacolony:activity-hunter-hunt");
+        : breaking ? "createacolony:activity-hunter-bones" : collecting ? "createacolony:activity-hunter-arrows" : skinning ? "createacolony:activity-hunter-skin" : "createacolony:activity-hunter-hunt");
 }

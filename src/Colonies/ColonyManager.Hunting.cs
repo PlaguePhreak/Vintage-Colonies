@@ -132,6 +132,76 @@ public partial class ColonyManager
         return lines;
     }
 
+    HashSet<int>? boneCarcassIds;
+
+    /// <summary>The blocks the game leaves where a dead animal rotted or was skinned (each animal's "decayedBlock").</summary>
+    HashSet<int> BoneCarcassIds()
+    {
+        if (boneCarcassIds != null) return boneCarcassIds;
+        var ids = new HashSet<int>();
+        foreach (var type in sapi.World.EntityTypes)
+        {
+            var behaviors = type?.Server?.BehaviorsAsJsonObj;
+            if (behaviors == null) continue;
+            foreach (var b in behaviors)
+            {
+                if (b["code"].AsString() != "deaddecay" || b["decayedBlock"].AsString() is not { } code) continue;
+                if (sapi.World.GetBlock(new AssetLocation(code)) is { Id: > 0 } block) ids.Add(block.Id);
+            }
+        }
+        return boneCarcassIds = ids;
+    }
+
+    /// <summary>
+    /// The nearest carcass block (bones) within 16 blocks that lies in the hut's work area, for the hunter to break
+    /// (0.209.10, Aaron). Not inside the colony's buildings, where one may be kept on purpose.
+    /// </summary>
+    public BlockPos? BoneCarcassNear(Colony colony, Building hut, Vec3d from, System.Func<BlockPos, bool> skip)
+    {
+        var ids = BoneCarcassIds();
+        if (ids.Count == 0) return null;
+        var ba = sapi.World.BlockAccessor;
+        int r = GatherRadius(hut);
+        var center = hut.HutPos.ToVec3d().Add(0.5, 0, 0.5);
+        var at = from.AsBlockPos;
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        var p = new BlockPos(at.dimension);
+        for (int dx = -16; dx <= 16; dx++)
+        for (int dz = -16; dz <= 16; dz++)
+        for (int dy = -4; dy <= 4; dy++)
+        {
+            p.Set(at.X + dx, at.Y + dy, at.Z + dz);
+            if (!ids.Contains(ba.GetBlock(p).Id)) continue;
+            double d = dx * dx + dy * dy + dz * dz;
+            if (d >= bestDist || skip(p) || Math.Sqrt((p.X + 0.5 - center.X) * (p.X + 0.5 - center.X) + (p.Z + 0.5 - center.Z) * (p.Z + 0.5 - center.Z)) > r || !CanWorkAt(colony, p) || ZoneAt(colony, p) != null) continue;
+            bestDist = d;
+            best = p.Copy();
+        }
+        return best;
+    }
+
+    /// <summary>Breaks a carcass block and puts the bones in the settler's pack. Returns what was taken.</summary>
+    public string? BreakBoneCarcass(Colony colony, CitizenRecord citizen, BlockPos pos)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var block = ba.GetBlock(pos);
+        if (!BoneCarcassIds().Contains(block.Id)) return null;
+        var bones = DropsOf(block, pos);
+        ba.SetBlock(0, pos);
+        ba.MarkBlockDirty(pos);
+        sapi.World.PlaySoundAt(new AssetLocation("sounds/block/dirt"), pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5, null, true, 16);
+        string list = bones.Length == 0 ? "nothing" : StackList(bones);
+        foreach (var bone in bones)
+        {
+            AddToPack(colony, citizen, bone, false);
+            if (bone.StackSize > 0) sapi.World.SpawnItemEntity(bone, pos.ToVec3d().Add(0.5, 0.3, 0.5));
+        }
+        Tally(citizen, "carcasses broken for bones");
+        Diary(citizen, "broke a carcass for " + list);
+        return list;
+    }
+
     /// <summary>When (world ms) the hunters first saw each dead animal that was not their own kill.</summary>
     readonly Dictionary<long, long> carcassSeen = new();
 

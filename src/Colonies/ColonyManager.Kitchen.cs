@@ -115,9 +115,20 @@ public partial class ColonyManager
         int r = Config.CookFirepitRadius;
         var h = hut.HutPos;
         var area = new Cuboidi(h.X - r, h.Y - 4, h.Z - r, h.X + r, h.Y + 4, h.Z + r);
+        // With several fire pits in reach (0.209.10, Aaron: a finished stew sat in a second campfire the cook never
+        // looked at): first one with cooked food waiting, then one with a pot or food cooking, then a free one, each
+        // nearest first. One holding something the cook cannot cook (a player's) comes last.
+        int Rank(BlockEntityFirepit p)
+        {
+            if (!p.outputSlot.Empty) return 0;
+            if (p.inputSlot.Empty) return 2;
+            var input = p.inputSlot.Itemstack;
+            return (input.Block is BlockCookingContainer ? PotWillCook(p) : IsGrillable(input)) ? 1 : 3;
+        }
         return FindBlockEntities<BlockEntityFirepit>(area)
             .Where(p => !p.Block.Code.Path.Contains("construct") && !IsOvenFire(p))
-            .OrderBy(p => p.Pos.DistanceSqTo(h.X, h.Y, h.Z))
+            .OrderBy(Rank)
+            .ThenBy(p => p.Pos.DistanceSqTo(h.X, h.Y, h.Z))
             .FirstOrDefault();
     }
 

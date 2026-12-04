@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Stew fix, fire pits, old carcasses (0.209.10)
+
+- The cook makes pot meals again (stew, soup, porridge). The mod asked the game for recipes marked as food, a mark the game only puts on recipes that cook into an item, so the cook knew no pot meal at all.
+- With several fire pits near the Cook's Hut, the cook goes to the one with cooked food waiting first, then one that is cooking, then a free one.
+- The Hunter breaks carcasses lying in its work area for their bones, after dead animals and before a new hunt. Not ones inside the colony's buildings.
+
 ## Kitchen in the report (0.209.9)
 
 `/colony report` has a part for each Cook's Hut: the cook's level, the pot, fire pit and water it found, the food it counts, and for every pot meal whether it can be made now or which ingredient is missing.
