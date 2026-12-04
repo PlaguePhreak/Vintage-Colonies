@@ -516,6 +516,10 @@ public class HutSnapshot
     [ProtoMember(133)] public int RemovedMarkerCount;
     /// <summary>A Gatherer's Hut: what its gatherer does (GatherModes); empty for other huts.</summary>
     [ProtoMember(134)] public string GatherMode = "";
+    /// <summary>An Explorer's Hut: land or caves (ExploreModes), and how many caves it knows and has finished; empty for other huts.</summary>
+    [ProtoMember(4920)] public string ExploreMode = "";
+    [ProtoMember(4921)] public int CavesKnown;
+    [ProtoMember(4922)] public int CavesDone;
     /// <summary>A Gatherer's Hut: its collecting order (ColonyManager.GatherCategories), for the Priorities tab; empty for other huts.</summary>
     [ProtoMember(135)] public List<string> GatherOrder = new();
     /// <summary>A Mineshaft Entrance: the colony's Miner's Huts, those working its mine first.</summary>
@@ -1076,6 +1080,8 @@ public enum ColonyAction
     /// <summary>Lets the worker of the hut with BuildingId mark the spots players took markers off again.</summary>
     MarkRemovedAgain = 123,
     SetGatherMode = 124,
+    /// <summary>An Explorer's Hut: Text is the ExploreModes value (land or caves).</summary>
+    SetExploreMode = 125,
     /// <summary>Colony militia switches (officers); Text is "1" or "0".</summary>
     SetSelfDefence = 140,
     SetSupportAllies = 141,

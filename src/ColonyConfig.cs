@@ -311,6 +311,23 @@ public class ColonyConfig
     public int ExplorerOreDepth = 24;
     /// <summary>How far around itself the explorer looks for ruins to dig out and loot vessels to break; 0 turns it off (0.210.0).</summary>
     public int ExplorerRuinRadius = 12;
+    /// <summary>Caves mode (0.211.0): a wall torch goes up when none burns within this many blocks.</summary>
+    public int CaveTorchSpacing = 8;
+    /// <summary>Caves mode: torches the explorer carries; it does not go in with fewer than CaveTorchesMin.</summary>
+    public int CaveTorchesCarried = 16;
+    public int CaveTorchesMin = 8;
+    /// <summary>Caves mode: ladders the explorer carries for drops; they stay in the cave.</summary>
+    public int CaveLaddersCarried = 64;
+    /// <summary>Caves mode: the explorer heads home under this share of its health, and goes back in above CaveReturnHealth.</summary>
+    public float CaveFleeHealth = 0.5f;
+    public float CaveReturnHealth = 0.8f;
+    /// <summary>Caves mode: how far around each stop it marks ore and ruins.</summary>
+    public int CaveLookRadius = 8;
+    /// <summary>Caves mode: how far (blocks each way) and how many cells one search of a cave covers.</summary>
+    public int CaveSearchReach = 64;
+    public int CaveSearchCells = 12000;
+    /// <summary>Cave mouths closer together than this count as one.</summary>
+    public int CaveSpotSpacing = 16;
     /// <summary>Seconds the explorer spends looking around at each stop.</summary>
     public float ExplorerSecondsPerLook = 4f;
     /// <summary>Once the explorer has seen all of its area, it starts over after this many days, to find traders and animals that moved.</summary>

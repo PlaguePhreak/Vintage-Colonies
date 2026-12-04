@@ -589,7 +589,12 @@ public partial class ColonyManager
             {
                 pos.Y = y;
                 var block = ba.GetBlock(pos);
-                if (block.Id == 0) continue;
+                if (block.Id == 0)
+                {
+                    // A roofed place to stand, open to the side: a cave mouth (one in four columns is enough).
+                    if (y <= top - 3 && ((pos.X ^ pos.Z) & 1) == 0 && (pos.X & 1) == 0) NoteCaveSpot(hut, ba, pos);
+                    continue;
+                }
                 if (ruins && IsRuinBlock(block))
                 {
                     if (AddMarker(colony, hut, "landmark-ruins", pos.ToVec3d().Add(0.5, 0.5, 0.5))) placed++;

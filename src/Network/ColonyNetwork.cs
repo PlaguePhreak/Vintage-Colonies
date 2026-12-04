@@ -188,6 +188,8 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.SetMarkerGroup or ColonyAction.RemoveMarkers or ColonyAction.MarkRemovedAgain => MarkerAction(colony, role, packet),
             ColonyAction.RemoveMarker => RemoveMapMarker(colony, role, packet),
             ColonyAction.SetGatherMode => SetGatherMode(colony, role, packet),
+            ColonyAction.SetExploreMode => role < ColonyRole.Officer ? "createacolony:denied-officer"
+                : colony.Buildings.Find(b => b.BuildingId == packet.BuildingId) is { } explorerHut ? Manager.SetExploreMode(colony, explorerHut, packet.Text) : "createacolony:bad-building",
             ColonyAction.WelcomeVisitor or ColonyAction.TurnAwayVisitor => VisitorAction(colony, role, packet),
             ColonyAction.RecallCitizen => RecallCitizen(colony, role, packet.CitizenId),
             ColonyAction.SetColonyBanner or ColonyAction.ReplaceBanners or ColonyAction.SetBannerOnNew => BannerAction(player, colony, role, packet),
@@ -1349,6 +1351,12 @@ public partial class ColonyNetwork : ModSystem
             snapshot.MarkerCount = Manager.MarkerCount(colony, building);
             snapshot.RemovedMarkerCount = Manager.RemovedMarkerCount(colony, building);
             if (building.Type == BuildingTypes.Gatherer) snapshot.GatherMode = building.GatherMode;
+            if (building.Type == BuildingTypes.Explorer)
+            {
+                snapshot.ExploreMode = building.ExploreMode;
+                snapshot.CavesKnown = building.CaveSpots.Count;
+                snapshot.CavesDone = building.CavesDone.Count;
+            }
         }
         if (ColonyManager.IsHome(building.Type)) AddResidence(snapshot, colony, building);
 

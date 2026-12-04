@@ -425,6 +425,14 @@ public class Building
     [ProtoMember(112)] public double ExploreStartedTotalDays;
     /// <summary>A Gatherer's Hut: whether its gatherer picks things, only looks around and marks the map, or both (GatherModes).</summary>
     [ProtoMember(113, IsRequired = true)] public string GatherMode = GatherModes.Both;
+    /// <summary>An Explorer's Hut: whether its explorer walks the land or goes into caves (ExploreModes).</summary>
+    [ProtoMember(115, IsRequired = true)] public string ExploreMode = ExploreModes.Land;
+    /// <summary>An Explorer's Hut: cave mouths its explorer saw and has not been through yet.</summary>
+    [ProtoMember(116)] public List<BlockPos> CaveSpots = new();
+    /// <summary>An Explorer's Hut: cave mouths whose cave it has been all through.</summary>
+    [ProtoMember(117)] public List<BlockPos> CavesDone = new();
+    /// <summary>An Explorer's Hut: the parts of caves its explorer has seen (ColonyManager.CaveCell keys).</summary>
+    [ProtoMember(118)] public List<long> CaveSeen = new();
     /// <summary>A Gatherer's Hut: the kinds of thing its gatherer goes for first (ColonyManager.GatherCategories); empty is the usual order.</summary>
     [ProtoMember(114)] public List<string> GatherOrder = new();
     /// <summary>A gathering hut: what its worker is set not to collect (ColonyManager.CollectKinds keys). Empty is everything.</summary>
@@ -573,6 +581,13 @@ public static class GuardTasks
 
 /// <summary>What a miner fills holes in its mineshaft floor with (Building.FillBlock), and the block placed for each.</summary>
 /// <summary>What a Gatherer's Hut's gatherer does: picks and looks around, only looks around (marking the map), or only picks.</summary>
+public static class ExploreModes
+{
+    public const string Land = "land";
+    public const string Caves = "caves";
+    public static readonly string[] All = { Land, Caves };
+}
+
 public static class GatherModes
 {
     public const string Both = "both";

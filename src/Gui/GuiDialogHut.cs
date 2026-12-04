@@ -845,6 +845,13 @@ public partial class GuiDialogHut : GuiDialog
             y = composer.Text(Lang.Get("createacolony:gathermode-hint-" + snapshot.GatherMode), GuiKit.Muted(), 0, y, Width, 12);
             y = composer.Section(Lang.Get("createacolony:markers-title"), y, Width);
         }
+        if (snapshot.ExploreMode.Length > 0)
+        {
+            y = composer.Section(Lang.Get("createacolony:exploremode"), y, Width);
+            y = AddStringChoice(composer, y, snapshot.ExploreMode, ColonyAction.SetExploreMode, ExploreModes.All.Select(m => (m, "createacolony:exploremode-" + m)).ToArray());
+            y = composer.Text(Lang.Get("createacolony:exploremode-hint-" + snapshot.ExploreMode, snapshot.CavesKnown, snapshot.CavesDone), GuiKit.Muted(), 0, y, Width, 12);
+            y = composer.Section(Lang.Get("createacolony:markers-title"), y, Width);
+        }
         y = composer.Text(Lang.Get("createacolony:markers-hint", snapshot.MarkerCount), GuiKit.Muted(), 0, y, Width, 8);
         if (Officer)
         {
