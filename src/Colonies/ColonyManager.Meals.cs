@@ -176,6 +176,10 @@ public partial class ColonyManager
         {
             var left = larder.ToDictionary(a => a.Key, a => a.Value.Count);
             var chosen = new List<(AssetLocation Code, ItemStack Sample, int Count)>();
+            // How many slots each ingredient of the recipe has been given. Counted per ingredient (0.209.11): an
+            // item that fits both "2 slots of vegetables" and "2 optional slots of vegetables" used to count for
+            // both, so the optional slots were never filled.
+            var given = recipe.Ingredients!.ToDictionary(i => i, _ => 0);
             bool ok = true;
             foreach (var ingredient in recipe.Ingredients!)
             {
@@ -187,16 +191,27 @@ public partial class ColonyManager
             var required = chosen.ToList();
             foreach (var ingredient in recipe.Ingredients!)
             {
-                int used = chosen.Count(c => ingredient.GetMatchingStack(c.Sample) != null);
-                while (chosen.Count < slots && used < ingredient.MaxQuantity && Pick(ingredient, servings, distinct: true)) used++;
+                while (chosen.Count < slots && given[ingredient] < ingredient.MaxQuantity && Pick(ingredient, servings, distinct: true)) { }
             }
-            if (Fits(chosen, servings) is { } rich) return rich;
-            if (chosen.Count > required.Count && Fits(required, servings) is { } plain) return plain;
+            // Bigger meals first (0.209.11, Aaron: hearty and hefty meals feed settlers better): the slots still free
+            // take an ingredient a second time, while there is plenty of it left. When it runs low the pot gets
+            // fewer slots filled again.
+            var mixed = chosen.ToList();
+            if (Config.CookFullPotSpareMeals >= 0)
+            {
+                foreach (var ingredient in recipe.Ingredients!)
+                {
+                    while (chosen.Count < slots && given[ingredient] < ingredient.MaxQuantity && Pick(ingredient, servings, distinct: false, spare: Config.CookFullPotSpareMeals)) { }
+                }
+            }
+            if (chosen.Count > mixed.Count && Fits(chosen, servings) is { } full) return full;
+            if (Fits(mixed, servings) is { } rich) return rich;
+            if (mixed.Count > required.Count && Fits(required, servings) is { } plain) return plain;
 
-            bool Pick(CookingRecipeIngredient ingredient, int n, bool distinct)
+            bool Pick(CookingRecipeIngredient ingredient, int n, bool distinct, int spare = 0)
             {
                 var best = options[ingredient]
-                    .Where(c => c.Portion * n <= SlotMax(c.Sample) && left[c.Code] >= c.Portion * n)
+                    .Where(c => c.Portion * n <= SlotMax(c.Sample) && left[c.Code] >= c.Portion * n * (1 + spare))
                     .Where(c => !distinct || !chosen.Any(x => x.Code.Equals(c.Code)))
                     .OrderBy(c => chosen.Count(x => x.Code.Equals(c.Code)))
                     .ThenByDescending(c => left[c.Code] / c.Portion)
@@ -205,6 +220,7 @@ public partial class ColonyManager
                 if (best is not { } pick) return false;
                 left[pick.Item1] -= pick.Item3;
                 chosen.Add(pick);
+                given[ingredient]++;
                 return true;
             }
         }

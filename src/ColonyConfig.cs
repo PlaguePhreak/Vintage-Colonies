@@ -59,6 +59,11 @@ public class ColonyConfig
     /// </summary>
     public float NoShovelSlowdown = 3f;
     /// <summary>The Hunter skins any dead animal in its work area, whoever killed it (0.209.0, Aaron).</summary>
+    /// <summary>
+    /// The cook fills every slot of the pot for a bigger meal, using an ingredient twice, while this many more
+    /// slots' worth of it would still be left (0.209.11, Aaron). -1 turns it off.
+    /// </summary>
+    public int CookFullPotSpareMeals = 3;
     public bool HunterSkinsAnyKill = true;
     /// <summary>A dead animal the hunters did not kill is left alone this many seconds first, so a player can take their own kill.</summary>
     public int HunterLeavesKillsSeconds = 0;

@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Bigger meals first (0.209.11)
+
+The cook fills every slot of the pot, using an ingredient a second time if it has to, so settlers get the hearty and hefty meals. It only repeats an ingredient while plenty is left (`CookFullPotSpareMeals`, 3 more slots' worth). When food runs low it goes back to smaller meals.
+
 ## Stew fix, fire pits, old carcasses (0.209.10)
 
 - The cook makes pot meals again (stew, soup, porridge). The mod asked the game for recipes marked as food, a mark the game only puts on recipes that cook into an item, so the cook knew no pot meal at all.
