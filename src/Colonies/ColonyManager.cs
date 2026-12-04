@@ -275,6 +275,17 @@ public partial class ColonyManager : ModSystem
             // 0.209.8 (Aaron): the hunter takes dead animals at once; an old file kept a 2 minute wait.
             if (config.HunterLeavesKillsSeconds == 120) config.HunterLeavesKillsSeconds = 0;
         }
+        if (config.ConfigVersion < 22)
+        {
+            // 0.209.15 (Aaron): the Primitive Craftsman makes cobblestone from the Gatherer's stones too, so a start
+            // hut built with cobblestone does not wait for a Stonemason. The Stonemason keeps the finer stone work.
+            var fresh = new ColonyConfig();
+            foreach (var (map, fromNew) in new[] { (config.HutRecipeOutputs, fresh.HutRecipeOutputs), (config.MayorMakers, fresh.MayorMakers) })
+            {
+                if (map == null) continue;
+                map["craftsman"] = (map.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fromNew["craftsman"]).ToArray();
+            }
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

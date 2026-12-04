@@ -666,6 +666,33 @@ public partial class ColonyManager
         var old = ba.GetBlock(pos);
         if (old.Id == 0) return;
 
+        // A chest, basket or vessel that still holds things (0.209.15): breaking it spilled everything on the ground, so an
+        // upgrade that swaps a Warehouse's reed chests for storage vessels would have thrown the colony's stock on the
+        // floor. Its contents go to the Warehouse's other storage first, then the Builder's Hut; only what fits
+        // nowhere drops.
+        if (ba.GetBlockEntity(pos) is BlockEntityContainer holder && GetBuilding(colony, pos) == null && !holder.Inventory.Empty)
+        {
+            var targets = WarehouseContainers(colony).Cast<BlockEntityContainer>().Concat(HutStorage(colony, builderHut))
+                .Where(c => !c.Pos.Equals(pos)).ToList();
+            int moved = 0, left = 0;
+            foreach (var slot in holder.Inventory)
+            {
+                if (slot.Empty) continue;
+                var stack = slot.Itemstack!;
+                int had = stack.StackSize;
+                foreach (var to in targets)
+                {
+                    if (stack.StackSize <= 0) break;
+                    PutItems(to, stack);
+                }
+                moved += had - Math.Max(0, stack.StackSize);
+                left += Math.Max(0, stack.StackSize);
+                if (stack.StackSize <= 0) slot.Itemstack = null;
+                slot.MarkDirty();
+            }
+            sapi.Logger.Notification("[createacolony] [build] emptied {0} at {1} before replacing it: {2} items moved to storage, {3} had no room and dropped", old.Code, pos, moved, left);
+        }
+
         var drops = DropsOf(old, pos); // some blocks expect a player when dropping: those drop nothing
         BreakQuietly(pos);
 
