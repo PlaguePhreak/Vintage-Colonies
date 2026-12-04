@@ -299,6 +299,13 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
                 m.Weed(colony, hut, citizen, target);
                 break;
             case FieldWork.Water:
+                {
+                    // 0.209.7: the number the farmer went by, for the report.
+                    var soil = entity.World.BlockAccessor.GetBlockEntity(target) as Vintagestory.GameContent.BlockEntityFarmland
+                        ?? entity.World.BlockAccessor.GetBlockEntity(target.DownCopy()) as Vintagestory.GameContent.BlockEntityFarmland;
+                    m.Tally(citizen, "spots watered");
+                    m.Diary(citizen, $"watered soil at moisture {soil?.MoistureLevel ?? -1:0.0} (waters below {m.Config.FarmerWaterBelow:0.00})");
+                }
                 m.Water(colony, citizen, target, Hand);
                 break;
             case FieldWork.Sow:

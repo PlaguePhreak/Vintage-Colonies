@@ -65,6 +65,9 @@ public abstract class SettlerTaskBase : AiTaskBase
     Vec3d lastProgressPos = new();
     long lastProgressMs;
 
+    /// <summary>For the report (0.209.7): what last went wrong on this walk, and what became of the ladder search.</summary>
+    string? failWhy, ladderNote;
+
     enum LadderPhase { None, ToStart, Climbing }
     LadderPhase ladderPhase;
     LadderClimb? ladder;
@@ -133,6 +136,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         legTry = 0;
         swims = 0;
         swimLeg = false;
+        failWhy = ladderNote = null;
         EndLadder();
         triedLadders.Clear();
         ladderFalls = 0;
@@ -256,7 +260,12 @@ public abstract class SettlerTaskBase : AiTaskBase
         failureNoted = true;
         if (!CountsForWillpower || Citizen is not { } citizen) return;
         string result = HelpedWhenStuck ? manager.WalkFailed(Colony, citizen, entity, finalGoal, CanGiveUp) : "no way";
-        manager.NoteWalk(citizen, entity, TaskName, result, finalGoal);
+        // Why it failed, as far as the walk knows (0.209.7): what went wrong last, and a goal on another level.
+        int levels = (int)System.Math.Round(finalGoal.Y - entity.Pos.Y);
+        string detail = (failWhy != null ? " (" + failWhy : " (no reason noted")
+            + (System.Math.Abs(levels) >= 2 ? ", goal " + System.Math.Abs(levels) + (levels > 0 ? " up" : " down") + ", " + (ladderNote ?? "ladder not tried") : "") + ")";
+        manager.NoteWalk(citizen, entity, TaskName, result + detail, finalGoal);
+        manager.Tally(citizen, "walks failed");
     }
 
     void NoteArrival()
@@ -330,6 +339,15 @@ public abstract class SettlerTaskBase : AiTaskBase
         {
             if (!ladder!.Tick(entity, moveSpeed, out bool climbFailed)) return;
             if (climbFailed && (!ladder.Fell || ++ladderFalls > 1)) triedLadders.Add(ladder.Column);
+            // Every climb's end goes in the settler's counts, its diary and the log (0.209.7).
+            string climbEnd = ladder.Carried ? "carried to the far end" : ladder.Fell ? "fell" : climbFailed ? "failed" : "finished";
+            ladderNote = "climb " + climbEnd;
+            if (manager != null && Citizen is { } climber)
+            {
+                manager.Tally(climber, "climbs " + climbEnd);
+                manager.Diary(climber, $"climb {(ladder.Up ? "up" : "down")} the ladder at {ladder.Column}: {climbEnd}");
+                if (climbFailed || ladder.Carried) manager.Mod.Logger.Notification("[createacolony] [ladders] {0} at {1}: climb {2} the ladder at {3} {4}", climber.Name, entity.Pos.AsBlockPos, ladder.Up ? "up" : "down", ladder.Column, climbEnd);
+            }
             if (manager?.PathDebug == true && (climbFailed || ladder.Carried))
             {
                 manager.Mod.Logger.Notification("[pathing] settler {0} at {1}: the climb at {2} {3}", entity.EntityId, entity.Pos.AsBlockPos, ladder.Column,
@@ -394,6 +412,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         {
             pathTraverser.Stop();
             stuckReplans = System.Math.Max(stuckReplans, 1);
+            failWhy = "stopped moving on the way";
             if (ThroughDoor()) StartPath();
             else if (attempts < MaxPathAttempts) StartPath();
             else failed = true;
@@ -513,6 +532,7 @@ public abstract class SettlerTaskBase : AiTaskBase
             StartLeg();
             return;
         }
+        failWhy = "no path found";
         if (!onLeg && TryLadder()) return;
         failed = true;
         retryAtMs = entity.World.ElapsedMilliseconds + RetryDelayMs * (attempts - 1);
@@ -533,8 +553,19 @@ public abstract class SettlerTaskBase : AiTaskBase
             int have = manager.PackCount(citizen, ColonyManager.IsLadderStack);
             climb = manager.FindScaffoldSpot(colony, entity, goal, 4, have, triedLadders);
         }
-        if (climb == null) return false;
+        if (climb == null)
+        {
+            if (System.Math.Abs(goal.Y - entity.Pos.Y) >= 2)
+            {
+                ladderNote = "no ladder within " + System.Math.Max(2, manager.Config.LadderSearchRadius) + " blocks";
+                if (Citizen is { } seeker) manager.Tally(seeker, "ladder searches with none found");
+            }
+            else ladderNote = "ladder not tried, this stretch is level";
+            return false;
+        }
         ladder = climb;
+        ladderNote = "ladder at " + climb.Column + " tried";
+        if (Citizen is { } starter) manager.Tally(starter, "climbs started");
         if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] settler {0} at {1} climbs the ladder at {2} towards {3}", entity.EntityId, entity.Pos.AsBlockPos, climb.Column, goal.AsBlockPos);
         if (entity.Pos.SquareDistanceTo(climb.Start) < 0.8 * 0.8)
         {

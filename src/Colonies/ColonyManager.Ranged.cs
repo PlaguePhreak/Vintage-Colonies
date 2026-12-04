@@ -234,6 +234,8 @@ public partial class ColonyManager
         if (citizen.JobCode == Jobs.Hunter && !IsThreat(dead))
         {
             dead.WatchedAttributes.SetString(HuntedByAttr, colony.ColonyId);
+            Tally(citizen, "kills by bow or sling");
+            Diary(citizen, "killed " + CreatureName(dead) + " with a shot");
             if (colony.Buildings.Find(b => b.Type == BuildingTypes.Hunter && !b.Removing && citizen.WorkplacePos != null && b.HutPos.Equals(citizen.WorkplacePos)) is { } hunterHut)
                 AddStat(hunterHut, "kill:" + dead.Code.Path);
             return;

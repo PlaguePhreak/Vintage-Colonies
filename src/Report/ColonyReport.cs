@@ -40,6 +40,8 @@ public class ColonyReportSystem : ModSystem
     record LogLine(DateTime Time, EnumLogType Type, string Text);
 
     readonly LinkedList<LogLine> errors = new();
+    /// <summary>The mod's ordinary log lines (0.209.7): ladders, beds and the rest, newest last.</summary>
+    readonly LinkedList<LogLine> notes = new();
     readonly object errorsLock = new();
     ICoreAPI? api;
     ICoreServerAPI? sapi;
@@ -90,11 +92,21 @@ public class ColonyReportSystem : ModSystem
     void OnLogEntry(EnumLogType logType, string message, params object[] args)
     {
         if (writing) return;
-        if (logType != EnumLogType.Error && logType != EnumLogType.Fatal && logType != EnumLogType.Warning) return;
+        bool ordinary = logType == EnumLogType.Notification || logType == EnumLogType.Event;
+        if (!ordinary && logType != EnumLogType.Error && logType != EnumLogType.Fatal && logType != EnumLogType.Warning) return;
         string text;
         try { text = args == null || args.Length == 0 ? message : string.Format(message, args); }
         catch { text = message; }
         if (text == null || text.IndexOf("createacolony", StringComparison.OrdinalIgnoreCase) < 0) return;
+        if (ordinary)
+        {
+            lock (errorsLock)
+            {
+                notes.AddLast(new LogLine(DateTime.Now, logType, text));
+                while (notes.Count > MaxErrors) notes.RemoveFirst();
+            }
+            return;
+        }
         lock (errorsLock)
         {
             errors.AddLast(new LogLine(DateTime.Now, logType, text));
@@ -132,17 +144,19 @@ public class ColonyReportSystem : ModSystem
     }
 
     /// <summary>
-    /// The Town Hall's Auto report switch (0.204.0): while any colony has it on, saves a report of those colonies every
-    /// Config.TimedReportMinutes, named "-timed", with no chat message, and keeps only the newest Config.TimedReportsKept.
+    /// Saves a report of every colony every Config.TimedReportMinutes (0.209.7; before, only colonies with the Town
+    /// Hall's Auto report switch on), named "-timed", with no chat message, and keeps only the newest
+    /// Config.TimedReportsKept. 0 minutes turns it off.
     /// </summary>
     void CheckTimedReport()
     {
         if (writing || sapi == null) return;
         var manager = sapi.ModLoader.GetModSystem<ColonyManager>();
         if (manager == null) return;
+        if (manager.Config.TimedReportMinutes <= 0) return;
         double minutes = Math.Max(1, manager.Config.TimedReportMinutes);
         if ((DateTime.Now - lastTimedReport).TotalMinutes < minutes) return;
-        var colonies = AllColonies(manager).Where(c => c.AutoReport).ToList();
+        var colonies = AllColonies(manager);
         if (colonies.Count == 0) { lastTimedReport = DateTime.Now; return; }
         lastTimedReport = DateTime.Now;
         try
@@ -229,6 +243,13 @@ public class ColonyReportSystem : ModSystem
             });
 
             if (colonies.Count == 0) sb.AppendLine("\nNo colony here. Stand inside your colony, or use /colony report all.");
+            Section(sb, "Settings that differ from the defaults", () =>
+            {
+                var lines = ChangedSettings(manager.Config);
+                if (lines.Count == 0) sb.AppendLine("None.");
+                foreach (var line in lines) sb.AppendLine("- " + line);
+            });
+
             foreach (var colony in colonies) WriteColony(sb, api, manager, colony);
 
             Section(sb, "Recent mod errors and warnings (this session, newest last)", () =>
@@ -238,6 +259,14 @@ public class ColonyReportSystem : ModSystem
                 if (copy.Count == 0) sb.AppendLine("None.");
                 foreach (var e in copy) sb.AppendLine($"[{e.Time:HH:mm:ss}] {e.Type}: {e.Text}");
             });
+
+            Section(sb, "Recent mod notes (this session, newest last)", () =>
+            {
+                List<LogLine> copy;
+                lock (errorsLock) copy = notes.ToList();
+                if (copy.Count == 0) sb.AppendLine("None.");
+                foreach (var e in copy) sb.AppendLine($"[{e.Time:HH:mm:ss}] {e.Text}");
+            });
         }
         finally { writing = false; }
 
@@ -245,7 +274,35 @@ public class ColonyReportSystem : ModSystem
         baseName = "report-" + Stamp() + suffix;
         string path = Path.Combine(ReportFolder, baseName + ".txt");
         File.WriteAllText(path, sb.ToString());
+        // The newest report under one fixed name too (0.209.7), so it is found without looking for the date.
+        try { File.WriteAllText(Path.Combine(ReportFolder, "report-latest.txt"), sb.ToString()); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
         return path;
+    }
+
+    /// <summary>Every simple setting whose value is not the mod's default, as "Name = value (default x)".</summary>
+    static List<string> ChangedSettings(ColonyConfig config)
+    {
+        var lines = new List<string>();
+        var fresh = new ColonyConfig();
+        static string? Show(object? v) => v switch
+        {
+            null => "none",
+            string s => s,
+            bool or int or long or float or double or Enum => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture),
+            string[] a => "[" + string.Join(", ", a) + "]",
+            _ => null
+        };
+        foreach (var f in typeof(ColonyConfig).GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            string? now, def;
+            try { now = Show(f.GetValue(config)); def = Show(f.GetValue(fresh)); } catch { continue; }
+            if (now == null || def == null || now == def || f.Name == "ConfigVersion") continue;
+            if (now.Length > 200) now = now.Substring(0, 200) + "...";
+            if (def.Length > 200) def = def.Substring(0, 200) + "...";
+            lines.Add($"{f.Name} = {now} (default {def})");
+        }
+        return lines;
     }
 
     static void Section(StringBuilder sb, string title, Action body)
@@ -350,6 +407,9 @@ public class ColonyReportSystem : ModSystem
                         sb.AppendLine($"    Walk, day {note.Hours / api.World.Calendar.HoursPerDay:0.00}: {note.Task}, {note.Result}"
                             + $", from {note.At.ToLocalPosition(api)}" + (note.Goal != null ? $" to {note.Goal.ToLocalPosition(api)}" : "") + (note.Times > 1 ? $", {note.Times} times" : ""));
                     }
+                    if (manager.TallyLine(c.CitizenId) is { } counts) sb.AppendLine("    Counts (since the game started): " + counts);
+                    foreach (var d in manager.DiaryOf(c.CitizenId))
+                        sb.AppendLine($"    Diary, day {d.Hours / api.World.Calendar.HoursPerDay:0.00}: {d.Text}" + (d.Times > 1 ? $" ({d.Times} times)" : ""));
                     foreach (var (goal, until) in manager.GivenUpGoals(c.CitizenId)) sb.AppendLine($"    Gave up on {goal.ToLocalPosition(api)} until day {until:0.0}");
                     if (manager.OffLimitsZone(c.CitizenId) is { } zone) sb.AppendLine($"    Off limits: around {zone.At.ToLocalPosition(api)} until day {zone.UntilDays:0.0}");
                 }

@@ -12,6 +12,20 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## More detail in the report (0.209.7)
+
+`/colony report` now says much more, so a bug can be found from the file alone.
+
+- Each settler has a diary: the last 30 things it changed to doing, with the day and how many times in a row.
+- Each settler has counts since the game started: shots, blows, kills, arrows picked up, climbs, failed walks, spots watered.
+- A failed walk says why (stuck, no way, how far up or down the goal was, and what happened with ladders).
+- Every ladder climb is written to the log: started, finished, carried to the end, or failed, with the place.
+- Beds: the log says where the Mayor put each spare bed, who took which bed, and when a settler was jumped home.
+- A list of every setting that differs from the mod's default.
+- The mod's last 200 ordinary log lines, next to the errors and warnings.
+- The newest report is also saved as `report-latest.txt`.
+- The mod saves a report of every colony every 15 minutes on its own (`TimedReportMinutes`, 0 turns it off). It keeps the newest 48.
+
 ## Hunter stays on one animal (0.209.6)
 
 A Hunter chases one animal for 150 seconds (`HunterChaseSeconds`), and every hit or shot starts the count again, so a wounded animal is not let go. An animal that hurts the Hunter is hunted at once, even one it had let go. An armed Hunter always fights back, guard near or not. Old settings files are updated (chase 45 to 150 seconds, farmer watering 0.3 to 0.5).

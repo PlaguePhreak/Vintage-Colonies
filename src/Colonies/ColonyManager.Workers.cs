@@ -133,6 +133,7 @@ public partial class ColonyManager
     /// <summary>Notes a worker's status along with the job it belongs to.</summary>
     public void SetWorkerStatus(CitizenRecord citizen, string status)
     {
+        if (!WorkerStatus.TryGetValue(citizen.CitizenId, out var before) || before != status) Diary(citizen, "status: " + status);
         WorkerStatus[citizen.CitizenId] = status;
         WorkerStatusJob[citizen.CitizenId] = citizen.JobCode;
     }

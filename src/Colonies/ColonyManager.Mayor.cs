@@ -760,6 +760,7 @@ public partial class ColonyManager
             if (TakeItems(new[] { chest }, st => st.Block is BlockBed && st.Block.FirstCodePart(1) == sample.FirstCodePart(1), 1) == null) return false;
             ba.SetBlock(feet.BlockId, pos);
             ba.SetBlock(head.BlockId, headPos);
+            Mod.Logger.Notification("[createacolony] [beds] {0} put a spare bed down, feet at {1}, head at {2}; the ground at the Town Hall is at Y {3}", mayor.Name, pos, headPos, colony.TownHallPos.Y);
             LogEvent(colony, "event-mayor-placed", mayor.Name, sample.GetPlacedBlockName(sapi.World, pos), Lang.Get("createacolony:mayor-why-spare-bed"));
             return true;
         }

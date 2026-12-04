@@ -265,6 +265,11 @@ public partial class ColonyManager : ModSystem
             // An old file kept the farmer's watering at 30% moisture (the default has been 50% since 0.98.0).
             if (config.FarmerWaterBelow == 0.3f) config.FarmerWaterBelow = 0.5f;
         }
+        if (config.ConfigVersion < 20)
+        {
+            // 0.209.7 (Aaron): a report of every colony every 15 minutes; an old file kept 30.
+            if (config.TimedReportMinutes == 30) config.TimedReportMinutes = 15;
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 
@@ -306,6 +311,11 @@ public partial class ColonyManager : ModSystem
             if (own == null && ba.GetChunkAtBlockPos(citizen.HomeBedPos) == null) return citizen.HomeBedPos;
         }
 
+        if (citizen.HomeBedPos != null)
+        {
+            Mod.Logger.Notification("[createacolony] [beds] {0}'s bed at {1} is gone, looking for another", citizen.Name, citizen.HomeBedPos);
+            Diary(citizen, "bed at " + citizen.HomeBedPos + " is gone");
+        }
         citizen.HomeBedPos = null;
         var taken = BedsTaken(colony);
         var family = (PartnerOf(colony, citizen) is { Alive: true } partner ? new[] { partner } : Array.Empty<CitizenRecord>())
@@ -325,6 +335,8 @@ public partial class ColonyManager : ModSystem
             .FirstOrDefault();
         if (free == null) return null;
 
+        Mod.Logger.Notification("[createacolony] [beds] {0} takes the bed at {1}", citizen.Name, free.Pos);
+        Diary(citizen, "took the bed at " + free.Pos);
         citizen.HomeBedPos = free.Pos.Copy();
         SaveColony(colony);
         return citizen.HomeBedPos;

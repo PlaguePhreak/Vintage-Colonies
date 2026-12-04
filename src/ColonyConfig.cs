@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 19;
+    public const int CurrentConfigVersion = 20;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -24,8 +24,8 @@ public class ColonyConfig
 
     public int MaxConcurrentPathRequestsPerColony = 4;
 
-    /// <summary>The Town Hall's Auto report switch (0.204.0): minutes between timed reports. Set 1 for a quick test.</summary>
-    public double TimedReportMinutes = 30;
+    /// <summary>Minutes between the reports the mod saves on its own (0.209.7: every colony, every 15 minutes; 0 turns them off). Set 1 for a quick test.</summary>
+    public double TimedReportMinutes = 15;
     /// <summary>How many timed reports to keep; older "-timed" reports are deleted. Other reports are never deleted.</summary>
     public int TimedReportsKept = 48;
 

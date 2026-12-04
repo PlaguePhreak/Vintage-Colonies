@@ -91,7 +91,8 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (now < nextLookMs) return false;
         nextLookMs = now + 1000;
         if (Colony is not { } colony || Citizen?.WorkplacePos is not { } at || manager!.GetBuilding(colony, at) is not { } hut) return false;
-        if (manager.FindPrey(colony, hut, entity.Pos.XYZ, LetGo, manager.FarTripRadius(hut)) == null) return false;
+        if (manager.FindPrey(colony, hut, entity.Pos.XYZ, LetGo, manager.FarTripRadius(hut)) is not { } seen) return false;
+        if (Citizen is { } me) manager.Diary(me, "stopped the far trip for " + seen.GetName());
         travelling = false;
         return true;
     }
@@ -245,6 +246,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             {
                 preyId = attacker.EntityId;
                 chaseStartMs = now;
+                m.Diary(citizen, "turned on " + attacker.GetName() + ", which hurt it");
             }
         }
         var prey = entity.World.GetEntityById(preyId);
@@ -319,11 +321,14 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             }
             preyId = prey.EntityId;
             chaseStartMs = now;
+            m.Diary(citizen, $"picked {prey.GetName()} to hunt, {(int)entity.Pos.DistanceTo(prey.Pos.XYZ)} blocks away");
         }
         if (now - chaseStartMs > m.Config.HunterChaseSeconds * 1000)
         {
             // It got away: leave it be for a while.
             letGo[preyId] = now + LetGoMs;
+            m.Diary(citizen, $"let {prey.GetName()} go: not hit or shot for {(int)m.Config.HunterChaseSeconds} seconds, it was {(int)entity.Pos.DistanceTo(prey.Pos.XYZ)} blocks away");
+            m.Tally(citizen, "animals let go");
             preyId = 0;
             SetStatus("hunter-lost");
             return false;
@@ -377,7 +382,15 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (collecting)
         {
             collecting = false;
-            if (entity.World.GetEntityById(ammoId) is { } loose && !m.PickUpAmmo(colony, citizen, entity, loose)) unreachableAmmo.Add(ammoId);
+            if (entity.World.GetEntityById(ammoId) is { } loose)
+            {
+                if (m.PickUpAmmo(colony, citizen, entity, loose)) m.Tally(citizen, "arrows picked up");
+                else
+                {
+                    unreachableAmmo.Add(ammoId);
+                    m.Tally(citizen, "arrows not reached");
+                }
+            }
             return;
         }
         if (travelling)
@@ -416,7 +429,13 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         {
             // One arrow or stone, as the guards shoot. A kill is counted when the shot lands (ColonyManager.OnShotKill).
             if (!e.Alive || entity.Pos.DistanceTo(e.Pos.XYZ) > workRange + 4) return;
-            if (m.Shoot(colony, citizen, entity, bowHand, e)) chaseStartMs = entity.World.ElapsedMilliseconds;
+            if (m.Shoot(colony, citizen, entity, bowHand, e))
+            {
+                chaseStartMs = entity.World.ElapsedMilliseconds;
+                m.Tally(citizen, "shots fired");
+                m.Diary(citizen, $"shot at {e.GetName()} from {(int)entity.Pos.DistanceTo(e.Pos.XYZ)} blocks, {m.AmmoCount(citizen, held)} left");
+            }
+            else m.Diary(citizen, "wanted to shoot but had nothing to shoot");
             SyncHand();
             return;
         }
@@ -424,7 +443,13 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (!e.Alive || entity.Pos.DistanceTo(e.Pos.XYZ) > workRange + 1) return;
         entity.Pos.Yaw = (float)System.Math.Atan2(e.Pos.X - entity.Pos.X, e.Pos.Z - entity.Pos.Z);
         // Every blow starts the chase count again, so a wounded animal is not let go (0.209.6, Aaron).
-        m.HunterStrike(colony, citizen, hut, entity, e);
+        bool killed = m.HunterStrike(colony, citizen, hut, entity, e);
+        m.Tally(citizen, "blows struck");
+        if (killed)
+        {
+            m.Tally(citizen, "kills by hand");
+            m.Diary(citizen, "killed " + e.GetName() + " with " + (Hand?.Itemstack?.GetName() ?? "bare hands"));
+        }
         chaseStartMs = entity.World.ElapsedMilliseconds;
         SyncHand();
     }

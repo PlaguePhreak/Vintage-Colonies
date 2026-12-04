@@ -162,6 +162,8 @@ public partial class ColonyManager
         WorkerStatus.Remove(citizen.CitizenId);
         citizen.LastSeenPos = spot.Clone();
         Mod.Logger.Notification("[createacolony] {0} was lost at {1} and was brought home to {2}", citizen.Name, lostAt.AsBlockPos, spot.AsBlockPos);
+        Diary(citizen, $"was lost at {lostAt.AsBlockPos} and was jumped home to {spot.AsBlockPos}");
+        Tally(citizen, "jumped home when lost");
         LogEvent(colony, "event-lost-home", citizen.Name);
         MarkDirty(colony);
         return spot;
