@@ -188,6 +188,8 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.SetMarkerGroup or ColonyAction.RemoveMarkers or ColonyAction.MarkRemovedAgain => MarkerAction(colony, role, packet),
             ColonyAction.RemoveMarker => RemoveMapMarker(colony, role, packet),
             ColonyAction.SetGatherMode => SetGatherMode(colony, role, packet),
+            ColonyAction.SendNestParty => NestParty(colony, role, packet, send: true),
+            ColonyAction.RecallNestParty => NestParty(colony, role, packet, send: false),
             ColonyAction.SetExploreMode => role < ColonyRole.Officer ? "createacolony:denied-officer"
                 : colony.Buildings.Find(b => b.BuildingId == packet.BuildingId) is { } explorerHut ? Manager.SetExploreMode(colony, explorerHut, packet.Text) : "createacolony:bad-building",
             ColonyAction.WelcomeVisitor or ColonyAction.TurnAwayVisitor => VisitorAction(colony, role, packet),
@@ -624,6 +626,19 @@ public partial class ColonyNetwork : ModSystem
         building.MarkersOff.Remove(group);
         if (packet.Text[(sep + 1)..] == "0") building.MarkersOff.Add(group);
         return null;
+    }
+
+    /// <summary>The Barracks' Military plan: send guards to a locust nest site ("siteId:guards"), or call them back ("siteId").</summary>
+    string? NestParty(Colony colony, ColonyRole role, ColonyActionPacket packet, bool send)
+    {
+        if (role < ColonyRole.Officer) return "createacolony:denied-officer";
+        var building = colony.Buildings.Find(b => b.BuildingId == packet.BuildingId);
+        if (building == null || building.Type != BuildingTypes.Barracks) return "createacolony:bad-building";
+        var parts = packet.Text.Split(':');
+        if (!int.TryParse(parts[0], out int siteId)) return "createacolony:nest-gone";
+        if (!send) return Manager.RecallNestParty(colony, siteId);
+        int guards = parts.Length > 1 && int.TryParse(parts[1], out int g) ? g : 0;
+        return Manager.SendNestParty(colony, building, siteId, guards);
     }
 
     /// <summary>The Gatherer's Hut's choice of picking, looking around, or both.</summary>

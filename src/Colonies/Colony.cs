@@ -786,6 +786,35 @@ public class OreSite
     public bool Unread => Ores.Count == 0 && HintOre.Length > 0;
 }
 
+public static class NestStates
+{
+    public const int Found = 0;
+    /// <summary>A party is out to clear it.</summary>
+    public const int Out = 1;
+    public const int Cleared = 2;
+    /// <summary>The party failed; it goes again after RetryTotalDays, once healed.</summary>
+    public const int Failed = 3;
+}
+
+/// <summary>A place with locust nests the cave explorer found (ColonyManager.Nests.cs).</summary>
+[ProtoContract]
+public class NestSite
+{
+    [ProtoMember(1)] public int SiteId;
+    [ProtoMember(2)] public BlockPos Pos = new BlockPos(0);
+    /// <summary>The most nests seen there at once.</summary>
+    [ProtoMember(3)] public int Nests;
+    [ProtoMember(4)] public int State;
+    /// <summary>CitizenIds of the guards sent.</summary>
+    [ProtoMember(5)] public List<int> Party = new();
+    [ProtoMember(6)] public double FoundTotalDays;
+    [ProtoMember(7)] public double SentTotalDays;
+    [ProtoMember(8)] public double RetryTotalDays;
+    [ProtoMember(9)] public double ClearedTotalDays;
+    [ProtoMember(10)] public int Tries;
+    [ProtoMember(11)] public int Broken;
+}
+
 /// <summary>A spot where ore bits lay on the ground ("nativecopper"), so a deposit is likely right below.</summary>
 [ProtoContract]
 public class OreHint
@@ -1018,6 +1047,9 @@ public class Colony
     [ProtoMember(90)] public List<Building> DerelictMines = new();
     /// <summary>Where the gatherer picked up ore bits: likely a deposit below, for the prospectors to check.</summary>
     [ProtoMember(91)] public List<OreHint> OreHints = new();
+    /// <summary>Locust nests the cave explorer found, and the parties sent to clear them (ColonyManager.Nests.cs).</summary>
+    [ProtoMember(6200)] public List<NestSite> NestSites = new();
+    [ProtoMember(6201)] public int NextNestSiteId;
     /// <summary>The Bailiff tab (ColonyManager.Bailiff.cs): what the bailiff does with wanderers (BailiffWanderers), whether
     /// they give jobless settlers work, and whether they collect rent. 110-119 are the bailiff's.</summary>
     [ProtoMember(110, IsRequired = true)] public int WandererRule = BailiffWanderers.IfBed;

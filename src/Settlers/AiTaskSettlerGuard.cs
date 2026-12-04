@@ -30,7 +30,9 @@ public class AiTaskSettlerGuard : SettlerTaskBase
     const float HoldDistance = 3f;
     const float SwingSeconds = 0.6f;
 
-    enum Mode { Idle, Fight, Follow, Post, FetchGear, Hold, Patrol, Bodyguard, Retreat, Rally, Collect }
+    enum Mode { Idle, Fight, Follow, Post, FetchGear, Hold, Patrol, Bodyguard, Retreat, Rally, Collect, Party }
+    NestSite? partySite;
+    Vec3d? partyGoal;
 
     /// <summary>The bow or sling in a fight (0.178.0); shooting happens only while shootReady.</summary>
     readonly RangedShooter shooter = new();
@@ -100,6 +102,7 @@ public class AiTaskSettlerGuard : SettlerTaskBase
                 if (mode == Mode.FetchGear) TakeGear(colony, citizen);
                 if (mode == Mode.Patrol) ReachedPatrolPoint(colony);
                 if (mode == Mode.Collect) ReachedAmmo(colony, citizen, failed);
+                if (mode == Mode.Party && failed && partyGoal != null) manager!.PartyCannotReach(citizen, partyGoal);
             }
             else
             {
@@ -142,16 +145,19 @@ public class AiTaskSettlerGuard : SettlerTaskBase
 
         // Who or what the guard looks after, and how far around it monsters are fought. A raised Rally Banner
         // that calls this guard's post comes first.
-        var rallier = m.RallyFor(colony, tower, entity);
-        EntityPlayer? player = rallier ?? (tower?.GuardTask == GuardTasks.Follow ? m.FollowedPlayer(tower) : null);
+        // Sent to clear locust nests (ColonyManager.Nests.cs): that comes before the post's own task.
+        partySite = m.PartySiteFor(colony, citizen);
+        var rallier = partySite != null ? null : m.RallyFor(colony, tower, entity);
+        EntityPlayer? player = rallier ?? (partySite == null && tower?.GuardTask == GuardTasks.Follow ? m.FollowedPlayer(tower) : null);
         // A tower on Patrol mine sends its guard with the miner of the mine that took it on its Guards tab.
-        CitizenRecord? escorted = rallier != null ? null : tower == null ? m.EscortedBy(colony, citizen)
+        CitizenRecord? escorted = rallier != null || partySite != null ? null : tower == null ? m.EscortedBy(colony, citizen)
             : tower.GuardTask == GuardTasks.PatrolMine ? m.MinerGuardedBy(colony, citizen) : null;
         protectee = player ?? (escorted == null ? null : entity.World.GetEntityById(escorted.EntityId));
         Vec3d center;
         float radius = m.Config.GuardThreatRadius;
         float farther = m.TraitAdd(citizen, "guardRange"); // Sharp-eyed
-        if (protectee != null) center = protectee.Pos.XYZ;
+        if (partySite != null) center = entity.Pos.XYZ;
+        else if (protectee != null) center = protectee.Pos.XYZ;
         else if (tower == null) center = colony.TownHallPos.ToVec3d().Add(0.5, 0, 0.5);
         else if (tower.GuardTask == GuardTasks.Patrol) center = entity.Pos.XYZ;
         else
@@ -205,6 +211,14 @@ public class AiTaskSettlerGuard : SettlerTaskBase
         var bow = citizen.GuardRanged ? m.BestRanged(citizen, Hand?.Itemstack) : null;
         if (bow != null) Hold(colony, citizen, bow);
         else HoldBestWeapon(colony, citizen);
+
+        if (partySite != null)
+        {
+            mode = Mode.Party;
+            partyGoal = m.PartyStep(colony, citizen, entity, partySite);
+            if (partyGoal != null) Walk(partyGoal, 2f);
+            return;
+        }
 
         // A quiet moment: pick up arrows from the fight, then a better weapon, armor or shield. An escort stays with its worker instead.
         if (escorted == null && player == null)
@@ -476,6 +490,7 @@ public class AiTaskSettlerGuard : SettlerTaskBase
             Mode.Fight => Lang.Get(answeringAlarm ? "createacolony:activity-guard-alarm" : "createacolony:activity-guard-fight", threat?.GetName() ?? ""),
             Mode.Rally => Lang.Get("createacolony:activity-guard-rally", protectee?.GetName() ?? ""),
             Mode.Collect => Lang.Get("createacolony:activity-guard-arrows"),
+            Mode.Party => Lang.Get(partyGoal != null && partySite != null && entity.Pos.AsBlockPos.DistanceTo(partySite.Pos) > 32 ? "createacolony:activity-guard-party-going" : "createacolony:activity-guard-party"),
             Mode.Follow => Lang.Get("createacolony:activity-guard-escort", (m.EscortedBy(colony, citizen) ?? m.MinerGuardedBy(colony, citizen))?.Name ?? ""),
             Mode.FetchGear => Lang.Get("createacolony:activity-guard-gear"),
             Mode.Hold => Lang.Get("createacolony:activity-guard-hold"),

@@ -518,6 +518,10 @@ public class HutSnapshot
     [ProtoMember(134)] public string GatherMode = "";
     /// <summary>An Explorer's Hut: land or caves (ExploreModes), and how many caves it knows and has finished; empty for other huts.</summary>
     [ProtoMember(4920)] public string ExploreMode = "";
+    /// <summary>A Barracks: the Military plan (locust nest sites) and how many guards are free to send.</summary>
+    [ProtoMember(4923)] public bool IsBarracks;
+    [ProtoMember(4924)] public List<NestSiteView> NestSites = new();
+    [ProtoMember(4925)] public int FreeGuards;
     [ProtoMember(4921)] public int CavesKnown;
     [ProtoMember(4922)] public int CavesDone;
     /// <summary>A Gatherer's Hut: its collecting order (ColonyManager.GatherCategories), for the Priorities tab; empty for other huts.</summary>
@@ -1082,6 +1086,10 @@ public enum ColonyAction
     SetGatherMode = 124,
     /// <summary>An Explorer's Hut: Text is the ExploreModes value (land or caves).</summary>
     SetExploreMode = 125,
+    /// <summary>Barracks, Military plan: sends guards to a locust nest site; Text is "siteId:guards".</summary>
+    SendNestParty = 126,
+    /// <summary>Barracks, Military plan: calls the party of the nest site with id Text home.</summary>
+    RecallNestParty = 127,
     /// <summary>Colony militia switches (officers); Text is "1" or "0".</summary>
     SetSelfDefence = 140,
     SetSupportAllies = 141,
@@ -1244,6 +1252,19 @@ public class PlacementSnapshot
 }
 
 /// <summary>A change requested from the Town Hall window. The server checks permissions before applying it.</summary>
+/// <summary>A locust nest site on the Barracks' Military plan.</summary>
+[ProtoContract]
+public class NestSiteView
+{
+    [ProtoMember(1)] public int SiteId;
+    [ProtoMember(2)] public int X;
+    [ProtoMember(3)] public int Y;
+    [ProtoMember(4)] public int Z;
+    [ProtoMember(5)] public int Nests;
+    [ProtoMember(6)] public int State;
+    [ProtoMember(7)] public int Party;
+}
+
 [ProtoContract]
 public class ColonyActionPacket
 {

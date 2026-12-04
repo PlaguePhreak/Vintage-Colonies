@@ -177,6 +177,14 @@ public partial class ColonyNetwork
 
         if (!ColonyManager.IsGuardPost(building.Type)) return;
         snapshot.IsGuardTower = true;
+        if (building.Type == BuildingTypes.Barracks)
+        {
+            snapshot.IsBarracks = true;
+            snapshot.FreeGuards = Manager.FreePartyGuards(colony).Count;
+            int sx = sapi.World.DefaultSpawnPosition.AsBlockPos.X, sz = sapi.World.DefaultSpawnPosition.AsBlockPos.Z;
+            snapshot.NestSites = colony.NestSites.OrderBy(s => s.State == NestStates.Cleared ? 1 : 0).ThenByDescending(s => s.FoundTotalDays).Take(8)
+                .Select(s => new NestSiteView { SiteId = s.SiteId, X = s.Pos.X - sx, Y = s.Pos.Y, Z = s.Pos.Z - sz, Nests = s.Nests, State = s.State, Party = s.Party.Count }).ToList();
+        }
         snapshot.GuardTask = building.GuardTask;
         snapshot.GuardSpot = building.GuardSpot?.Copy();
         snapshot.PatrolManual = building.PatrolManual;

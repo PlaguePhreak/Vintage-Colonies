@@ -226,6 +226,8 @@ public partial class ColonyManager
         var pos = new BlockPos(at.dimension);
         var side = new BlockPos(at.dimension);
         bool torchNear = false;
+        int nests = 0;
+        BlockPos? firstNest = null;
         int torchReach = Math.Max(2, Config.CaveTorchSpacing);
         for (int dx = -radius; dx <= radius; dx++)
         for (int dz = -radius; dz <= radius; dz++)
@@ -237,6 +239,12 @@ public partial class ColonyManager
             if (block.Id == 0) continue;
             if (IsTorch(block) && block.LightHsv[2] > 0 && dx * dx + dy * dy + dz * dz < torchReach * torchReach) torchNear = true;
             if (IsRuinBlock(block)) AddMarker(colony, hut, "landmark-ruins", pos.ToVec3d().Add(0.5, 0.5, 0.5));
+            if (IsLocustNest(block))
+            {
+                nests++;
+                firstNest ??= pos.Copy();
+                continue;
+            }
             if (block.BlockMaterial != EnumBlockMaterial.Ore || Map.MarkerSubjects.OreKey(block) is not { } ore) continue;
             foreach (var face in BlockFacing.ALLFACES)
             {
@@ -246,6 +254,7 @@ public partial class ColonyManager
                 break;
             }
         }
+        if (firstNest != null) NoteNests(colony, hut, firstNest, nests);
         if (!torchNear && HangCaveTorch(colony, citizen, at)) AddStat(hut, "cave-torches");
         AddStat(hut, "cave-looks");
         MarkDirty(colony);

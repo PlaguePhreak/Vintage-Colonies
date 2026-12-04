@@ -53,7 +53,7 @@ public partial class ColonyManager
         ColonyAction.SetWorkRadius or ColonyAction.SetEscort or ColonyAction.SetCollectBerries or ColonyAction.SetKeepLastColony or ColonyAction.SetPotteryKeep
             or ColonyAction.SetKitchenKeep or ColonyAction.SetCraftKeep or ColonyAction.SetRecipeKeep or ColonyAction.TeachRecipe or ColonyAction.ForgetRecipe
             or ColonyAction.SetMineOre or ColonyAction.SetMineProspected or ColonyAction.NewMine or (>= ColonyAction.SetMineLevel and <= ColonyAction.UnassignMineGuard)
-            or ColonyAction.SetMarkerGroup or ColonyAction.RemoveMarkers or ColonyAction.RemoveMarker or ColonyAction.MarkRemovedAgain or ColonyAction.SetGatherMode or ColonyAction.SetExploreMode
+            or ColonyAction.SetMarkerGroup or ColonyAction.RemoveMarkers or ColonyAction.RemoveMarker or ColonyAction.MarkRemovedAgain or ColonyAction.SetGatherMode or ColonyAction.SetExploreMode or ColonyAction.SendNestParty or ColonyAction.RecallNestParty
             or ColonyAction.SetCollect or ColonyAction.RenameBuilding or ColonyAction.LinkMineHut or ColonyAction.UnlinkMineHut => RankPerm.HutSettings,
         ColonyAction.Rename or ColonyAction.SetAnyWoodOrStone or ColonyAction.SetColonyBanner or ColonyAction.ReplaceBanners or ColonyAction.SetBannerOnNew
             or ColonyAction.SetSelfDefence or ColonyAction.SetSupportAllies or ColonyAction.SetRaidMode or ColonyAction.SetRaidSize or ColonyAction.StartRaid

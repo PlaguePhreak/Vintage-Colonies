@@ -49,6 +49,9 @@ public partial class GuiDialogHut : GuiDialog
     const int PrioritiesTab = 25;
     /// <summary>A Church's Church tab: Faith, services, the tithe and what the church spends it on.</summary>
     const int ChurchTab = 26;
+    /// <summary>A Barracks' Military plan tab: locust nest sites and the parties sent to them.</summary>
+    const int MilitaryTab = 60;
+    readonly Dictionary<int, int> partySizes = new();
     const int OreRowsPerPage = 6;
     const double OreRowHeight = 44;
     /// <summary>Households shown per page of a Residence's Residents tab.</summary>
@@ -131,6 +134,7 @@ public partial class GuiDialogHut : GuiDialog
         if (snapshot.IsQuarry) tabs.Add((QuarryTab, "tab-quarry"));
         if (snapshot.MarkerGroups.Count > 0) tabs.Add((MarkersTab, "tab-markers"));
         if (snapshot.CollectKeys.Count > 0) tabs.Add((CollectTab, "tab-collect"));
+        if (snapshot.IsBarracks) tabs.Add((MilitaryTab, "tab-military"));
         if (snapshot.IsGuardTower) tabs.AddRange(new[] { (ToolsTab, "tab-tools"), (HostilesTab, "tab-hostiles") });
         // The shared tabs.
         if (snapshot.IsGuardTower || snapshot.IsMiner) tabs.Add((SettingsTab, "tab-settings"));
@@ -187,6 +191,7 @@ public partial class GuiDialogHut : GuiDialog
             case OreTab: ComposeOre(composer); break;
             case QuarryTab: ComposeQuarry(composer); break;
             case MarkersTab: ComposeMarkers(composer); break;
+            case MilitaryTab: ComposeMilitary(composer); break;
             case CollectTab: ComposeCollect(composer); break;
             case ToolsTab: ComposeTools(composer); break;
             case HostilesTab: ComposeHostiles(composer); break;
@@ -881,6 +886,43 @@ public partial class GuiDialogHut : GuiDialog
                 composer.AddStaticText(name + ": " + Lang.Get(on ? "createacolony:on" : "createacolony:off"), GuiKit.Body(), ElementBounds.Fixed(0, y + 5, Width, 25));
             }
             y += 34;
+        }
+    }
+
+    /// <summary>
+    /// The Military plan tab of a Barracks: the locust nest sites the cave explorer found. For each one waiting,
+    /// an officer picks how many guards go (two per nest is suggested) and sends them.
+    /// </summary>
+    void ComposeMilitary(GuiComposer composer)
+    {
+        int id = BuildingId;
+        double y = composer.Section(Lang.Get("createacolony:military-title"), 30, Width);
+        y = composer.Text(Lang.Get("createacolony:military-hint", snapshot.FreeGuards), GuiKit.Muted(), 0, y, Width, 10);
+        if (snapshot.NestSites.Count == 0)
+        {
+            composer.Text(Lang.Get("createacolony:military-none"), GuiKit.Body(), 0, y, Width, 8);
+            return;
+        }
+        foreach (var site in snapshot.NestSites)
+        {
+            int siteId = site.SiteId;
+            composer.AddStaticText(Lang.Get("createacolony:military-site", Math.Max(1, site.Nests), site.X, site.Y, site.Z), GuiKit.Body(), ElementBounds.Fixed(0, y, Width, 22));
+            y += 22;
+            composer.AddStaticText(Lang.Get("createacolony:military-state-" + site.State, site.Party), GuiKit.Muted(), ElementBounds.Fixed(0, y + 5, 300, 22));
+            if (Officer && site.State == NestStates.Found)
+            {
+                int size = partySizes.TryGetValue(siteId, out int chosen) ? chosen : Math.Max(1, site.Nests) * 2;
+                size = Math.Max(1, size);
+                composer
+                    .AddSmallButton("-", () => { partySizes[siteId] = Math.Max(1, size - 1); Compose(); return true; }, ElementBounds.Fixed(Width - 250, y, 30, 28))
+                    .AddSmallButton(Lang.Get("createacolony:military-send", size), () => SendText(ColonyAction.SendNestParty, id, siteId + ":" + size), ElementBounds.Fixed(Width - 214, y, 140, 28))
+                    .AddSmallButton("+", () => { partySizes[siteId] = size + 1; Compose(); return true; }, ElementBounds.Fixed(Width - 68, y, 30, 28));
+            }
+            else if (Officer && site.State is NestStates.Out or NestStates.Failed)
+            {
+                composer.AddSmallButton(Lang.Get("createacolony:military-recall"), () => SendText(ColonyAction.RecallNestParty, id, siteId.ToString()), ElementBounds.Fixed(Width - 214, y, 140, 28));
+            }
+            y += 40;
         }
     }
 

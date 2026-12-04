@@ -27,6 +27,9 @@ public partial class ColonyManager
         ["meal"] = (4, 12),
         ["skillup"] = (3, 24),
         ["raidwon"] = (5, 48),
+        // Locust nests (ColonyManager.Nests.cs): a site cleared, a party beaten.
+        ["nestcleared"] = (6, 72),
+        ["nestfailed"] = (-5, 48),
         ["parent"] = (12, 72),
         ["knockedout"] = (-12, 48),
         ["death"] = (-6, 72),
