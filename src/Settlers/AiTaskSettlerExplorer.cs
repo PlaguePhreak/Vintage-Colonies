@@ -45,7 +45,7 @@ public class AiTaskSettlerExplorer : AiTaskSettlerWorker
     bool InCavesMode => Colony?.Buildings.Find(b => b.BuildingId == hutId)?.ExploreMode == ExploreModes.Caves;
 
     /// <summary>
-    /// Caves mode (0.211.0, Aaron): hurt, it goes home and rests; it tops up torches and ladders at its hut; then it
+    /// Caves mode (0.210.1, Aaron): hurt, it goes home and rests; it tops up torches and ladders at its hut; then it
     /// goes on with the nearest cave. False when there is no cave work, so it explores the land (and finds caves).
     /// </summary>
     bool PlanCave(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)

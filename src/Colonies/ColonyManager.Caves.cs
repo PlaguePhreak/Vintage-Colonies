@@ -10,7 +10,7 @@ using Vintagestory.GameContent;
 namespace CreateAColony.Colonies;
 
 /// <summary>
-/// Caves mode of the Explorer (0.211.0, Aaron, 4 Dec 2026). The explorer notes cave mouths while it looks over
+/// Caves mode of the Explorer (0.210.1, Aaron, 4 Dec 2026). The explorer notes cave mouths while it looks over
 /// the land. In Caves mode it walks into them and works its way through, nearest unseen floor first: it hangs a
 /// wall torch about every CaveTorchSpacing blocks, hangs ladders down every drop of two blocks or more and
 /// leaves them there, marks every ore it sees (map marker and a hint for the prospectors and miners), breaks

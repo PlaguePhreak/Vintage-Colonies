@@ -9,7 +9,7 @@ using Vintagestory.API.MathTools;
 namespace CreateAColony.Colonies;
 
 /// <summary>
-/// Locust nests and clearing parties (0.211.0, Aaron, 4 Dec 2026). The cave explorer marks locust nests it
+/// Locust nests and clearing parties (0.210.1, Aaron, 4 Dec 2026). The cave explorer marks locust nests it
 /// sees. On the Barracks' Military plan tab a player sends a party of guards (as many as they like; two per
 /// nest is suggested). The party walks there, kills the monsters, breaks the nests and anything else worth
 /// taking near them (loot vessels), and brings the loot home. Cleared: NestRewardGears into the Warehouse and

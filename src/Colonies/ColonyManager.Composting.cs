@@ -27,6 +27,36 @@ public partial class ColonyManager
     public static bool IsGrindableToFertilizer(ItemStack s) =>
         s.Collectible.GrindingProps?.GroundStack?.ResolvedItemstack is { } ground && IsFertilizer(ground);
 
+    readonly Dictionary<string, long> rotCheckedMs = new();
+
+    /// <summary>
+    /// A colony with no Composter (0.210.1, Aaron's rot piling up in huts): rot in the huts' storage is thrown away,
+    /// looked at once a minute, so it does not fill the chests. With a Composter the rot is left for its heap.
+    /// </summary>
+    void TickRot(Colony colony)
+    {
+        if (!Config.ThrowAwayRotWithoutComposter) return;
+        long now = sapi.World.ElapsedMilliseconds;
+        if (rotCheckedMs.TryGetValue(colony.ColonyId, out long last) && now - last < 60_000) return;
+        rotCheckedMs[colony.ColonyId] = now;
+        if (colony.Buildings.Any(b => b.Type == BuildingTypes.Composter)) return;
+        int thrown = 0;
+        foreach (var hut in colony.Buildings.Where(b => IsWorkerHut(b.Type)))
+        {
+            foreach (var chest in HutStorage(colony, hut))
+            {
+                foreach (var slot in chest.Inventory)
+                {
+                    if (slot.Empty || !IsRot(slot.Itemstack)) continue;
+                    thrown += slot.Itemstack.StackSize;
+                    slot.Itemstack = null;
+                    slot.MarkDirty();
+                }
+            }
+        }
+        if (thrown > 0) sapi.Logger.Notification("[createacolony] [rot] {0}: {1} rot thrown away from hut storage (no Composter)", colony.Name, thrown);
+    }
+
     /// <summary>The game's compost soil block, or null if the game has none.</summary>
     Block? CompostSoil => sapi.World.GetBlock(new AssetLocation("game:soil-compost-none"));
 

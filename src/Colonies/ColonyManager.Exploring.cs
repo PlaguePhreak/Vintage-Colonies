@@ -607,8 +607,10 @@ public partial class ColonyManager
                     side.Set(pos).Add(face);
                     if (ba.GetBlock(side).Id == 0) { open = true; break; }
                 }
-                if (!open || BlockMarker(block, pos) is not var (kind, subject)) continue;
-                if (AddMarker(colony, hut, kind, pos.ToVec3d().Add(0.5, 0.5, 0.5), subject: subject)) placed++;
+                if (!open || Map.MarkerSubjects.OreKey(block) is not { } oreKey) continue;
+                int before = colony.Markers.Count;
+                MarkCaveOre(colony, hut, pos, block, oreKey); // marker, and a hint for the prospectors and miners
+                if (colony.Markers.Count > before) placed++;
             }
         }
         return placed;

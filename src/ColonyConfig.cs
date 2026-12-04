@@ -311,12 +311,14 @@ public class ColonyConfig
     public int ExplorerOreDepth = 24;
     /// <summary>How far around itself the explorer looks for ruins to dig out and loot vessels to break; 0 turns it off (0.210.0).</summary>
     public int ExplorerRuinRadius = 12;
-    /// <summary>Locust nests (0.211.0): rusty gears for clearing a site, days a party may be out, days before a failed party goes again, and the health share its guards need for that.</summary>
+    /// <summary>With no Composter in the colony, rot in hut storage is thrown away so it does not fill the chests (0.210.1).</summary>
+    public bool ThrowAwayRotWithoutComposter = true;
+    /// <summary>Locust nests (0.210.1): rusty gears for clearing a site, days a party may be out, days before a failed party goes again, and the health share its guards need for that.</summary>
     public int NestRewardGears = 10;
     public double NestPartyDays = 1.5;
     public double NestRetryDays = 1;
     public float NestRetryHealth = 0.9f;
-    /// <summary>Caves mode (0.211.0): a wall torch goes up when none burns within this many blocks.</summary>
+    /// <summary>Caves mode (0.210.1): a wall torch goes up when none burns within this many blocks.</summary>
     public int CaveTorchSpacing = 8;
     /// <summary>Caves mode: torches the explorer carries; it does not go in with fewer than CaveTorchesMin.</summary>
     public int CaveTorchesCarried = 16;
