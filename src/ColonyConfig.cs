@@ -1140,6 +1140,14 @@ public class ColonyConfig
     public bool LanternUpgrade = true;
     /// <summary>How often, in seconds, the colony's buildings are checked for torches that went out.</summary>
     public int TorchCheckSeconds = 60;
+    /// <summary>Any grown settler with nothing to do swaps torches that went out or burned out (0.212.4). Off: only the Courier does.</summary>
+    public bool SettlersTendTorches = true;
+    /// <summary>How far, in blocks, a free settler walks to a dead torch; torches are fetched from up to twice this far.</summary>
+    public int TorchTendRange = 48;
+    /// <summary>Torches a settler keeps in its pack for swapping dead ones and for the dark.</summary>
+    public int TorchSpares = 3;
+    /// <summary>Hour of the day from which a settler with no light fetches a torch, before it gets dark.</summary>
+    public double TorchFetchFromHour = 16;
 
     // Huts make things for other huts
     /// <summary>

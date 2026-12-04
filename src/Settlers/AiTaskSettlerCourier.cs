@@ -42,7 +42,7 @@ public class AiTaskSettlerCourier : SettlerTaskBase
     /// <summary>A torch in a building that went out, which the lit torch picked up replaces.</summary>
     BlockPos? torchTarget;
     /// <summary>Torches other couriers are already bringing a new one to.</summary>
-    static readonly System.Collections.Generic.HashSet<BlockPos> torchesTaken = new();
+    public static readonly System.Collections.Generic.HashSet<BlockPos> TorchesTaken = new();
     /// <summary>The request's things come from another hut's storage, which only gives what it does not need (pickupFilter).</summary>
     bool fromHut;
     /// <summary>Only these things in the pack go to the warehouse on this trip (a worker clearing its full hut, 0.209.1).</summary>
@@ -289,11 +289,11 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         }
 
         // Put a lit torch up where one in a building went out (ColonyManager.Torches.cs).
-        if (manager.FindTorchToRelight(colony, torchesTaken) is { } relight)
+        if (manager.FindTorchToRelight(colony, TorchesTaken) is { } relight)
         {
             pickupFilter = manager.WantsLantern(relight.Torch) && relight.Source.Inventory.Any(sl => ColonyManager.IsLanternStack(sl.Itemstack)) ? ColonyManager.IsLanternStack : ColonyManager.IsTorch;
             torchTarget = relight.Torch.Copy();
-            torchesTaken.Add(torchTarget);
+            TorchesTaken.Add(torchTarget);
             shelfWant = 1;
             return Go(Step.Pickup, relight.Source.Pos);
         }
@@ -314,7 +314,7 @@ public class AiTaskSettlerCourier : SettlerTaskBase
 
     void ReleaseTorch()
     {
-        if (torchTarget != null) torchesTaken.Remove(torchTarget);
+        if (torchTarget != null) TorchesTaken.Remove(torchTarget);
         torchTarget = null;
     }
 

@@ -103,6 +103,7 @@ public class CreateAColonyModSystem : ModSystem
         AiTaskRegistry.Register<AiTaskSettlerWarmUp>("settlerwarmup");
         AiTaskRegistry.Register<AiTaskSettlerFirefight>("settlerfirefight");
         AiTaskRegistry.Register<AiTaskSettlerLight>("settlerlight");
+        AiTaskRegistry.Register<AiTaskSettlerTorchCare>("settlertorchcare");
         AiTaskRegistry.Register<AiTaskSettlerExplorer>("settlerexplorer");
         AiTaskRegistry.Register<AiTaskSettlerGatherer>("settlergatherer");
         AiTaskRegistry.Register<AiTaskSettlerHunter>("settlerhunter");

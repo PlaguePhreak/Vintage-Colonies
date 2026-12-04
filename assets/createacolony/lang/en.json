@@ -1366,6 +1366,8 @@
 	"gear-does-not-fit": "{0} does not go in that slot.",
 	"activity-picking-up": "Picking up items from the ground",
 	"activity-fetching-torch": "Fetching a torch for the dark",
+	"activity-torch-tend": "Putting up a fresh torch",
+	"activity-torch-fetch-spare": "Fetching torches to replace dead ones",
 	"activity-dropping-off": "Dropping things off at the hut",
 
 	"_quests": "----- Quests -----",

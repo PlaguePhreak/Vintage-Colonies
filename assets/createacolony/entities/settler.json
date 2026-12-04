@@ -119,6 +119,8 @@
 					{ "code": "settlerbailiff", "animation": "walk", "priority": 1.2, "movespeed": 0.02 },
 					{ "code": "settlervisitor", "animation": "walk", "priority": 1.1, "movespeed": 0.02 },
 					// Not the game's "wander": it walks straight into walls and teleports settlers back to where they spawned.
+					// Nothing else to do: swap torches that went out or burned out, see AiTaskSettlerTorchCare.
+					{ "code": "settlertorchcare", "animation": "walk", "priority": 1.05, "movespeed": 0.02 },
 					{ "code": "settleridle", "priority": 1.0, "movespeed": 0.012, "animation": "walk", "strollRadius": 6 },
 					{ "code": "lookaround", "priority": 0.5 }
 				]

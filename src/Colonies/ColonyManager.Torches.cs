@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -92,7 +93,7 @@ public partial class ColonyManager
         if (box.Value.Out != null && now - box.Value.At < Config.TorchCheckSeconds * 1000) return box.Value.Out;
         var found = new List<BlockPos>();
         var ba = sapi.World.BlockAccessor;
-        foreach (var building in colony.Buildings.Where(b => b.Level > 0 && !b.HasWorkOrder && !b.Removing))
+        foreach (var building in colony.Buildings.Where(b => b.Level > 0 && (!b.HasWorkOrder || Config.SettlersTendTorches) && !b.Removing))
         {
             if (Blueprints.Get(building, building.Level) is not { } blueprint) continue;
             foreach (var step in LightSteps(blueprint))
@@ -181,5 +182,70 @@ public partial class ColonyManager
         ba.MarkBlockDirty(pos);
         if (lit.Sounds?.Place != null) sapi.World.PlaySoundAt(lit.Sounds.Place, pos, 0);
         return true;
+    }
+
+    // ---- Any free settler looks after torches (0.212.4) ---------------------------------------
+
+    /// <summary>Every chest of the colony a settler may take a torch from: the warehouses, then every hut's storage.</summary>
+    IEnumerable<BlockEntityContainer> TorchChests(Colony colony) =>
+        WarehouseContainers(colony).Cast<BlockEntityContainer>()
+            .Concat(colony.Buildings.Where(b => b.Level > 0 && !b.Removing).SelectMany(b => HutStorage(colony, b)))
+            .Where(c => c.Inventory.Any(s => IsTorch(s.Itemstack)));
+
+    /// <summary>The nearest chest with a lit torch within reach of the settler, or null.</summary>
+    public BlockEntityContainer? NearestTorchChest(Colony colony, EntityAgent settler, int range, System.Func<BlockPos, bool>? skip = null) =>
+        TorchChests(colony)
+            .Where(c => (skip == null || !skip(c.Pos)) && c.Pos.DistanceSqTo(settler.Pos.X, settler.Pos.Y, settler.Pos.Z) <= (double)range * range)
+            .OrderBy(c => c.Pos.DistanceSqTo(settler.Pos.X, settler.Pos.Y, settler.Pos.Z)).FirstOrDefault();
+
+    /// <summary>
+    /// A dead torch for a free settler: the nearest one within TorchTendRange that nobody is on the way to. Chest is
+    /// where to get torches first, when the torch burned out and the settler carries none; null when it can go straight there.
+    /// Spots that wait for a lantern are left to the Courier.
+    /// </summary>
+    public (BlockPos Torch, BlockPos? Chest)? FindTorchToTend(Colony colony, CitizenRecord citizen, EntityAgent settler, ICollection<BlockPos> taken, System.Func<BlockPos, bool> skip)
+    {
+        if (!Config.RelightTorches) return null;
+        var ba = sapi.World.BlockAccessor;
+        double range = (double)Config.TorchTendRange * Config.TorchTendRange;
+        bool carries = PackCount(citizen, IsTorch) > 0;
+        BlockEntityContainer? source = null;
+        bool looked = false;
+        foreach (var pos in TorchesOut(colony).Where(p => !taken.Contains(p) && !skip(p) && p.DistanceSqTo(settler.Pos.X, settler.Pos.Y, settler.Pos.Z) <= range)
+            .OrderBy(p => p.DistanceSqTo(settler.Pos.X, settler.Pos.Y, settler.Pos.Z)))
+        {
+            var block = ba.GetBlock(pos);
+            if (!IsOutTorch(block)) continue;
+            // One that only went out is lit again where it hangs; a burned out one takes a new torch.
+            if (carries || block.Code.Path.Contains("extinct")) return (pos, null);
+            if (!looked)
+            {
+                looked = true;
+                source = NearestTorchChest(colony, settler, Config.TorchTendRange * 2, skip);
+            }
+            if (source != null) return (pos, source.Pos);
+        }
+        return null;
+    }
+
+    /// <summary>At a chest: takes torches until the settler carries TorchSpares of them. True when it now carries one.</summary>
+    public bool TakeSpareTorches(Colony colony, CitizenRecord citizen, BlockEntityContainer chest)
+    {
+        int want = Math.Max(1, Config.TorchSpares) - PackCount(citizen, IsTorch);
+        while (want > 0 && TakeOne(chest, IsTorch) is { } one)
+        {
+            AddToPack(colony, citizen, one, false);
+            want--;
+        }
+        chest.MarkDirty(true);
+        return PackCount(citizen, IsTorch) > 0;
+    }
+
+    /// <summary>Diary and log line for a torch a settler looked after.</summary>
+    public void NoteTorchTended(Colony colony, CitizenRecord citizen, BlockPos pos)
+    {
+        torchesOut.Remove(colony);
+        Diary(citizen, "put a fresh torch up at " + pos);
+        sapi.Logger.Notification("[createacolony] [torches] {0} put a fresh torch up at {1}", citizen.Name, pos);
     }
 }

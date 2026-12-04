@@ -12,6 +12,14 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Any free settler looks after torches (0.212.4)
+
+Torches that went out or burned out were only swapped by the Courier, as his very last job, and only when the Warehouse held a lit torch. He never got that far. Now any grown settler with nothing else to do does it: a torch that only went out is lit again, and a burned out one gets a fresh torch. A settler with no torch walks to the nearest chest that has some (the Warehouse or any hut) and takes 3 to keep. Buildings being upgraded are looked after too.
+
+Settlers also carry a torch for the dark more reliably: from 16:00 on, one with no light fetches a torch before it gets dark, and from any hut that has torches, not only its own hut and the Warehouse.
+
+Settings: SettlersTendTorches, TorchTendRange (48), TorchSpares (3), TorchFetchFromHour (16). Log lines start with [torches]. Not tested yet.
+
 ## Upgrades swap old storage (0.212.4)
 
 When a building is upgraded and the new design wants a different kind of storage where an old one stands (a storage vessel where a reed chest is), the builder now swaps it. The contents go to the colony's other storage first, and the old one is only taken out once the builder holds the new one. Before this, old chests were left standing for good. Chests that are not part of the design are never touched. Setting: BuildersSwapOldStorage. Not tested yet.

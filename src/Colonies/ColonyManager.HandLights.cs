@@ -120,10 +120,15 @@ public partial class ColonyManager
                 ?? (needed <= stock ? Nearest(settler, hutChests.Where(HasLantern)) : null);
             if (lanternChest != null) return new LightErrand(lanternChest, hasTorch ? LightAction.Upgrade : LightAction.Take, true);
         }
-        if (hasTorch || !IsDark(settler)) return null;
+        if (hasTorch) return null;
         // A miner's torches or a load of them count: it holds one of those.
         if (PackItems(citizen).Any(IsTorch)) return null;
-        var torchChest = Nearest(settler, hutChests.Concat(warehouse).Where(c => c.Inventory.Any(s => IsTorch(s.Itemstack))));
+        // 0.212.4 (Aaron): from the evening on a settler gets its torch before it is dark, and from any hut that has
+        // torches, not only its own hut and the warehouse.
+        double hour = sapi.World.Calendar.HourOfDay;
+        if (!IsDark(settler) && !(Config.SettlersTendTorches && hour >= Config.TorchFetchFromHour)) return null;
+        var torchChest = Nearest(settler, hutChests.Concat(warehouse).Where(c => c.Inventory.Any(s => IsTorch(s.Itemstack))))
+            ?? (Config.SettlersTendTorches ? NearestTorchChest(colony, settler, range) : null);
         return torchChest == null ? null : new LightErrand(torchChest, LightAction.Take, false);
 
         static bool HasLantern(BlockEntityContainer c) => c.Inventory.Any(s => IsLanternLight(s.Itemstack));
