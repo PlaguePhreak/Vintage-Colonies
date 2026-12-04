@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## More Default Test1 builds (0.209.15)
+
+Six more of Aaron's builds are in the Default Test1 pack: Cook's Hut level 2, Warehouse levels 2 and 3, and level 1 of the Potter's Hut (with three Pit kiln markers), the Smelter's Hut and the Hunter's Hut. The Primitive Craftsman now also makes cobblestone from loose stones and thatch from dry grass, so these builds do not wait for a Stonemason. When an upgrade replaces a chest, basket or storage vessel that still holds things, the contents are moved to the Warehouse or the Builder's Hut first instead of dropping on the ground.
+
 ## Pit kiln marker (0.209.14)
 
 A new blueprint block, the Pit kiln marker (brown top, in the creative inventory beside the Ground floor marker). Put it in the ground of a Potter's Hut build in place of the ground block the potter should dig out. Use one per pit kiln. A design with these markers gets its pit kilns there and nowhere else, as many as it has markers. It needs solid ground that does not burn under it and on all four sides, and open air above. Builders leave the spot alone and never fill in a pit kiln.

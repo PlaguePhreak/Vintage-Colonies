@@ -451,7 +451,7 @@
 	"style-medievaloakalt": "Medieval Oak (Alt)",
 	"style-devsbuilds": "Dev's Builds",
 	"style-testbuilds1": "Default Test1",
-	"pack-desc-testbuilds1": "The starting pack: small, simple builds, made for testing. So far level 1 of the Town Hall, Builder's Hut, Gatherer's Hut, Primitive Craftsman, Warehouse, Residence, Cook's Hut, Farmer's Hut and Forester's Hut. Other buildings place just their hut block.",
+	"pack-desc-testbuilds1": "The starting pack: small, simple builds, made for testing. So far level 1 of the Town Hall, Builder's Hut, Gatherer's Hut, Primitive Craftsman, Residence, Farmer's Hut, Forester's Hut, Potter's Hut, Hunter's Hut and Smelter's Hut, levels 1 and 2 of the Cook's Hut and levels 1 to 3 of the Warehouse. Other buildings place just their hut block.",
 	"placement-style": "Asset pack: {0}",
 	"wand-tab-fundamentals": "Fundamentals",
 	"wand-tab-agriculture": "Agriculture",
