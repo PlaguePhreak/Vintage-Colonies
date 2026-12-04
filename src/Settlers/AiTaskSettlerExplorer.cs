@@ -32,12 +32,14 @@ public class AiTaskSettlerExplorer : AiTaskSettlerWorker
     Trip trip;
     int tripId;
     int archiveId;
+    bool ruin;
 
     protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsFieldNotes(stack) || ColonyManager.IsParchment(stack);
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         trip = Trip.None;
+        ruin = false;
         var m = manager!;
         // Field notes go to the Archive first.
         if (m.PackCount(citizen, ColonyManager.IsFieldNotes) > 0 && m.NearestArchive(colony, hut.HutPos) is { } archive)
@@ -70,6 +72,14 @@ public class AiTaskSettlerExplorer : AiTaskSettlerWorker
             SetStatus("trip-parchment");
             // Explores meanwhile.
         }
+        // Ruins nearby (0.210.0, Aaron): dig them out and break the loot vessels, loot goes home with it.
+        if (!m.PackFull(citizen) && m.RuinJob(colony, entity.Pos.AsBlockPos, IsUnreachable) is { } job)
+        {
+            ruin = true;
+            SetStatus("explorer-ruins");
+            workRange = 3f;
+            return GoWork(job);
+        }
         var spot = manager!.NextExploreSpot(colony, hut, entity.Pos.XYZ, IsUnreachable);
         if (spot == null)
         {
@@ -84,14 +94,14 @@ public class AiTaskSettlerExplorer : AiTaskSettlerWorker
     /// <summary>The spot to stand on; a spot that was out of sight gets its real height once its land loads.</summary>
     protected override Vec3d WalkGoal()
     {
-        if (trip == Trip.Deliver) return target.ToVec3d().Add(0.5, 0, 0.5);
+        if (trip == Trip.Deliver || ruin) return target.ToVec3d().Add(0.5, 0, 0.5);
         var ba = entity.World.BlockAccessor;
         if (ba.GetChunkAtBlockPos(target) != null) target.Y = ba.GetTerrainMapheightAt(target) + 1;
         return target.ToVec3d().Add(0.5, 0, 0.5);
     }
 
     /// <summary>Looking around, not working with the hands.</summary>
-    protected override string WorkAnimation(ItemSlot? hand) => trip == Trip.Study ? "interactstatic" : "idle";
+    protected override string WorkAnimation(ItemSlot? hand) => trip == Trip.Study ? "interactstatic" : ruin ? "breakhand" : "idle";
 
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
     {
@@ -105,6 +115,11 @@ public class AiTaskSettlerExplorer : AiTaskSettlerWorker
                 if (colony.FieldTrips.Find(t => t.TripId == tripId) is { } onTrip) m.StudyFieldTrip(colony, citizen, onTrip);
                 return;
         }
+        if (ruin)
+        {
+            m.WorkRuin(colony, hut, citizen, target);
+            return;
+        }
         WalkGoal(); // the height of a far spot is only known once there
         m.Explore(colony, hut, target);
     }
@@ -114,6 +129,7 @@ public class AiTaskSettlerExplorer : AiTaskSettlerWorker
         if (trip == Trip.Deliver) return Lang.Get("createacolony:activity-explorer-deliver");
         if (trip == Trip.Study && Colony?.FieldTrips.Find(t => t.TripId == tripId) is { } onTrip)
             return Lang.Get("createacolony:activity-explorer-trip", ColonyManager.TripTitle(onTrip));
+        if (ruin) return Lang.Get("createacolony:activity-explorer-ruins");
         return Lang.Get("createacolony:activity-explorer-look");
     }
 }

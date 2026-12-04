@@ -91,6 +91,7 @@ public partial class ColonyManager
     public void Explore(Colony colony, Building hut, BlockPos spot)
     {
         LookAround(colony, hut, spot, Math.Max(4, Config.ExplorerLookRadius));
+        LookForRuinsAndOre(colony, hut, spot, Math.Max(4, Config.ExplorerLookRadius));
         long cell = ExploreCell(spot.X, spot.Z);
         if (!hut.Explored.Contains(cell)) hut.Explored.Add(cell);
         AddStat(hut, "explored");
@@ -557,5 +558,137 @@ public partial class ColonyManager
     {
         int ready = scanners.TryGetValue((hut.BuildingId, "forage"), out var scanner) ? scanner.Found.Count(f => f.Value) : 0;
         return Lang.Get("createacolony:gatherer-progress", MarkerCount(colony, hut), ready, hut.StatTotals.GetValueOrDefault("planted"));
+    }
+    // ---- Ruins and ore in the open (0.210.0, Aaron) ---------------------------------------
+
+    static bool IsLootVessel(Block block) => block.Code?.Path.StartsWith("lootvessel") == true;
+    static bool IsRuinBlock(Block block) => block.Code?.Path is { } path && (path.StartsWith("lootvessel") || path.StartsWith("brickruin"));
+    static bool IsLooseCover(Block block) => block.Code?.Path is { } path && (path.StartsWith("soil-") || path.StartsWith("sand-") || path.StartsWith("gravel-") || path.StartsWith("forestfloor"));
+
+    /// <summary>
+    /// What the explorer also sees at a stop: ruins (loot vessels and ruin bricks) get a Ruins marker, and ore
+    /// that shows in a cliff or cave mouth (ore with air beside it, down to ExplorerOreDepth under the ground)
+    /// gets its ore marker. Returns how many markers it put down.
+    /// </summary>
+    public int LookForRuinsAndOre(Colony colony, Building hut, BlockPos center, int radius)
+    {
+        bool ruins = !hut.MarkersOff.Contains("landmarks"), ores = !hut.MarkersOff.Contains("ore");
+        if (!ruins && !ores) return 0;
+        var ba = sapi.World.BlockAccessor;
+        var pos = new BlockPos(0);
+        var side = new BlockPos(0);
+        int placed = 0, depth = Math.Max(0, Config.ExplorerOreDepth);
+        for (int dx = -radius; dx <= radius; dx++)
+        for (int dz = -radius; dz <= radius; dz++)
+        {
+            if (dx * dx + dz * dz > radius * radius) continue;
+            pos.Set(center.X + dx, center.Y, center.Z + dz);
+            if (ba.GetChunkAtBlockPos(pos) == null) continue;
+            int top = ba.GetTerrainMapheightAt(pos);
+            for (int y = Math.Max(1, top - depth); y <= top + 4; y++)
+            {
+                pos.Y = y;
+                var block = ba.GetBlock(pos);
+                if (block.Id == 0) continue;
+                if (ruins && IsRuinBlock(block))
+                {
+                    if (AddMarker(colony, hut, "landmark-ruins", pos.ToVec3d().Add(0.5, 0.5, 0.5))) placed++;
+                    continue;
+                }
+                if (!ores || y >= top - 1 || block.BlockMaterial != EnumBlockMaterial.Ore) continue;
+                bool open = false;
+                foreach (var face in BlockFacing.ALLFACES)
+                {
+                    side.Set(pos).Add(face);
+                    if (ba.GetBlock(side).Id == 0) { open = true; break; }
+                }
+                if (!open || BlockMarker(block, pos) is not var (kind, subject)) continue;
+                if (AddMarker(colony, hut, kind, pos.ToVec3d().Add(0.5, 0.5, 0.5), subject: subject)) placed++;
+            }
+        }
+        return placed;
+    }
+
+    /// <summary>
+    /// The next block of a ruin for the explorer to work on near it: loose earth lying on a ruin or against a
+    /// loot vessel is dug away first, then the vessel is broken for its loot. Never inside a colony building or
+    /// someone else's claim. Null when there is nothing.
+    /// </summary>
+    readonly HashSet<BlockPos> ruinLeftAlone = new();
+
+    public BlockPos? RuinJob(Colony colony, BlockPos from, System.Func<BlockPos, bool> skip)
+    {
+        int radius = Math.Max(0, Config.ExplorerRuinRadius);
+        if (radius == 0) return null;
+        var ba = sapi.World.BlockAccessor;
+        var boxes = colony.Buildings.Select(b => BuildingBox(b)).ToList();
+        var pos = new BlockPos(0);
+        var near = new BlockPos(0);
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        for (int dx = -radius; dx <= radius; dx++)
+        for (int dz = -radius; dz <= radius; dz++)
+        for (int dy = -8; dy <= 8; dy++)
+        {
+            pos.Set(from.X + dx, from.Y + dy, from.Z + dz);
+            if (pos.Y < 1) continue;
+            var block = ba.GetBlock(pos);
+            if (block.Id == 0 || !IsRuinBlock(block)) continue;
+            double dist = dx * dx + dz * dz + dy * dy;
+            if (dist >= bestDist) continue;
+            if (boxes.Any(b => pos.X >= b.Item1.X && pos.X <= b.Item2.X && pos.Y >= b.Item1.Y && pos.Y <= b.Item2.Y && pos.Z >= b.Item1.Z && pos.Z <= b.Item2.Z)) continue;
+            bool vessel = IsLootVessel(block);
+            BlockPos? job = null;
+            // Earth on top, highest first.
+            for (int up = 2; up >= 1 && job == null; up--)
+            {
+                near.Set(pos.X, pos.Y + up, pos.Z);
+                if (IsLooseCover(ba.GetBlock(near)) && (up == 1 || IsLooseCover(ba.GetBlock(near.DownCopy())))) job = near.Copy();
+            }
+            // Earth against a vessel.
+            if (job == null && vessel)
+            {
+                foreach (var face in BlockFacing.HORIZONTALS)
+                {
+                    near.Set(pos).Add(face);
+                    if (IsLooseCover(ba.GetBlock(near))) { job = near.Copy(); break; }
+                }
+            }
+            job ??= vessel ? pos.Copy() : null;
+            if (job == null || skip(job) || ruinLeftAlone.Contains(job) || !CanWorkAt(colony, job)) continue;
+            best = job;
+            bestDist = dist;
+        }
+        return best;
+    }
+
+    /// <summary>The explorer digs away one block of earth from a ruin, or breaks a loot vessel and takes what was in it.</summary>
+    public bool WorkRuin(Colony colony, Building hut, CitizenRecord worker, BlockPos pos)
+    {
+        var block = sapi.World.BlockAccessor.GetBlock(pos);
+        bool vessel = IsLootVessel(block);
+        if (!vessel && !IsLooseCover(block)) return false;
+        ItemStack[] drops;
+        if (vessel)
+        {
+            // A vessel whose loot cannot be worked out without a player stays whole, for the player to break.
+            try
+            {
+                drops = block.GetDrops(sapi.World, pos, null) ?? Array.Empty<ItemStack>();
+            }
+            catch (Exception e)
+            {
+                sapi.Logger.Warning("[createacolony] [explorer] Could not take the loot of {0} at {1}, left alone: {2}", block.Code, pos, e.Message);
+                ruinLeftAlone.Add(pos.Copy());
+                return false;
+            }
+        }
+        else drops = DropsOf(block, pos);
+        BreakQuietly(pos);
+        StoreHarvest(colony, hut, worker, drops, pos);
+        AddStat(hut, vessel ? "looted" : "dugout");
+        if (vessel) sapi.Logger.Notification("[createacolony] [explorer] {0} broke a loot vessel at {1} and took {2} stack(s).", worker.Name, pos, drops.Length);
+        MarkDirty(colony);
+        return true;
     }
 }

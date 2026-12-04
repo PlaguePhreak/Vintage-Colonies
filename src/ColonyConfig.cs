@@ -307,6 +307,10 @@ public class ColonyConfig
     public int ExplorerStep = 32;
     /// <summary>How far around each stop, in blocks, the explorer looks for things to mark.</summary>
     public int ExplorerLookRadius = 20;
+    /// <summary>How far under the ground the explorer looks for ore that shows in a cliff or cave mouth (0.210.0).</summary>
+    public int ExplorerOreDepth = 24;
+    /// <summary>How far around itself the explorer looks for ruins to dig out and loot vessels to break; 0 turns it off (0.210.0).</summary>
+    public int ExplorerRuinRadius = 12;
     /// <summary>Seconds the explorer spends looking around at each stop.</summary>
     public float ExplorerSecondsPerLook = 4f;
     /// <summary>Once the explorer has seen all of its area, it starts over after this many days, to find traders and animals that moved.</summary>
