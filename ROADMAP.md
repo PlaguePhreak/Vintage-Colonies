@@ -139,6 +139,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Gatherer: one on/off row per ore on Allowed to collect; a requested ore is always taken (0.212.5, 4 Dec 2026, not tested yet)
 - Settlers on an upper floor or in a cellar take the ladder first on a long walk (0.212.6, 4 Dec 2026, not tested yet)
 - Charcoal Burner takes every layer of charcoal from a pit, not 1 per pile (0.212.7, 4 Dec 2026, not tested yet)
+- The ore finder skips markers of ores turned off on Allowed to collect, takes the rest nearest first (0.213.5, 4 Dec 2026, not tested yet)
 - The Smelter tops up a part-full mould (anvil 900 units), melts up to 9 ingots at once for a cast (0.213.4, 4 Dec 2026, not tested yet)
 - The Smelter breaks ore chunks into nuggets with a hammer (0.213.1, 4 Dec 2026, not tested yet)
 - The Smelter keeps one of every mould, casts copper tools when a hut needs one, replaces stone tools (0.213.0, 4 Dec 2026, not tested yet)

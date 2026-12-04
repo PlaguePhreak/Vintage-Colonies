@@ -125,9 +125,13 @@ public partial class ColonyManager
         // Ore bits the gatherer found come first: a reading right there, nearest first. A hint is done once read
         // right there; readings further off (even within ProspectorNearReading) do not count.
         if (colony.OreHints.RemoveAll(h => ReadNear(colony, h.Pos.X, h.Pos.Z, HintReadRange)) > 0) MarkDirty(colony);
-        foreach (var hint in colony.OreHints.OrderBy(h => h.Pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z)))
+        // 0.213.5 (Aaron): a hint of an ore that is turned off on the hut's Allowed to collect tab is left alone,
+        // and the hints that are left are taken nearest to where the prospector last stood, not nearest to the hut.
+        var from0 = lastReadings.GetValueOrDefault(hut.BuildingId) ?? hut.HutPos;
+        foreach (var hint in colony.OreHints.OrderBy(h => h.Pos.HorDistanceSqTo(from0.X, from0.Z)))
         {
-            if (hint.Pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z) > (double)radius * radius) break;
+            if (hint.Pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z) > (double)radius * radius) continue;
+            if (!MayCollect(hut, "ore-" + hint.Ore)) continue;
             var at = hint.Pos.Copy();
             if (ba.GetChunkAtBlockPos(at) != null)
             {

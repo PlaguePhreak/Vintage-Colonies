@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The finder follows the ore choice (0.213.5)
+
+The prospector who finds ore now leaves alone the gatherers' ore markers for ores that are turned off on the hut's Allowed to collect tab. The markers that are left always come first, nearest to where he stands.
+
 ## The anvil gets all its copper (0.213.4)
 
 The Smelter now always asks the Potter for the mould of a tool the colony is waiting for, such as the anvil mould. Before, two spare mould requests could block it.
