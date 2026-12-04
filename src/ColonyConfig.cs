@@ -109,6 +109,8 @@ public class ColonyConfig
     // Respawn
     /// <summary>A settler not seen for this long while the Town Hall area is loaded is treated as lost and respawned.</summary>
     public double RespawnMissingAfterDays = 0.5;
+    /// <summary>A settler whose body is gone while the land around where it was last seen is loaded respawns after this many seconds (0.210.0). 0: only after RespawnMissingAfterDays.</summary>
+    public int RespawnLoadedAfterSeconds = 60;
     /// <summary>Game days a settler may stay "unreachable" before being brought home to bed (0.198.0).</summary>
     public double LostRescueDays = 1.0;
     /// <summary>Children only follow a parent working within this many blocks of the Town Hall (0.205.0).</summary>
@@ -224,6 +226,8 @@ public class ColonyConfig
     public float ForesterSecondsPerTree = 6f;
     /// <summary>Tree seeds or saplings a forester keeps on hand for replanting; the rest go to the warehouse.</summary>
     public int ForesterSeedReserve = 8;
+    /// <summary>A forester plants spare tree seeds beside trees it fells that are at least this many blocks from every colony building (0.210.0, Aaron: 50 to 100). 0 turns it off.</summary>
+    public int ForesterPlantAway = 50;
     /// <summary>
     /// The forester also clears wild bushes and leaves standing on the ground near its hut (the leaves give sticks).
     /// The Allowed to collect tab still counts: a wood turned off there is left alone.

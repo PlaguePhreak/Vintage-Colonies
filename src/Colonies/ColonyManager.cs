@@ -521,7 +521,7 @@ public partial class ColonyManager : ModSystem
                     continue;
                 }
 
-                if (citizen.LastSeenTotalDays > 0 && now - citizen.LastSeenTotalDays > Config.RespawnMissingAfterDays)
+                if (citizen.LastSeenTotalDays > 0 && (now - citizen.LastSeenTotalDays > Config.RespawnMissingAfterDays || GoneFromLoadedLand(citizen)))
                 {
                     // A lost visitor has simply moved on.
                     if (citizen.Visitor)
@@ -534,6 +534,34 @@ public partial class ColonyManager : ModSystem
                 }
             }
         }
+    }
+
+    readonly Dictionary<long, long> missingSinceMs = new();
+
+    /// <summary>
+    /// 0.210.0: true when a settler's body has been absent for RespawnLoadedAfterSeconds while the land all around
+    /// where it was last seen is loaded, so it cannot simply be out of sight (a world opened without the mod loses
+    /// the bodies; Aaron, 4 Dec). Such a settler respawns at once instead of after half a game day.
+    /// </summary>
+    bool GoneFromLoadedLand(CitizenRecord citizen)
+    {
+        if (Config.RespawnLoadedAfterSeconds <= 0 || citizen.LastSeenPos == null) return false;
+        var ba = sapi.World.BlockAccessor;
+        var at = citizen.LastSeenPos.AsBlockPos;
+        for (int dx = -64; dx <= 64; dx += 32)
+        for (int dz = -64; dz <= 64; dz += 32)
+        {
+            if (ba.GetChunkAtBlockPos(at.AddCopy(dx, 0, dz)) == null)
+            {
+                missingSinceMs.Remove(citizen.EntityId);
+                return false;
+            }
+        }
+        long nowMs = sapi.World.ElapsedMilliseconds;
+        if (!missingSinceMs.TryGetValue(citizen.EntityId, out long since)) missingSinceMs[citizen.EntityId] = since = nowMs;
+        if (nowMs - since < Config.RespawnLoadedAfterSeconds * 1000L) return false;
+        missingSinceMs.Remove(citizen.EntityId);
+        return true;
     }
 
     public Colony? GetById(string colonyId) => colonies.GetValueOrDefault(colonyId);

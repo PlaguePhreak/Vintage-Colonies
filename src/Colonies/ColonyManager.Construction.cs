@@ -199,6 +199,7 @@ public partial class ColonyManager
     void EnsureCoreBuildings(Colony colony)
     {
         RepairTownHallBlock(colony);
+        RepairHutBlocks(colony);
         if (GetBuilding(colony, colony.TownHallPos) == null) AddBuilding(colony, BuildingTypes.TownHall, colony.TownHallPos, 0);
         if (colony.WarehousePos != null && GetBuilding(colony, colony.WarehousePos) == null)
         {
@@ -235,6 +236,24 @@ public partial class ColonyManager
             if (GetBuilding(colony, pos) is { } building) be.Rotation = building.Rotation;
             be.MarkDirty(true);
             Mod.Logger.Notification("Town Hall block of {0} had lost its link to the colony, repaired at {1}", colony.Name, pos);
+        }
+    }
+
+    /// <summary>
+    /// 0.210.0: the same for every hut block: one that lost its own data (a world opened once without the mod) gets
+    /// it back, empty. What was stored inside the block itself is gone; chests are not touched.
+    /// </summary>
+    void RepairHutBlocks(Colony colony)
+    {
+        var ba = sapi.World.BlockAccessor;
+        foreach (var building in colony.Buildings)
+        {
+            var pos = building.HutPos;
+            if (pos == null || pos.Equals(colony.TownHallPos) || ba.GetChunkAtBlockPos(pos) == null) continue;
+            var block = ba.GetBlock(pos);
+            if (block is not Blocks.BlockColonyHut || string.IsNullOrEmpty(block.EntityClass) || ba.GetBlockEntity(pos) != null) continue;
+            ba.SpawnBlockEntity(block.EntityClass, pos);
+            Mod.Logger.Notification("Hut block of {0} at {1} had lost its data, repaired", building.Type, pos);
         }
     }
 
