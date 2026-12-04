@@ -80,6 +80,24 @@ public partial class ColonyManager
             .FirstOrDefault();
     }
 
+    /// <summary>
+    /// 0.210.0 (Aaron, 4 Dec): a dangerous animal (wolf, hyena, bear) on the colony's land that the hunters and guards
+    /// take on together, or null. Only with enough fighters near: GroupHuntSize for most, GroupHuntBearSize for a
+    /// bear. With fewer they keep away from it, as before.
+    /// </summary>
+    public Entity? GroupHuntTarget(Colony colony, Vec3d from)
+    {
+        if (Config.GroupHuntSize <= 0) return null;
+        var target = sapi.World.GetEntitiesAround(from, 64, 16, e => e.Alive && IsThreat(e) && e is not Settlers.EntityBandit && RaidOf(e) == null
+                && e.GetBehavior<EntityBehaviorHarvestable>() != null && InClaim(colony, e.Pos.AsBlockPos))
+            .OrderBy(e => e.Pos.SquareDistanceTo(from)).FirstOrDefault();
+        if (target == null) return null;
+        int need = target.Code.Path.StartsWith("bear") ? Config.GroupHuntBearSize : Config.GroupHuntSize;
+        int fighters = colony.Citizens.Count(c => c.Alive && !c.IsDowned && c.JobCode is Jobs.Hunter or Jobs.Guard
+            && sapi.World.GetEntityById(c.EntityId) is { Alive: true } body && body.Pos.DistanceTo(target.Pos) <= 96);
+        return fighters >= need ? target : null;
+    }
+
     /// <summary>A carcass this hut's hunter killed that still has things on it, nearest first.</summary>
     /// <remarks>
     /// Since 0.209.0 (Aaron): any dead animal in the hut's work area too, whoever killed it (settlers fighting back,

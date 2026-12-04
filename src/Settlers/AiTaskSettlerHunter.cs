@@ -356,7 +356,17 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             SetStatus("hunter-no-arrows");
             return false;
         }
-        if (prey == null || !(m.IsPrey(colony, hut, prey) || m.IsCropPest(colony, prey)) || LetGo(preyId))
+        // 0.210.0: a wolf or bear on the colony's land, with enough hunters and guards near, is fought together.
+        bool group = false;
+        if (m.GroupHuntTarget(colony, entity.Pos.XYZ) is { } danger)
+        {
+            if (preyId != danger.EntityId) m.Diary(citizen, "joins the others against " + danger.GetName());
+            prey = danger;
+            preyId = danger.EntityId;
+            chaseStartMs = now;
+            group = true;
+        }
+        if (!group && (prey == null || !(m.IsPrey(colony, hut, prey) || m.IsCropPest(colony, prey)) || LetGo(preyId)))
         {
             prey = m.FindPrey(colony, hut, entity.Pos.XYZ, LetGo, roam);
             if (prey == null && roam == 0 && m.Config.HunterFarTrips && m.PredatorLeftToGuards(hut, entity.Pos.XYZ) == null)

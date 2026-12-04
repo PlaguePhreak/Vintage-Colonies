@@ -65,6 +65,13 @@ public class ColonyConfig
     /// </summary>
     public int CookFullPotSpareMeals = 3;
     public bool HunterSkinsAnyKill = true;
+    /// <summary>
+    /// Hunters join the guards against a wolf or hyena on the colony's land when at least this many hunters and
+    /// guards are near (0.210.0, Aaron: 3 to 5). 0: hunters always leave predators to the guards.
+    /// </summary>
+    public int GroupHuntSize = 3;
+    /// <summary>The same for a bear: far more, and avoided otherwise.</summary>
+    public int GroupHuntBearSize = 8;
     /// <summary>A dead animal the hunters did not kill is left alone this many seconds first, so a player can take their own kill.</summary>
     public int HunterLeavesKillsSeconds = 0;
     /// <summary>
