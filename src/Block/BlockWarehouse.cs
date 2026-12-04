@@ -10,7 +10,7 @@ namespace CreateAColony.Blocks;
 
 /// <summary>
 /// Marks the colony's warehouse. Every chest within a few blocks of it becomes warehouse storage,
-/// which couriers fill from drop-offs and draw from for delivery requests. One per colony.
+/// which couriers fill from drop-offs and draw from for delivery requests. A colony can have several (0.209.4).
 /// </summary>
 public class BlockWarehouse : Block, IWandPlaceable
 {
@@ -29,11 +29,11 @@ public class BlockWarehouse : Block, IWandPlaceable
         var manager = world.Api.ModLoader.GetModSystem<ColonyManager>();
         var colony = manager.GetAt(pos);
         if (colony == null || colony.RoleOf(player.PlayerUID) < ColonyRole.Member) return "createacolony:marker-outside";
-        if (colony.WarehousePos != null) return "createacolony:warehouse-exists";
         if (!world.BlockAccessor.GetBlock(pos).IsReplacableBy(this)) return "createacolony:wand-spot-taken";
 
         world.BlockAccessor.SetBlock(BlockId, pos);
-        colony.WarehousePos = pos.Copy();
+        // The first Warehouse is the main one; later ones add their storage to it (0.209.4).
+        colony.WarehousePos ??= pos.Copy();
         manager.AddBuilding(colony, BuildingTypes.Warehouse, pos, rotation);
         player.SendMessage(0, Lang.GetL(player.LanguageCode, "createacolony:warehouse-placed", ColonyManager.WarehouseRadius), EnumChatType.Notification);
         return null;
@@ -57,10 +57,14 @@ public class BlockWarehouse : Block, IWandPlaceable
         {
             var manager = world.Api.ModLoader.GetModSystem<ColonyManager>();
             var colony = manager.GetAt(pos);
-            if (colony?.WarehousePos != null && colony.WarehousePos.Equals(pos))
+            if (colony != null && manager.GetBuilding(colony, pos) is { Type: BuildingTypes.Warehouse })
             {
-                colony.WarehousePos = null;
                 manager.RemoveBuilding(colony, pos);
+                // Another Warehouse takes over as the main one when the main one goes.
+                if (colony.WarehousePos != null && colony.WarehousePos.Equals(pos))
+                {
+                    colony.WarehousePos = colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Warehouse && !b.Removing)?.HutPos.Copy();
+                }
             }
         }
         base.OnBlockRemoved(world, pos);

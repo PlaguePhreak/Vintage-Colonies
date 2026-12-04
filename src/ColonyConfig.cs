@@ -205,6 +205,8 @@ public class ColonyConfig
     /// <summary>How far from the Forester's Hut, in blocks, a forester looks for trees.</summary>
     public int ForesterRadius = 16;
     /// <summary>When the trees near the Forester's Hut are gone, the forester goes further for them, up to this many blocks (0.205.0).</summary>
+    /// <summary>The Mayor builds another Warehouse when this share of the warehouse slots is used (0 = never).</summary>
+    public float MayorWarehouseFullAt = 0.9f;
     public int ForesterMaxRadius = 200;
     /// <summary>Seconds a forester chops before a tree comes down.</summary>
     public float ForesterSecondsPerTree = 6f;

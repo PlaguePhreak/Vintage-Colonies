@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## More than one Warehouse (0.209.4)
+
+A colony can now have several Warehouses. Stock is counted across all of them. The first Warehouse fills first, then the next. A Courier's Station can stand in any of them. The Mayor plans another Warehouse when 90% of the slots are used (`MayorWarehouseFullAt`). Warehouses still cannot be removed with the Remove button.
+
 ## Potter clay loop (0.209.3)
 
 - **The potter no longer takes clay out of his hut and puts it straight back.** He keeps the clay his next piece needs, also when that is more than the 24 he normally carries.

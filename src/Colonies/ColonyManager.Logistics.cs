@@ -25,10 +25,28 @@ public partial class ColonyManager
 
     // ---- Containers -----------------------------------------------------------------------
 
+    /// <summary>
+    /// Every Warehouse block of the colony (0.209.4: a colony can have several), the first one placed first.
+    /// </summary>
+    public List<BlockPos> WarehouseSpots(Colony colony)
+    {
+        var spots = new List<BlockPos>();
+        if (colony.WarehousePos != null) spots.Add(colony.WarehousePos);
+        foreach (var b in colony.Buildings)
+        {
+            if (b.Type == BuildingTypes.Warehouse && !b.Removing && !spots.Any(p => p.Equals(b.HutPos))) spots.Add(b.HutPos);
+        }
+        return spots;
+    }
+
+    /// <summary>
+    /// The storage of every Warehouse, the first Warehouse's chests first, so it fills up before the next one
+    /// is used and stock is counted across all of them.
+    /// </summary>
     public IEnumerable<BlockEntityContainer> WarehouseContainers(Colony colony)
     {
-        if (colony.WarehousePos == null) return Enumerable.Empty<BlockEntityContainer>();
-        var w = colony.WarehousePos;
+        var spots = WarehouseSpots(colony);
+        if (spots.Count == 0) return Enumerable.Empty<BlockEntityContainer>();
         // Drop-off and worker hut chests are never warehouse storage, or couriers would shuffle items in circles.
         var excluded = new HashSet<BlockPos>(DropOffContainers(colony).Select(c => c.Pos));
         foreach (var hut in colony.Buildings.Where(b => HasOwnStorage(b.Type)))
@@ -37,19 +55,24 @@ public partial class ColonyManager
         }
         // Nor is a work station's own small storage (the Courier's Station stands in the Warehouse).
         excluded.UnionWith(colony.Buildings.Where(b => b.IsStation).Select(b => b.HutPos));
-        // The storage within WarehouseRadius of the Warehouse block, and anywhere inside the Warehouse's own building.
-        int x1 = w.X - WarehouseRadius, y1 = w.Y - WarehouseHeight, z1 = w.Z - WarehouseRadius;
-        int x2 = w.X + WarehouseRadius, y2 = w.Y + WarehouseHeight, z2 = w.Z + WarehouseRadius;
-        if (GetBuilding(colony, w) is { } warehouse && Blueprints.Get(warehouse, Math.Max(1, warehouse.Level)) is { Steps.Count: > 0 })
+        var found = new List<BlockEntityContainer>();
+        var seen = new HashSet<BlockPos>();
+        foreach (var w in spots)
         {
-            var (min, max) = BuildingBox(warehouse);
-            x1 = Math.Min(x1, min.X); y1 = Math.Min(y1, min.Y); z1 = Math.Min(z1, min.Z);
-            x2 = Math.Max(x2, max.X); y2 = Math.Max(y2, max.Y); z2 = Math.Max(z2, max.Z);
+            // The storage within WarehouseRadius of the Warehouse block, and anywhere inside the Warehouse's own building.
+            int x1 = w.X - WarehouseRadius, y1 = w.Y - WarehouseHeight, z1 = w.Z - WarehouseRadius;
+            int x2 = w.X + WarehouseRadius, y2 = w.Y + WarehouseHeight, z2 = w.Z + WarehouseRadius;
+            if (GetBuilding(colony, w) is { } warehouse && Blueprints.Get(warehouse, Math.Max(1, warehouse.Level)) is { Steps.Count: > 0 })
+            {
+                var (min, max) = BuildingBox(warehouse);
+                x1 = Math.Min(x1, min.X); y1 = Math.Min(y1, min.Y); z1 = Math.Min(z1, min.Z);
+                x2 = Math.Max(x2, max.X); y2 = Math.Max(y2, max.Y); z2 = Math.Max(z2, max.Z);
+            }
+            found.AddRange(FindBlockEntities<BlockEntityContainer>(new Cuboidi(x1, y1, z1, x2, y2, z2))
+                .Where(c => !excluded.Contains(c.Pos) && IsStorageVessel(c) && seen.Add(c.Pos))
+                .OrderBy(c => c.Pos.DistanceSqTo(w.X, w.Y, w.Z)));
         }
-        return FindBlockEntities<BlockEntityContainer>(new Cuboidi(x1, y1, z1, x2, y2, z2))
-            .Where(c => !excluded.Contains(c.Pos) && IsStorageVessel(c))
-            .OrderBy(c => c.Pos.DistanceSqTo(w.X, w.Y, w.Z))
-            .ToList();
+        return found;
     }
 
     public IEnumerable<BlockEntityContainer> DropOffContainers(Colony colony)

@@ -54,7 +54,10 @@ public partial class ColonyManager
                 if (Config.AllJobsWorkFarOut && colony.Citizens.Any(c => c.Alive && !string.IsNullOrEmpty(c.JobCode) && !c.Visitor))
                 {
                     if (FarFromPlayers(players, colony.TownHallPos.ToVec3d(), GlobalConstants.DefaultSimulationRange)) KeepAround(want, colony.TownHallPos.ToVec3d(), size);
-                    if (colony.WarehousePos is { } warehouse && FarFromPlayers(players, warehouse.ToVec3d(), GlobalConstants.DefaultSimulationRange)) KeepAround(want, warehouse.ToVec3d(), size);
+                    foreach (var warehouse in WarehouseSpots(colony))
+                    {
+                        if (FarFromPlayers(players, warehouse.ToVec3d(), GlobalConstants.DefaultSimulationRange)) KeepAround(want, warehouse.ToVec3d(), size);
+                    }
                 }
                 foreach (var citizen in colony.Citizens)
                 {

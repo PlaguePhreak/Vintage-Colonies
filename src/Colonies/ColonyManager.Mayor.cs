@@ -588,6 +588,18 @@ public partial class ColonyManager
         if (settlers >= Config.MayorSecondBuilderAt && CountOf(colony, BuildingTypes.Builder) < 2 && !Skipped(colony, BuildingTypes.Builder)
             && NewBuilding(colony, BuildingTypes.Builder, "mayor-why-builder", new[] { settlers.ToString() }) is { } builder) return builder;
 
+        // Another Warehouse when the storage is nearly full (0.209.4, Aaron).
+        // At most one every two days, so a Warehouse that got no chests yet is not followed by a row of them.
+        double hoursNow = sapi.World.Calendar.TotalHours;
+        if (colony.WarehousePos != null && !Skipped(colony, BuildingTypes.Warehouse) && WarehouseNearlyFull(colony)
+            && (!lastExtraWarehouse.TryGetValue(colony.ColonyId, out double lastAt) || hoursNow - lastAt >= 48)
+            && NewBuilding(colony, BuildingTypes.Warehouse, "mayor-why-warehouse-full", Array.Empty<string>()) is { } moreStorage)
+        {
+            lastExtraWarehouse[colony.ColonyId] = hoursNow;
+            MayorNote(colony, "Storage: the Warehouses are nearly full, so another one is planned.");
+            return moreStorage;
+        }
+
         // Huts working from a bare hut block (0.205.0) get their building once the colony can supply it.
         foreach (var bare in colony.Buildings.Where(b => b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing && StartsUnbuilt(b.Type)
                      && WorkersAt(colony, b).Count > 0 && !Skipped(colony, b.Type) && Blueprints.Get(b, 1) != null).OrderBy(b => b.BuildingId))
@@ -606,7 +618,7 @@ public partial class ColonyManager
         {
             if (settlers < from || Skipped(colony, type) || !CanMayorBuild(colony, type)) continue;
             // A hut block someone put down and never ordered: order it.
-            if (colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing && !Plain(b)) is { } unbuilt)
+            if (colony.Buildings.FirstOrDefault(b => b.Type == type && b.Level == 0 && !b.HasWorkOrder && !b.IsStation && !b.Removing && !PlainWarehouse(b) && !Plain(b)) is { } unbuilt)
             {
                 return UpgradePlan(unbuilt, "mayor-why-order", Array.Empty<string>(), 1);
             }
@@ -892,11 +904,31 @@ public partial class ColonyManager
     };
 
     /// <summary>Whether the Mayor may put a hut of this type down at all (as the wand would allow).</summary>
+    /// <summary>
+    /// True when the Warehouses together have few free slots left (MayorWarehouseFullAt of them used) and no
+    /// Warehouse is still waiting to be built. Only loaded chests count, so a far-off Warehouse never reads as full.
+    /// </summary>
+    readonly Dictionary<string, double> lastExtraWarehouse = new();
+
+    bool WarehouseNearlyFull(Colony colony)
+    {
+        if (Config.MayorWarehouseFullAt <= 0) return false;
+        if (colony.Buildings.Any(b => b.Type == BuildingTypes.Warehouse && !b.Removing && b.Level == 0 && Blueprints.MaxLevel(b) >= 1)) return false;
+        int slots = 0, used = 0;
+        foreach (var c in WarehouseContainers(colony))
+        {
+            slots += c.Inventory.Count;
+            used += c.Inventory.Count(s => !s.Empty);
+        }
+        return slots > 0 && used >= slots * Config.MayorWarehouseFullAt;
+    }
+
     bool CanMayorBuild(Colony colony, string type)
     {
         if (type is BuildingTypes.TownHall or BuildingTypes.SupplyCamp or BuildingTypes.MineshaftEntrance) return false;
-        // One Warehouse for a colony (0.201.0: the Mayor builds it as part of the start).
-        if (type == BuildingTypes.Warehouse && colony.WarehousePos != null) return false;
+        // The Mayor builds the first Warehouse as part of the start (0.201.0), and another one only when the
+        // storage is nearly full (0.209.4).
+        if (type == BuildingTypes.Warehouse && colony.WarehousePos != null && !WarehouseNearlyFull(colony)) return false;
         if (type == BuildingTypes.Archive && !ArchiveAllowed(colony)) return false;
         if (type == BuildingTypes.Mint && !CoinageLoaded) return false;
         if (type == BuildingTypes.CourierStation) return colony.WarehousePos != null;
@@ -1468,11 +1500,11 @@ public partial class ColonyManager
     {
         var world = sapi.World;
         var block = world.GetBlock(new AssetLocation(BlueprintLibrary.HutBlockCode(plan.Type)));
-        bool warehouse = plan.Type == BuildingTypes.Warehouse && block is BlockWarehouse && colony.WarehousePos == null;
+        bool warehouse = plan.Type == BuildingTypes.Warehouse && block is BlockWarehouse;
         if (block is not BlockColonyHut && !warehouse) return null;
         if (!world.BlockAccessor.GetBlock(plan.Pos).IsReplacableBy(block)) return null;
         world.BlockAccessor.SetBlock(block!.BlockId, plan.Pos);
-        if (warehouse) colony.WarehousePos = plan.Pos.Copy();
+        if (warehouse) colony.WarehousePos ??= plan.Pos.Copy();
         var building = AddBuilding(colony, plan.Type, plan.Pos, plan.Rotation);
         building.Style = plan.Style;
         building.Variant = plan.Variant;
