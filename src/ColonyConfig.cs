@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 18;
+    public const int CurrentConfigVersion = 19;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -317,8 +317,8 @@ public class ColonyConfig
     public float FarTripMinutes = 6f;
     /// <summary>Seconds between a hunter's strikes.</summary>
     public float HunterSecondsPerHit = 1.2f;
-    /// <summary>Seconds a hunter chases one animal before it lets it go for a while.</summary>
-    public float HunterChaseSeconds = 45f;
+    /// <summary>Seconds a hunter chases one animal before it lets it go for a while; every hit or shot starts the count again (0.209.6, Aaron: 2 to 3 minutes).</summary>
+    public float HunterChaseSeconds = 150f;
     /// <summary>Animals the hunter leaves alone: born in a pen (bred by players), or a baby.</summary>
     public bool HunterSparesLivestock = true;
 

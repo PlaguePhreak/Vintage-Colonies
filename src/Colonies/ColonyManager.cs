@@ -258,6 +258,13 @@ public partial class ColonyManager : ModSystem
                 map["craftsman"] = (map.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fromNew["craftsman"]).ToArray();
             }
         }
+        if (config.ConfigVersion < 19)
+        {
+            // 0.209.6 (Aaron): a hunter stays on one animal for 2 to 3 minutes; an old file kept 45 seconds.
+            if (config.HunterChaseSeconds == 45f) config.HunterChaseSeconds = 150f;
+            // An old file kept the farmer's watering at 30% moisture (the default has been 50% since 0.98.0).
+            if (config.FarmerWaterBelow == 0.3f) config.FarmerWaterBelow = 0.5f;
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

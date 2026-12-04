@@ -218,6 +218,17 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (!onPest && m.PackFull(citizen)) return false;
 
         skinning = false;
+        // An animal that hurt the hunter is hunted again at once, even one it had let go (0.209.6, Aaron: a wounded
+        // caribou came back at the hunter, who was off on a far trip and ignored it).
+        if (m.FleeingFrom(entity) is { Alive: true } attacker && attacker.EntityId != preyId)
+        {
+            letGo.Remove(attacker.EntityId);
+            if (m.IsPrey(colony, hut, attacker))
+            {
+                preyId = attacker.EntityId;
+                chaseStartMs = now;
+            }
+        }
         var prey = entity.World.GetEntityById(preyId);
         // Bow or sling (0.209.5): top up on arrows from the hut or the warehouse, ask for more when low, and pick
         // spent arrows back up while no animal is being chased.
@@ -394,7 +405,9 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         // Too far: it ran off while the hunter swung. Plan walks after it again.
         if (!e.Alive || entity.Pos.DistanceTo(e.Pos.XYZ) > workRange + 1) return;
         entity.Pos.Yaw = (float)System.Math.Atan2(e.Pos.X - entity.Pos.X, e.Pos.Z - entity.Pos.Z);
-        if (m.HunterStrike(colony, citizen, hut, entity, e)) chaseStartMs = entity.World.ElapsedMilliseconds;
+        // Every blow starts the chase count again, so a wounded animal is not let go (0.209.6, Aaron).
+        m.HunterStrike(colony, citizen, hut, entity, e);
+        chaseStartMs = entity.World.ElapsedMilliseconds;
         SyncHand();
     }
 

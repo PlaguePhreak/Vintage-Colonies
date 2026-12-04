@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Hunter stays on one animal (0.209.6)
+
+A Hunter chases one animal for 150 seconds (`HunterChaseSeconds`), and every hit or shot starts the count again, so a wounded animal is not let go. An animal that hurts the Hunter is hunted at once, even one it had let go. An armed Hunter always fights back, guard near or not. Old settings files are updated (chase 45 to 150 seconds, farmer watering 0.3 to 0.5).
+
 ## Hunter uses a bow (0.209.5)
 
 A Hunter with a bow or sling and ammunition shoots animals from up to 14 blocks (`HunterShootRange`). Once the animal is at 40% health or less (`HunterFinishBelow`), or has come close, the Hunter finishes it with a spear or blade if it has one. It keeps its arrows, tops up from the hut or the Warehouse, asks for more when low, and picks spent arrows back up.

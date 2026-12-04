@@ -97,6 +97,8 @@ public partial class ColonyManager
         if (settler.GetBehavior<EntityBehaviorHealth>() is { } hp && hp.Health < hp.MaxHealth * Config.FightBackMinHealth) return false;
         // A melee weapon, or a bow or sling with something to shoot (Aaron, 0.178.0: ranged is the last choice, see CivilianWeapon).
         if (CivilianWeapon(citizen, Settlers.AiTaskSettlerEat.ToolInHand(settler)) == null) return false;
+        // An armed hunter fights back whether a guard is near or not (0.209.6, Aaron).
+        if (citizen.JobCode == Jobs.Hunter) return true;
         return !GuardNear(colony, settler.Pos.XYZ, Config.FightBackGuardRadius);
     }
 
