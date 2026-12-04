@@ -241,7 +241,15 @@ public class ColonyConfig
     /// <summary>How far from the hut a farmer goes to fill a watering can (0.202.0: 48, it was the orchard radius, 16).</summary>
     public int FarmerWaterRadius = 48;
     /// <summary>A farmer with a watering can waters growing crops whose farmland is drier than this (0 dry to 1 soaked), filling it to 100%.</summary>
-    public float FarmerWaterBelow = 0.5f;
+    public float FarmerWaterBelow = 0.6f;
+    /// <summary>Farmers with a watering can also water bare farmland, so it is wet when seeds arrive (0.210.0, Aaron).</summary>
+    public bool FarmerWatersBareLand = true;
+    /// <summary>Seeds a farmer gets from cutting up one harvested crop (0.210.0, Aaron). 0 turns it off.</summary>
+    public int FarmerSeedsPerCrop = 4;
+    /// <summary>A farmer cuts crops into seeds while it has fewer than this many of that seed.</summary>
+    public int FarmerSpareSeeds = 8;
+    /// <summary>Crops that can be cut into their seeds, by the first part of the code.</summary>
+    public string[] FarmerSeedCropParts = { "vegetable", "grain", "legume" };
     /// <summary>A farmer with fertilizer spreads it before sowing when the crop's nutrient is below this (soil shows 0 to 100).</summary>
     public float FarmerFertilizeBelow = 40f;
     /// <summary>Farmers only sow a crop that will live until it is ripe, working out the cold and heat it would meet from the region's climate and the seasons ahead.</summary>

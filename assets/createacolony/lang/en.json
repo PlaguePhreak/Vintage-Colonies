@@ -345,6 +345,7 @@
 	"workstatus-no-fields": "no fields. Place a Field marker in the colony.",
 	"workstatus-needs-seeds": "needs seeds (put some in the hut storage or the warehouse)",
 	"workstatus-growing": "waiting for the crops to grow",
+	"workstatus-farmer-fetching-crop": "fetching a crop to cut into seeds",
 	"workstatus-farmer-no-water": "crops are dry and there is no water within 48 blocks of the hut to fill the watering can",
 	"workstatus-unreachable": "can't reach its next spot, trying another",
 	"field-placed": "Field marked: the {0} by {0} square around this marker is now farmland. Right-click it with seeds to choose the crop.",

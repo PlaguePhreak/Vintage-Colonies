@@ -118,16 +118,27 @@ public partial class ColonyManager
         // With several fire pits in reach (0.209.10, Aaron: a finished stew sat in a second campfire the cook never
         // looked at): first one with cooked food waiting, then one with a pot or food cooking, then a free one, each
         // nearest first. One holding something the cook cannot cook (a player's) comes last.
+        // 0.210.0 (Aaron): a pit that is already cooking comes after a free one, so the cook runs every pit she has
+        // instead of standing by one.
         int Rank(BlockEntityFirepit p)
         {
             if (!p.outputSlot.Empty) return 0;
             if (RenderedWaiting(p)) return 0;
             if (p.inputSlot.Empty) return 2;
             var input = p.inputSlot.Itemstack;
-            return (input.Block is BlockCookingContainer ? PotWillCook(p) : IsGrillable(input)) ? 1 : 3;
+            bool hers = input.Block is BlockCookingContainer ? PotWillCook(p) : IsGrillable(input);
+            if (!hers) return 4;
+            return p.IsBurning ? 3 : 1;
         }
-        return FindBlockEntities<BlockEntityFirepit>(area)
-            .Where(p => !p.Block.Code.Path.Contains("construct") && !IsOvenFire(p))
+        var pits = FindBlockEntities<BlockEntityFirepit>(area)
+            .Where(p => !p.Block.Code.Path.Contains("construct") && !IsOvenFire(p)).ToList();
+        // 0.210.0 (Aaron): only fire pits inside her hut. A hut with no building around it (a bare hut block) keeps
+        // the old reach of CookFirepitRadius blocks.
+        var (min, max) = BuildingBox(hut);
+        if (max.X - min.X >= 3 && max.Z - min.Z >= 3)
+            pits = pits.Where(p => p.Pos.X >= min.X - 1 && p.Pos.X <= max.X + 1 && p.Pos.Z >= min.Z - 1 && p.Pos.Z <= max.Z + 1
+                && p.Pos.Y >= min.Y - 1 && p.Pos.Y <= max.Y + 1).ToList();
+        return pits
             .OrderBy(Rank)
             .ThenBy(p => p.Pos.DistanceSqTo(h.X, h.Y, h.Z))
             .FirstOrDefault();

@@ -59,7 +59,11 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         FieldWork.Refill => stack != null && ColonyManager.IsWateringCan(stack),
         _ => base.WantsInHand(stack)
     };
+    /// <summary>A crop she went to get to cut into seeds (0.210.0); kept until it is cut.</summary>
+    ItemMatch? seedCrop;
+
     protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsWateringCan(stack) || ColonyManager.IsFertilizer(stack) || manager!.IsCutting(stack)
+        || seedCrop?.Invoke(stack) == true
         || (keepSoilAbove >= 0 && manager!.SoilRank(stack) > keepSoilAbove);
 
     protected override string WorkAnimation(ItemSlot? hand) => work switch
@@ -144,6 +148,9 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         }
 
         var fields = m.FieldsFor(colony, citizen, hut);
+        // 0.210.0: crops in the pack become seeds while she is short of that seed.
+        m.CutSeeds(colony, hut, citizen);
+        seedCrop = null;
         var (hasCan, water) = m.FireWater(citizen, Hand);
         var here = entity.Pos.XYZ;
         (FieldWork Work, FieldRecord? Field, BlockPos Pos)? best = null;
@@ -188,13 +195,16 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
                 if (w == FieldWork.Sow && why != null)
                 {
                     noSowing ??= why;
-                    continue;
+                    if (!m.BareAndDry(ground)) continue;
+                    w = FieldWork.Water;
                 }
-                if (w == FieldWork.Sow && !hasSeed)
+                else if (w == FieldWork.Sow && !hasSeed)
                 {
                     shortOfSeeds ??= f;
                     shortAt ??= ground;
-                    continue;
+                    // Bare farmland with no seeds for it yet is kept wet (0.210.0, Aaron).
+                    if (!m.BareAndDry(ground)) continue;
+                    w = FieldWork.Water;
                 }
                 if (w == FieldWork.Water)
                 {
@@ -231,6 +241,18 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         {
             var match = m.SowableNow(shortAt!, m.SeedMatcher(shortOfSeeds));
             if (Supplies(storage, match) is { } chest) return FetchSupplies(chest, match, m.SeedReserve(Job));
+            // 0.210.0 (Aaron): no seeds anywhere near: cut a crop into seeds. From the hut first, then the Warehouse.
+            if (m.Config.FarmerSeedsPerCrop > 0 && !m.PackFull(citizen))
+            {
+                var crop = m.CropForSeed(match);
+                seedCrop = crop;
+                if (Supplies(storage, crop) is { } cropChest) return FetchSupplies(cropChest, crop, 2);
+                if (m.SeedCropToFetch(colony, match) is { } far && !IsUnreachable(far))
+                {
+                    SetStatus("farmer-fetching-crop");
+                    return FetchSupplies(far, crop, 2);
+                }
+            }
             m.EnsureSeedRequest(colony, hut, shortOfSeeds, shortAt);
         }
 

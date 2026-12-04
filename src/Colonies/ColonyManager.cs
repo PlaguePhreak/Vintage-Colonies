@@ -296,6 +296,8 @@ public partial class ColonyManager : ModSystem
             config.HutRecipeOutputs["craftsman"] = (config.HutRecipeOutputs.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fresh.HutRecipeOutputs["craftsman"]).ToArray();
             config.HutRecipeTraits ??= new();
             config.HutRecipeTraits.TryAdd("craftsman", fresh.HutRecipeTraits["craftsman"]);
+            // Crops never dip under half water (Aaron).
+            if (config.FarmerWaterBelow == 0.5f) config.FarmerWaterBelow = 0.6f;
             // V23MORE
         }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;

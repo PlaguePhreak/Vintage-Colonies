@@ -265,4 +265,63 @@ public partial class ColonyManager
         AddRequest(colony, code, SeedRequestSize, chest.Pos, tag);
         return true;
     }
+
+    // ---- Seeds from crops (0.210.0, Aaron 4 Dec) ---------------------------------------------
+
+    /// <summary>The seed a harvested crop can be cut into (a turnip into turnip seeds), or null when it has none.</summary>
+    public Item? SeedOfCrop(ItemStack? crop)
+    {
+        var code = crop?.Collectible?.Code;
+        if (code == null || crop!.Class != EnumItemClass.Item) return null;
+        int dash = code.Path.IndexOf('-');
+        if (dash < 0 || !Config.FarmerSeedCropParts.Contains(code.Path[..dash])) return null;
+        var seed = sapi.World.GetItem(new AssetLocation(code.Domain, "seeds-" + code.Path[(dash + 1)..]));
+        return seed == null || seed.IsMissing ? null : seed;
+    }
+
+    /// <summary>
+    /// A farmer cuts crops it carries into seeds while it has fewer than FarmerSpareSeeds of that seed (in its pack
+    /// and its hut): one crop gives FarmerSeedsPerCrop seeds. Only farmers do this; players cannot.
+    /// </summary>
+    public int CutSeeds(Colony colony, Building hut, CitizenRecord farmer, ItemMatch? only = null)
+    {
+        if (Config.FarmerSeedsPerCrop <= 0) return 0;
+        int cut = 0;
+        foreach (var kind in PackItems(farmer).Where(s => SeedOfCrop(s) != null).Select(s => s.Collectible.Code).Distinct().ToList())
+        {
+            var seed = SeedOfCrop(PackItems(farmer).First(s => s.Collectible.Code.Equals(kind)))!;
+            if (only != null && !only(new ItemStack(seed))) continue;
+            ItemMatch isSeed = s => s.Collectible.Code.Equals(seed.Code);
+            int have = PackCount(farmer, isSeed) + CountItems(HutStorage(colony, hut), isSeed);
+            while (have < Config.FarmerSpareSeeds && TakeFromPack(colony, farmer, s => s.Collectible.Code.Equals(kind), 1) != null)
+            {
+                var made = new ItemStack(seed, Config.FarmerSeedsPerCrop);
+                AddToPack(colony, farmer, made, toolBar: false);
+                if (made.StackSize > 0) sapi.World.SpawnItemEntity(made, hut.HutPos.ToVec3d().Add(0.5, 1, 0.5));
+                have += Config.FarmerSeedsPerCrop;
+                cut++;
+            }
+        }
+        if (cut > 0)
+        {
+            Tally(farmer, "crops cut into seeds", cut);
+            AddStat(hut, "seedscut", cut);
+        }
+        return cut;
+    }
+
+    /// <summary>A crop whose seed passes the test, for cutting into seeds.</summary>
+    public ItemMatch CropForSeed(ItemMatch seedOk) => s => SeedOfCrop(s) is { } seed && seedOk(new ItemStack(seed));
+
+    /// <summary>The Warehouse container that holds a crop to cut into seeds that pass the test, or null.</summary>
+    public BlockPos? SeedCropToFetch(Colony colony, ItemMatch seedOk)
+    {
+        var match = CropForSeed(seedOk);
+        return WarehouseContainers(colony).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && match(s.Itemstack)))?.Pos;
+    }
+
+    /// <summary>True for farmland with nothing growing that is drier than the farmer waters at (0.210.0: bare farmland is kept wet for the next seeds).</summary>
+    public bool BareAndDry(BlockPos ground) => Config.FarmerWatersBareLand
+        && sapi.World.BlockAccessor.GetBlockEntity(ground) is BlockEntityFarmland farmland && farmland.GetCrop() == null
+        && farmland.MoistureLevel < Config.FarmerWaterBelow;
 }
