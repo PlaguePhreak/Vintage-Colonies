@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Prospectors go to every ore marker (0.213.6)
+
+The prospectors now also go to ore markers a gatherer or explorer put down for ore bits it only saw, such as "Native copper". Before, they only went where ore bits had been picked up.
+
 ## The finder follows the ore choice (0.213.5)
 
 The prospector who finds ore now leaves alone the gatherers' ore markers for ores that are turned off on the hut's Allowed to collect tab. The markers that are left always come first, nearest to where he stands.

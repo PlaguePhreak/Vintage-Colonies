@@ -363,6 +363,7 @@ public partial class ColonyManager
             }
         }
         // Ore a gatherer found that no prospector has read yet: the miner goes and digs for it all the same.
+        SeenOreToHints(colony);
         foreach (var hint in colony.OreHints)
         {
             double dx = hint.Pos.X - hut.HutPos.X, dz = hint.Pos.Z - hut.HutPos.Z;

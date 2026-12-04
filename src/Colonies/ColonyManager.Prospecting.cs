@@ -106,6 +106,38 @@ public partial class ColonyManager
     bool ReadNear(Colony colony, double x, double z, double near) =>
         colony.OreSites.Any(s => !s.Unread && (s.Pos.X - x) * (s.Pos.X - x) + (s.Pos.Z - z) * (s.Pos.Z - z) < near * near);
 
+    /// <summary>The ore a colony ore marker stands for ("nativecopper"), or null for any other marker.</summary>
+    string? MarkerOre(ColonyMarker marker)
+    {
+        if (MarkerGroup(marker.Kind) != "ore") return null;
+        if (marker.Icon.Length > 0)
+            return Map.MarkerSubjects.All(sapi).FirstOrDefault(s => s.Category == Map.MarkerSubjects.Ore && s.Icon == marker.Icon)?.Key;
+        foreach (var (orePart, kind) in OreParts)
+        {
+            if (kind == marker.Kind) return orePart;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Every ore marker of the colony is a spot for the prospectors (0.213.6, Aaron): also the ones a gatherer or an
+    /// explorer put down for ore bits it only saw ("Native copper"), not just where bits were picked up. Ore bits lie
+    /// right over their deposit. A spot that was read already is not taken again.
+    /// </summary>
+    void SeenOreToHints(Colony colony)
+    {
+        bool added = false;
+        foreach (var marker in colony.Markers)
+        {
+            if (MarkerOre(marker) is not { } ore) continue;
+            if (colony.OreHints.Any(h => (h.Pos.X - marker.X) * (h.Pos.X - marker.X) + (h.Pos.Z - marker.Z) * (h.Pos.Z - marker.Z) < HintReadRange * HintReadRange)) continue;
+            if (ReadNear(colony, marker.X, marker.Z, HintReadRange)) continue;
+            colony.OreHints.Add(new OreHint { Pos = new BlockPos((int)Math.Floor(marker.X), (int)Math.Floor(marker.Y), (int)Math.Floor(marker.Z)), Ore = ore, TotalDays = marker.TotalDays });
+            added = true;
+        }
+        if (added) MarkDirty(colony);
+    }
+
     /// <summary>
     /// The next spot to take a reading at, where the prospector stands (the air above the ground), or null
     /// when the work area is read all over. Like a player with a pick, the prospector walks on from its last
@@ -122,6 +154,7 @@ public partial class ColonyManager
         var rand = sapi.World.Rand;
         int radius = Math.Max(1, GatherRadius(hut));
 
+        SeenOreToHints(colony);
         // Ore bits the gatherer found come first: a reading right there, nearest first. A hint is done once read
         // right there; readings further off (even within ProspectorNearReading) do not count.
         if (colony.OreHints.RemoveAll(h => ReadNear(colony, h.Pos.X, h.Pos.Z, HintReadRange)) > 0) MarkDirty(colony);
