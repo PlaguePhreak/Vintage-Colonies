@@ -129,6 +129,8 @@ public partial class ColonyManager
     /// </summary>
     public string? MakerName(Colony colony, string code, string requestedBy)
     {
+        if (CastMaker(colony, code) is { } caster && WorkingHuts(colony).Contains(caster))
+            return caster.CustomName.Length > 0 ? caster.CustomName : Lang.Get("createacolony:building-" + caster.Type);
         if (!Config.HutsMakeForOthers) return null;
         var match = Matcher(code);
         var huts = WorkingHuts(colony).ToList();
@@ -145,6 +147,7 @@ public partial class ColonyManager
     /// </summary>
     public string? FutureMakerName(Colony colony, string code)
     {
+        if (CastMaker(colony, code) is { } caster) return Lang.Get("createacolony:building-" + caster.Type);
         try { return MakerTypeFor(colony, code) is { } type ? Lang.Get("createacolony:building-" + type) : null; }
         catch { return null; }
     }

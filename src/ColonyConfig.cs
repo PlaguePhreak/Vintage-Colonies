@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 28;
+    public const int CurrentConfigVersion = 29;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -1006,6 +1006,16 @@ public class ColonyConfig
     public bool SmelterCastsTools = true;
     /// <summary>What the Smelter casts, first things first: the tool mold types ("pickaxe", "hammer", "anvil", "axe"...).</summary>
     public string[] SmelterCasts = { "pickaxe", "prospectingpick", "hammer", "anvil" };
+    /// <summary>The Smelter's Hut keeps one of every tool mold in the game and casts any of them in copper when a hut needs the tool (0.213.0).</summary>
+    public bool SmelterKeepsAllMolds = true;
+    /// <summary>How many molds the Smelter's Hut asks for at one time, so the Potter is not swamped.</summary>
+    public int SmelterMoldRequestsAtOnce = 2;
+    /// <summary>The Smelter casts a copper tool for a worker whose best one is still stone (0.213.0).</summary>
+    public bool SmelterReplacesFlint = true;
+    /// <summary>Which stone tools get a copper one (mold types). Knives and spears are left out: nearly everyone carries one.</summary>
+    public string[] SmelterReplaceTools = { "axe", "shovel", "hoe", "scythe" };
+    /// <summary>The hammer and the anvil are cast even with no Blacksmith's Hut, after every other tool (0.213.0).</summary>
+    public bool SmelterEarlySmithTools = true;
     /// <summary>A Blacksmith's Hut without an anvil or a forge by it sets one down from storage (works at level 0).</summary>
     public bool BlacksmithSetsUpStations = true;
     /// <summary>A Smelter's Hut without a fire pit by it lays one from firewood (works at level 0).</summary>

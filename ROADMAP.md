@@ -139,6 +139,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Gatherer: one on/off row per ore on Allowed to collect; a requested ore is always taken (0.212.5, 4 Dec 2026, not tested yet)
 - Settlers on an upper floor or in a cellar take the ladder first on a long walk (0.212.6, 4 Dec 2026, not tested yet)
 - Charcoal Burner takes every layer of charcoal from a pit, not 1 per pile (0.212.7, 4 Dec 2026, not tested yet)
+- The Smelter keeps one of every mould, casts copper tools when a hut needs one, replaces stone tools (0.213.0, 4 Dec 2026, not tested yet)
 - The Smelter puts a stored cast head on a stick, sticks from any hut (0.212.9, 4 Dec 2026, not tested yet)
 - The colony makes its own prospecting pick: Potter keeps the mold, Smelter casts it after the pickaxe (0.212.8, 4 Dec 2026, not tested yet)
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).

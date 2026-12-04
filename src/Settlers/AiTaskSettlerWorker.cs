@@ -34,7 +34,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>How close the worker must stand to work on the target.</summary>
     protected float workRange = 2.5f;
     protected long nextSearchMs;
-    long nextToolTidyMs;
+    long nextToolTidyMs, nextBetterToolMs;
+    ItemMatch? toolFetchMatch;
     protected int hutId;
     bool walking;
     float workTime;
@@ -167,6 +168,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             var toolChest = storage.FirstOrDefault(c => c.Inventory.Any(s => IsToolStack(s.Itemstack)))
                 // Not in the hut: one in the Town Hall's storage or the warehouse is fetched by the worker (0.201.0).
                 ?? manager.SpareToolChest(colony, s => IsToolStack(s));
+            toolFetchMatch = null;
             if (toolChest != null) return Go(Step.FetchTool, toolChest.Pos);
             if (CanDeposit && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
             // The colony's starting kit, handed out once per tool.
@@ -174,6 +176,23 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             RequestTool(colony, hut);
             SetStatus(NeedsToolStatus);
             return Wait();
+        }
+
+        // A stone tool and a metal one waiting in a chest (0.213.0, the Smelter replaces flint tools): go and take it.
+        if (NeedsTool && manager.Config.SmelterReplacesFlint && entity.World.ElapsedMilliseconds >= nextBetterToolMs && !manager.PackFull(citizen))
+        {
+            nextBetterToolMs = entity.World.ElapsedMilliseconds + 60_000;
+            var mine = new[] { Hand?.Itemstack }.Concat(manager.CarriedItems(citizen)).Where(s => IsToolStack(s)).ToList();
+            if (mine.Count > 0 && mine.Max(s => s!.Collectible.ToolTier) < 2)
+            {
+                bool Better(ItemStack s) => IsToolStack(s) && s.Collectible.ToolTier >= 2;
+                var better = manager.MetalToolChest(colony, Better);
+                if (better != null)
+                {
+                    toolFetchMatch = Better;
+                    return Go(Step.FetchTool, better.Pos);
+                }
+            }
         }
 
         if (WorkBeforeRecipes(colony, hut))
@@ -490,7 +509,9 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         switch (step)
         {
             case Step.FetchTool:
-                if (!Take(colony, citizen, s => IsToolStack(s), 1)) return Wait();
+                var fetch = toolFetchMatch ?? (s => IsToolStack(s));
+                toolFetchMatch = null;
+                if (!Take(colony, citizen, fetch, 1)) return Wait();
                 manager!.TopUpLadders(colony, citizen, manager.HutStorage(colony, hut).Cast<BlockEntityContainer>());
                 manager.TakeSpareWeapon(colony, citizen, manager.HutStorage(colony, hut).Cast<BlockEntityContainer>());
                 break;
@@ -627,8 +648,11 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             PutAwayHand(colony, citizen);
             return;
         }
-        if (WantsInHand(hand.Itemstack)) return;
-        var tool = manager!.TakeFromPack(colony, citizen, s => WantsInHand(s), 1);
+        // The better tool goes in the hand: a copper axe in the pack beats the flint one held (0.213.0).
+        int held = WantsInHand(hand.Itemstack) ? hand.Itemstack!.Collectible.ToolTier : -1;
+        int packed = manager!.PackItems(citizen).Where(s => WantsInHand(s)).Select(s => s.Collectible.ToolTier).DefaultIfEmpty(-1).Max();
+        if (held >= 0 && packed <= held) return;
+        var tool = manager!.TakeFromPack(colony, citizen, s => WantsInHand(s) && s.Collectible.ToolTier == packed, 1);
         if (tool == null) return;
         PutAwayHand(colony, citizen);
         hand.Itemstack = tool;

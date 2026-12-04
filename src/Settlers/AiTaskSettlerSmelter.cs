@@ -59,6 +59,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         }
 
         m.FinishHeads(colony, hut, citizen);
+        m.EnsureMoldRequests(colony, hut, citizen);
         // Cooled ingots come out of the molds first, so the molds are free again; then a finished bloom.
         if (!m.PackFull(citizen) && m.MoldWithIngot(hut) is { } done) return Go(Work.Collect, done.Pos, "smelter-collecting");
         if (!m.PackFull(citizen) && m.CastReady(hut) is { } cast) return Go(Work.Collect, cast.Pos, "smelter-collecting-cast");
@@ -87,9 +88,17 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         }
 
         // The copper tool chain (0.205.0): a tool mold by the fire for the next tool the colony has none of.
-        if (pit != null && pitBusy == null && m.NextCast(colony) is { } castType
-            && !m.OpenCastMolds(colony, hut).Any(t => ColonyManager.MoldType(t.Block) == castType)
-            && PlanCastMold(colony, citizen, hut, storage, castType) is { } castPlan) return castPlan;
+        // One mold at a time; when the first tool's mold is not to be had yet, the next tool in line is cast (0.213.0).
+        // A tool ahead of the mold that stands open (a pickaxe while the anvil fills) still gets its mold set out.
+        if (pit != null && pitBusy == null)
+        {
+            var openTypes = m.OpenCastMolds(colony, hut).Select(t => ColonyManager.MoldType(t.Block)).ToHashSet();
+            foreach (var castType in m.CastQueue(colony))
+            {
+                if (openTypes.Contains(castType)) break;
+                if (PlanCastMold(colony, citizen, hut, storage, castType) is { } castPlan) return castPlan;
+            }
+        }
 
         var wanted = m.WantedIngots(colony, hut, citizen);
         int castIngots = m.CastIngots(colony, hut);
@@ -314,7 +323,12 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             SetStatus("smelter-fetching-molds");
             return FetchSupplies(chest.Pos, Fits, 1);
         }
-        if (m.CodeInWarehouse(colony, Fits) is { } code) m.EnsureCraftRequest(colony, hut, code, 1);
+        // In another hut (the Potter's) or the Warehouse: she goes for it herself (0.213.0).
+        if (!m.PackFull(citizen) && m.MoldChest(colony, type) is { } far)
+        {
+            SetStatus("smelter-fetching-molds");
+            return FetchSupplies(far.Pos, Fits, 1);
+        }
         return null;
     }
 

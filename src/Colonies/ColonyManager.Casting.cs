@@ -35,7 +35,8 @@ public partial class ColonyManager
     /// </summary>
     public bool CastWanted(Colony colony, string type)
     {
-        if (!Config.SmelterCastsTools || !(Config.SmelterCasts ?? Array.Empty<string>()).Contains(type)) return false;
+        bool listed = (Config.SmelterCasts ?? Array.Empty<string>()).Contains(type);
+        if (!Config.SmelterCastsTools || !listed && !Config.SmelterKeepsAllMolds) return false;
         long now = sapi.World.ElapsedMilliseconds;
         if (castWanted.TryGetValue((colony.ColonyId, type), out var known) && now - known.Ms < 20_000) return known.Wanted;
         var stores = ColonyStores(colony).ToList();
@@ -43,7 +44,8 @@ public partial class ColonyManager
         bool wanted;
         // The hammer and the anvil are the Blacksmith's: only once the colony has a Blacksmith's Hut (a hut block will do).
         bool smithy = colony.Buildings.Any(b => b.Type == BuildingTypes.Blacksmith && !b.Removing);
-        if (type is "anvil" or "hammer" && !smithy) wanted = false;
+        // Without one they may still be cast early, last in line (0.213.0, Aaron): see CastQueue.
+        if (type is "anvil" or "hammer" && !smithy && !(Config.SmelterKeepsAllMolds && Config.SmelterEarlySmithTools)) wanted = false;
         // A prospecting pick only once a hut uses one: a Prospector's Hut or a Miner's Hut (0.212.8).
         else if (type == "prospectingpick" && !colony.Buildings.Any(b => b.Type is BuildingTypes.Prospector or BuildingTypes.Miner && !b.Removing)) wanted = false;
         else if (type == "anvil")
@@ -54,27 +56,128 @@ public partial class ColonyManager
         }
         else
         {
-            var tool = type switch
-            {
-                "pickaxe" => EnumTool.Pickaxe,
-                "hammer" => EnumTool.Hammer,
-                "axe" => EnumTool.Axe,
-                "shovel" => EnumTool.Shovel,
-                "hoe" => EnumTool.Hoe,
-                "prospectingpick" => EnumTool.Pickaxe,
-                _ => (EnumTool?)null
-            };
+            var tool = MoldTool(type);
             string head = (type == "prospectingpick" ? "prospectingpickhead" : type + "head") + "-";
-            wanted = tool != null && !Has(s => s.Collectible.Tool == tool && s.Collectible.ToolTier >= 2
-                    && (type != "prospectingpick") == !IsProspectingPick(s))
-                && !Has(s => s.Collectible.Code.Path.StartsWith(head));
+            bool waiting = Has(s => s.Collectible.Code.Path.StartsWith(head));
+            if (tool == null || waiting) wanted = false;
+            // The tools on the list: one for the colony while it has no metal one.
+            else if (listed) wanted = !Has(s => s.Collectible.Tool == tool && s.Collectible.ToolTier >= 2 && (type != "prospectingpick") == !IsProspectingPick(s));
+            // Every other mold (0.213.0): only when a hut asks for the tool, or a worker still uses a stone one.
+            else wanted = ToolAskedFor(colony, tool.Value, stores) || FlintToReplace(colony, type, tool.Value, stores);
         }
         castWanted[(colony.ColonyId, type)] = (now, wanted);
         return wanted;
     }
 
-    /// <summary>The first tool the colony should cast now, in config SmelterCasts order, or null.</summary>
-    public string? NextCast(Colony colony) => (Config.SmelterCasts ?? Array.Empty<string>()).FirstOrDefault(t => CastWanted(colony, t));
+    /// <summary>The tool a mold type casts ("axe" is an axe; a prospecting pick is a pickaxe to the game); null for an anvil, a blade and the like.</summary>
+    public static EnumTool? MoldTool(string type) =>
+        type == "prospectingpick" ? EnumTool.Pickaxe : Enum.TryParse<EnumTool>(type, true, out var tool) ? tool : null;
+
+    /// <summary>True when a hut's request for this tool is still open and nothing stored fills it.</summary>
+    bool ToolAskedFor(Colony colony, EnumTool tool, List<BlockEntityContainer> stores) =>
+        colony.Requests.Any(r => r.Remaining > 0 && ParseToolCode(r.ItemCode) is { } need && need.Type == tool
+            && CountItems(stores, s => ToolFits(s, need.Type, need.Tier)) == 0);
+
+    /// <summary>
+    /// True when a settler's best tool of this type is still stone (config SmelterReplaceTools) and no spare metal one
+    /// waits in a chest for it (0.213.0, Aaron: the Smelter replaces flint tools with copper).
+    /// </summary>
+    bool FlintToReplace(Colony colony, string type, EnumTool tool, List<BlockEntityContainer> stores)
+    {
+        if (!Config.SmelterReplacesFlint || !(Config.SmelterReplaceTools ?? Array.Empty<string>()).Contains(type)) return false;
+        int stone = 0;
+        foreach (var c in colony.Citizens.Where(c => c.Alive && !c.Visitor))
+        {
+            var mine = CarriedItems(c).Where(s => ToolFits(s, tool, 0)).ToList();
+            if (mine.Count > 0 && mine.Max(s => s.Collectible.ToolTier) < 2) stone++;
+        }
+        return stone > 0 && CountItems(stores, s => ToolFits(s, tool, 2)) < stone;
+    }
+
+    /// <summary>Every kind of fired tool mold in the game, by what it casts ("pickaxe", "axe", "anvil"...).</summary>
+    public List<string> MoldTypes() => moldTypes ??= sapi.World.Blocks
+        .Where(b => b is BlockToolMold && b.Code != null && b.Code.Path.Contains("-fired-") && MoldType(b) != null)
+        .Select(b => MoldType(b)!).Distinct().OrderBy(t => t).ToList();
+    List<string>? moldTypes;
+
+    /// <summary>
+    /// What the Smelter casts, first things first. The list (config SmelterCasts) in its order, then every other mold
+    /// type. With no Blacksmith's Hut the hammer and the anvil go to the very end (0.213.0, Aaron: they can be cast
+    /// early, but come first only once there is a Blacksmith).
+    /// </summary>
+    public List<string> CastQueue(Colony colony)
+    {
+        var listed = (Config.SmelterCasts ?? Array.Empty<string>()).ToList();
+        var order = Config.SmelterKeepsAllMolds ? listed.Concat(MoldTypes().Where(t => !listed.Contains(t))).ToList() : listed;
+        if (!colony.Buildings.Any(b => b.Type == BuildingTypes.Blacksmith && !b.Removing))
+            order = order.Where(t => t is not ("hammer" or "anvil")).Concat(order.Where(t => t is "hammer" or "anvil")).ToList();
+        return order.Where(t => CastWanted(colony, t)).ToList();
+    }
+
+    /// <summary>The first tool the colony should cast now, or null.</summary>
+    public string? NextCast(Colony colony) => CastQueue(colony).FirstOrDefault();
+
+    /// <summary>The request code for a fired mold of this type in any clay ("game:toolmold-*-fired-axe").</summary>
+    public string? MoldCode(string type)
+    {
+        var block = sapi.World.Blocks.FirstOrDefault(b => b is BlockToolMold && b.Code != null && b.Code.Path.Contains("-fired-") && MoldType(b) == type);
+        if (block == null) return null;
+        var keep = new HashSet<string> { block.Code.Path.Split('-')[0], "fired" };
+        keep.UnionWith(type.Split('-'));
+        return block.Code.Domain + ":" + string.Join("-", block.Code.Path.Split('-').Select(p => keep.Contains(p) ? p : "*"));
+    }
+
+    readonly Dictionary<int, long> moldsAsked = new();
+
+    /// <summary>
+    /// The Smelter's Hut keeps one of every tool mold (0.213.0, Aaron): it asks for the ones it has none of, the ones
+    /// needed now first, a few at a time (config SmelterMoldRequestsAtOnce) so the Potter is not swamped. Once a minute.
+    /// </summary>
+    public void EnsureMoldRequests(Colony colony, Building hut, CitizenRecord smelter)
+    {
+        if (!Config.SmelterCastsTools || !Config.SmelterKeepsAllMolds) return;
+        long now = sapi.World.ElapsedMilliseconds;
+        if (moldsAsked.TryGetValue(hut.BuildingId, out long last) && now - last < 60_000) return;
+        moldsAsked[hut.BuildingId] = now;
+        var stores = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        if (stores.Count == 0) return;
+        var setOut = SmelterToolMolds(hut).Where(m => !m.Shattered).Select(m => MoldType(m.Block)).ToHashSet();
+        bool Have(string type) => setOut.Contains(type)
+            || CountItems(stores, s => IsToolMold(s) && MoldType(s.Block) == type) > 0
+            || PackCount(smelter, s => IsToolMold(s) && MoldType(s.Block) == type) > 0;
+        string tag = RequestTag(hut);
+        var queue = CastQueue(colony);
+        var missing = queue.Concat(MoldTypes().Where(t => !queue.Contains(t))).Where(t => !Have(t)).ToList();
+        int open = colony.Requests.Count(r => r.RequestedBy == tag && r.Remaining > 0 && r.ItemCode.Contains("toolmold"));
+        foreach (var type in missing)
+        {
+            if (open >= Math.Max(1, Config.SmelterMoldRequestsAtOnce)) break;
+            if (MoldCode(type) is not { } code || colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == code)) continue;
+            AddRequest(colony, code, 1, stores[0].Pos, tag);
+            open++;
+        }
+    }
+
+    /// <summary>A chest anywhere in the colony with a metal tool a worker with a stone one can take.</summary>
+    public BlockEntityContainer? MetalToolChest(Colony colony, ItemMatch better) =>
+        ColonyStores(colony).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && better(s.Itemstack!)));
+
+    /// <summary>A chest anywhere in the colony with a fired mold of this type, so the smelter fetches it itself.</summary>
+    public BlockEntityContainer? MoldChest(Colony colony, string type) =>
+        ColonyStores(colony).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && IsToolMold(s.Itemstack) && MoldType(s.Itemstack!.Block) == type));
+
+    /// <summary>The smelter's own hut when the colony casts this thing (a request for a pickaxe, a prospecting pick, an axe...); for wording.</summary>
+    public Building? CastMaker(Colony colony, string code)
+    {
+        if (!Config.SmelterCastsTools) return null;
+        var hut = colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Smelter && !b.Removing);
+        if (hut == null) return null;
+        var types = Config.SmelterKeepsAllMolds ? MoldTypes() : (Config.SmelterCasts ?? Array.Empty<string>()).ToList();
+        bool fits = ParseToolCode(code) is { } need
+            ? types.Any(t => t != "prospectingpick" && MoldTool(t) == need.Type)
+            : types.Any(t => code.Contains(":" + t + "-") || code.Contains(":" + t + "head-"));
+        return fits ? hut : null;
+    }
 
     /// <summary>Tool molds set out by the smelter's fire pit (or its hut).</summary>
     public List<BlockEntityToolMold> SmelterToolMolds(Building hut)
@@ -89,7 +192,12 @@ public partial class ColonyManager
         && MoldType(mold.Block) is { } type && CastWanted(colony, type);
 
     /// <summary>Tool molds by the fire that take metal now.</summary>
-    public List<BlockEntityToolMold> OpenCastMolds(Colony colony, Building hut) => SmelterToolMolds(hut).Where(m => CastMoldOpen(colony, m)).ToList();
+    public List<BlockEntityToolMold> OpenCastMolds(Colony colony, Building hut)
+    {
+        var queue = CastQueue(colony);
+        // First things first (0.213.0): the metal goes into the mold of the tool that is first in line.
+        return SmelterToolMolds(hut).Where(m => CastMoldOpen(colony, m)).OrderBy(m => queue.IndexOf(MoldType(m.Block) ?? "") is var i && i < 0 ? 99 : i).ToList();
+    }
 
     /// <summary>Ingots' worth of metal the open tool molds still take (an anvil takes 9).</summary>
     public int CastIngots(Colony colony, Building hut) =>
@@ -129,6 +237,13 @@ public partial class ColonyManager
         var stacks = mold.GetStateAwareMoldedStacks() ?? Array.Empty<ItemStack>();
         if (stacks.Length == 0) return;
         if (mold.BreaksWhenFilled) sapi.World.BlockAccessor.SetBlock(0, mold.Pos);
+        else if (Config.SmelterKeepsAllMolds && mold.Block != null)
+        {
+            // Back into the hut (0.213.0): the mold is set out only while it is used, so the fire has room for the next one.
+            var kept = new ItemStack(mold.Block);
+            sapi.World.BlockAccessor.SetBlock(0, mold.Pos);
+            PutBack(HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList(), kept);
+        }
         else
         {
             mold.MetalContent = null;

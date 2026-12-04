@@ -12,6 +12,19 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Smelter keeps every mould (0.213.0)
+
+The Smelter's Hut now asks for one of every tool mould in the game, two at a time, and keeps them in its storage. The ones needed now are asked for first. If a mould is in another hut, she fetches it herself.
+
+- She casts in copper only. Other metals become ingots for the Blacksmith.
+- She casts a tool only when a hut needs one: the colony has none (pickaxe, prospecting pick), a hut has asked for it, or a worker still uses a stone axe, shovel, hoe or scythe.
+- A worker with a stone tool takes the copper one from a chest and holds it.
+- The hammer and the anvil come right after the pickaxe once there is a Blacksmith's Hut. Without one they are cast last.
+- A mould is set out only while it is used. After the cast she puts it back in the hut.
+- Requests for these tools now say the Smelter's Hut makes them, not the Blacksmith.
+
+Settings: SmelterKeepsAllMolds, SmelterMoldRequestsAtOnce, SmelterReplacesFlint, SmelterReplaceTools, SmelterEarlySmithTools.
+
 ## The Smelter finishes a cast head (0.212.9)
 
 A cast pickaxe head needs a stick. The Smelter now takes the stick from any hut, not only her own hut or the Warehouse. A head left in her hut from before is put on a stick the next time she works.
