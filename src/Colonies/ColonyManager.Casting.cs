@@ -155,8 +155,9 @@ public partial class ColonyManager
         int open = colony.Requests.Count(r => r.RequestedBy == tag && r.Remaining > 0 && r.ItemCode.Contains("toolmold"));
         foreach (var type in missing)
         {
-            // The mold of the tool that is first in line is always asked for, whatever else is open (0.213.2).
-            if (open >= Math.Max(1, Config.SmelterMoldRequestsAtOnce) && !(queue.Count > 0 && type == queue[0])) break;
+            // The mold of a tool the colony wants now is always asked for, whatever else is open (0.213.4: the anvil
+            // mold was never asked for while the spare axe and hoe molds held both places).
+            if (open >= Math.Max(1, Config.SmelterMoldRequestsAtOnce) && !queue.Contains(type)) break;
             if (MoldCode(type) is not { } code || colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == code)) continue;
             AddRequest(colony, code, 1, stores[0].Pos, tag);
             open++;

@@ -14,6 +14,8 @@ Changing any of those would stop old worlds from loading their colonies, so leav
 
 ## The anvil gets all its copper (0.213.4)
 
+The Smelter now always asks the Potter for the mould of a tool the colony is waiting for, such as the anvil mould. Before, two spare mould requests could block it.
+
 An anvil takes 900 units of copper. The Smelter poured 300 and then left the mould for ever, because a mould whose metal had set hard no longer counted as open. Now she keeps pouring into a part-full mould until it is full, as a player can. When she has the ore she melts up to 9 ingots' worth in one go (SmelterCastIngotsPerBatch). Also in this build: every jump the mod gives a settler writes a log line (0.213.3).
 
 ## The Smelter breaks ore chunks (0.213.1, fixed in 0.213.2)
