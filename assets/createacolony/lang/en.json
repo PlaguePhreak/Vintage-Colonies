@@ -6052,6 +6052,8 @@
 	"nest-no-guards": "No free guards to send.",
 	"stat-nests": "Locust nest sites found",
 	"tab-military": "Military plan",
+	"recipes-kept-only": "Kept only",
+	"recipes-search-none": "Nothing matches. Clear the search box or switch off Kept only.",
 	"military-title": "Locust nests",
 	"military-hint": "Nests your cave explorer found. Pick how many guards go, then send them. Suggested: 2 guards per nest. Free guards: {0}.",
 	"military-none": "No locust nests known. An Explorer in Caves mode marks them.",

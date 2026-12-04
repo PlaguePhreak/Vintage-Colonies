@@ -45,7 +45,31 @@ public partial class GuiDialogHut
             composer.AddSmallButton(Lang.Get("createacolony:teach-open"), () => { teachNote = ""; return Open(TeachView); }, ElementBounds.Fixed(Width - 170, 28, 170, 28));
             y = Math.Max(y, 66);
         }
-        ComposeKeepList(composer, snapshot.Recipes, "recipes", ColonyAction.SetRecipeKeep, y, Math.Max(120, KeepListHeight + 60 - y));
+        // Search (0.210.1, Aaron): by the name of the thing or of anything it takes; "Kept only" hides what is not kept.
+        composer.AddTextInput(ElementBounds.Fixed(0, y, Width - 200, 28), text =>
+        {
+            if (settingSearch || text == recipeSearch) return;
+            recipeSearch = text;
+            page = 0;
+            Compose();
+        }, GuiKit.Body(), "recipesearch");
+        composer
+            .AddSwitch(on => { if (on == recipeKeptOnly) return; recipeKeptOnly = on; page = 0; Compose(); }, ElementBounds.Fixed(Width - 190, y, 30, 30), "recipekept")
+            .AddStaticText(Lang.Get("createacolony:recipes-kept-only"), GuiKit.Body(), ElementBounds.Fixed(Width - 152, y + 5, 152, 25));
+        y += 36;
+        var shown = snapshot.Recipes.Where(r => !recipeKeptOnly || r.Keep > 0).Where(r =>
+        {
+            if (recipeSearch.Length == 0) return true;
+            var layout = KeepRowLayout(r, "recipes");
+            return (layout.Item2 ?? "").IndexOf(recipeSearch, StringComparison.OrdinalIgnoreCase) >= 0
+                || (layout.Item4 ?? "").IndexOf(recipeSearch, StringComparison.OrdinalIgnoreCase) >= 0;
+        }).ToList();
+        if (shown.Count == 0 && snapshot.Recipes.Count > 0)
+        {
+            composer.Text(Lang.Get("createacolony:recipes-search-none"), GuiKit.Body(), 0, y, Width);
+            return;
+        }
+        ComposeKeepList(composer, shown, "recipes", ColonyAction.SetRecipeKeep, y, Math.Max(120, KeepListHeight + 60 - y));
     }
 
     void ComposeTeach(GuiComposer composer)

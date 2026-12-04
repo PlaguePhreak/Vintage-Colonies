@@ -79,6 +79,8 @@ public partial class GuiDialogHut : GuiDialog
     string pendingName = "";
     string hostileSearch = "";
     string collectSearch = "";
+    string recipeSearch = "";
+    bool recipeKeptOnly;
     bool settingSearch;
     int statPeriod = 4;
 
@@ -230,6 +232,14 @@ public partial class GuiDialogHut : GuiDialog
             search.SetValue(hostileSearch);
             settingSearch = false;
             if (hostileSearch.Length > 0) SingleComposer.FocusElement(search.TabIndex);
+        }
+        if (SingleComposer.GetTextInput("recipesearch") is { } recipeInput)
+        {
+            settingSearch = true;
+            recipeInput.SetValue(recipeSearch);
+            settingSearch = false;
+            if (recipeSearch.Length > 0) SingleComposer.FocusElement(recipeInput.TabIndex);
+            SingleComposer.GetSwitch("recipekept")?.SetValue(recipeKeptOnly);
         }
         if (SingleComposer.GetTextInput("collectsearch") is { } collectInput)
         {
