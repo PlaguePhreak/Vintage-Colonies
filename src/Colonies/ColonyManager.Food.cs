@@ -80,6 +80,7 @@ public partial class ColonyManager
         foreach (var container in FindBlockEntities<BlockEntityContainer>(colony))
         {
             if (skip != null && skip(container.Pos)) continue;
+            if (OthersPantry(colony, citizen, container.Pos)) continue; // another family's food (0.210.4)
             bool atMarket = market != null && market.Contains(container.Pos);
             var choice = atMarket ? MarketMealIn(container, citizen, eater) : FindFoodIn(container, citizen, eater, allowRaw);
             if (choice == null) continue;
@@ -91,6 +92,7 @@ public partial class ColonyManager
             float dist = (float)Math.Sqrt(container.Pos.DistanceSqTo(eater.Pos.X, eater.Pos.Y, eater.Pos.Z));
             float value = choice.Score * (atMarket ? MarketMealPull : 1) / (1 + dist / FoodDistanceHalving);
             // At a meal time the bowls on the Cook's Hut tables come first (ColonyManager.Serving.cs).
+            if (OwnPantry(colony, citizen, container.Pos)) value *= 1.5f; // the family's own pantry first
             if (container is BlockEntityMeal && MealTimeNow() >= 0 && IsServedMeal(colony, container)) value *= ServedMealPull;
             if (value <= bestValue) continue;
             best = choice;

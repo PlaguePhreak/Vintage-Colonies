@@ -218,6 +218,7 @@ public partial class ColonyManager
         speed *= TraitMult(c, "workSpeed"); // Hard Worker, Lazy, the job traits, Shaken
         speed *= SkillPerk(colony, c, "workSpeed"); // Prospecting's faster readings
         speed *= MoodWorkFactor(c); // Joyful works faster, Miserable slower
+        speed *= ColdWorkFactor(c); // freezing hands work slower (0.210.4)
         speed *= BailiffWorkFactor(colony, c); // a bailiff on duty keeps everyone at it
         if (Jobs.IsCrafter(c.JobCode)) speed *= ResearchMult(colony, "crafterSpeed"); // Specialized Craftsmen
         if (c.JobCode == Jobs.Builder) speed *= ResearchMult(colony, "builderSpeed"); // Master Masons
@@ -250,6 +251,7 @@ public partial class ColonyManager
         if (c.JobCode == Jobs.Explorer) f *= ResearchMult(colony, "explorerWalk"); // Cartographer's Guild
         f *= ResearchMult(colony, "walkSpeed"); // Road Building
         f *= TraitMult(c, "walkSpeed"); // Fleet-footed, Sluggish
+        if (ColdStage(c) >= 2) f *= Math.Clamp(Config.ColdWalkSpeed, 0.1f, 1f); // freezing (0.210.4)
         return ClampEffect(f);
     }
 

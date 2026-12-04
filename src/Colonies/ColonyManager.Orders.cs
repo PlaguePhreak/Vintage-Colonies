@@ -120,7 +120,8 @@ public partial class ColonyManager
     /// At a crafter hut, orders for something its crafter tab makes too are made there, not counted twice.
     /// </summary>
     public int RecipeWant(Colony colony, Building hut, string key) => WinterRecipeKeep(hut, key, RecipeKeep(hut, key))
-        + (CraftTabOf(hut.Type) != null && CraftKeys(hut).Contains(key) ? 0 : OrderedFor(colony, hut, key));
+        + (CraftTabOf(hut.Type) != null && CraftKeys(hut).Contains(key) ? 0 : OrderedFor(colony, hut, key))
+        + SimpleClothesWant(colony, hut, key);
 
     /// <summary>
     /// The name of the hut that makes or gathers a thing the hut asking for it is short of, for its Required resources

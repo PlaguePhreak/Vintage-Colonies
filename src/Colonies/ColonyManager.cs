@@ -305,6 +305,18 @@ public partial class ColonyManager : ModSystem
             if (config.ScaffoldCarry == 16) config.ScaffoldCarry = 4;
             // V23MORE
         }
+        if (config.ConfigVersion < 24)
+        {
+            // 0.210.4 (winter): grass clothes at the Craftsman, hide and fur clothes at the Tanner.
+            var fresh = new ColonyConfig();
+            config.HutRecipeOutputs ??= new();
+            config.HutRecipeTools ??= new();
+            foreach (string hutType in new[] { "craftsman", "tannery" })
+                config.HutRecipeOutputs[hutType] = (config.HutRecipeOutputs.GetValueOrDefault(hutType) ?? Array.Empty<string>()).Union(fresh.HutRecipeOutputs[hutType]).ToArray();
+            config.HutRecipeTools.TryAdd("tannery", fresh.HutRecipeTools["tannery"]);
+            if (config.HomeFireKeep == 8) config.HomeFireKeep = 16;
+            // V24MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 
@@ -492,6 +504,7 @@ public partial class ColonyManager : ModSystem
             TickGraveyard(colony);
             TickWinter(colony);
             TickHomeFires(colony);
+            TickPantries(colony);
             TickSchool(colony);
             TickRequests(colony, now);
             EnsureMinStock(colony);

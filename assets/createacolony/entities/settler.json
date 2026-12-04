@@ -58,6 +58,8 @@
 					{ "code": "settlerrecover", "animation": "walk", "priority": 3.2, "movespeed": 0.016 },
 					// A fire on the colony's land: settlers near it put it out with a watering can, see AiTaskSettlerFirefight.
 					{ "code": "settlerfirefight", "animation": "sprint", "priority": 3.1, "movespeed": 0.03 },
+					// Freezing (cold for hours): goes to warm up by a fire, see AiTaskSettlerWarmUp (0.210.4).
+					{ "code": "settlerwarmup", "animation": "walk", "priority": 2.9, "movespeed": 0.02 },
 					{ "code": "settlershelter", "animation": "walk", "priority": 3.0, "movespeed": 0.025 },
 					{ "code": "settlersleep", "animation": "walk", "priority": 2.0, "movespeed": 0.018 },
 					{ "code": "settlereat", "animation": "walk", "priority": 1.5, "movespeed": 0.02 },

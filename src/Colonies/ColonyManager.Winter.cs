@@ -200,7 +200,7 @@ public partial class ColonyManager
 
             r.FoodDays = unfed == 0 ? days : Math.Min(days, r.FoodMeals / (unfed * 2));
 
-            r.Firewood = CountItems(FindBlockEntities<BlockEntityContainer>(colony), IsFirewood);
+            r.Firewood = CountItems(FindBlockEntities<BlockEntityContainer>(colony), IsFirewood) + PiledFirewood(colony);
             int kitchens = colony.Buildings.Count(b => Staffable(b) && b.Type is BuildingTypes.Cook or BuildingTypes.Bakery);
             // With a forester felling all winter the colony needs a reserve, not the whole winter's wood on day one.
             r.HasForester = people.Any(c => c.JobCode == Jobs.Forester && c.WorkplacePos != null && !c.IsDowned);
@@ -330,19 +330,23 @@ public partial class ColonyManager
             var residents = colony.Citizens.Where(c => c.Alive && !c.Visitor && HomeOf(colony, c) == home).ToList();
 
             // Firewood delivered: one open request at a time, from the warehouse.
+            int keep = IsWinterAt(colony.TownHallPos) ? Math.Max(Config.HomeFireKeep, Config.HomeFireKeepWinter) : Config.HomeFireKeep;
             if (chests.Count > 0)
             {
-                int have = CountItems(chests, IsFirewood) + (pit.fuelSlot.Empty ? 0 : pit.fuelSlot.StackSize);
+                int have = HomeFirewood(home, chests, pit);
                 string tag = RequestTag(home);
-                if (have < Config.HomeFireKeep && !colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == FirewoodCode)
+                if (have < keep && !colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == FirewoodCode)
                     && CountItems(WarehouseContainers(colony), IsFirewood) > 0)
                 {
-                    AddRequest(colony, FirewoodCode, Config.HomeFireKeep - have, chests[0].Pos, tag);
+                    AddRequest(colony, FirewoodCode, keep - have, chests[0].Pos, tag);
                 }
             }
+            // No chest (a pile on the floor), or nobody to carry it: the family brings it (0.210.4).
+            FamilyBringsFirewood(colony, home, chests, pit, residents, keep);
 
             // Lit in the evening while someone is home.
-            if (!pit.IsBurning && evening && residents.Any(c => AtHome(home, c)))
+            // Also by day for someone who came in cold (0.210.4).
+            if (!pit.IsBurning && (evening && residents.Any(c => AtHome(home, c)) || ColdAtHearth(residents, pit)))
             {
                 if (pit.fuelSlot.Empty)
                 {
@@ -354,6 +358,11 @@ public partial class ColonyManager
                         slot.MarkDirty();
                         pit.fuelSlot.MarkDirty();
                         break;
+                    }
+                    if (pit.fuelSlot.Empty && TakeFromWoodPile(home, Math.Max(1, Config.HomeFireLoad)) is { } piled)
+                    {
+                        pit.fuelSlot.Itemstack = piled;
+                        pit.fuelSlot.MarkDirty();
                     }
                 }
                 if (!pit.fuelSlot.Empty && IsFirewood(pit.fuelSlot.Itemstack))

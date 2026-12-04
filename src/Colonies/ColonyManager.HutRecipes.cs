@@ -103,7 +103,7 @@ public partial class ColonyManager
     /// <summary>The things a hut has too few of, most wanted first.</summary>
     public List<SawKind> WantedRecipes(Colony colony, Building hut, CitizenRecord? worker)
     {
-        if (hut.RecipeKeep.Count == 0 && !HasOrders(colony, hut) && !PrepsForWinter(hut)) return new List<SawKind>();
+        if (hut.RecipeKeep.Count == 0 && !HasOrders(colony, hut) && !PrepsForWinter(hut) && !MakesSimpleClothes(hut)) return new List<SawKind>();
         return WinterOrder(hut, ByPriority(hut, HutRecipeKinds(colony, hut.Type)
             .Select(k => (Kind: k, Want: RecipeWant(colony, hut, k.Key)))
             .Where(k => k.Want > 0)

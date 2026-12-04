@@ -119,6 +119,7 @@ public partial class ColonyManager
     /// </summary>
     public bool IsCold(CitizenRecord c)
     {
+        if (warmingUp.Contains(c.CitizenId)) return false; // by a burning fire (ColonyManager.Cold.cs)
         long now = sapi.World.ElapsedMilliseconds;
         if (coldCache.TryGetValue(c.CitizenId, out var known) && known.Until > now) return known.Cold;
         bool cold = false;
@@ -142,6 +143,7 @@ public partial class ColonyManager
     {
         if (InRags(c)) standing("ragged", Config.RaggedMood);
         if (IsCold(c)) standing("cold", Config.ColdMood);
+        if (ColdStage(c) >= 2) standing("freezing", Config.FreezingMood);
         int jewellery = Math.Min(JewelleryWorn(c), Math.Max(0, Config.JewelleryMoodMax));
         standing("jewellery", jewellery * Config.JewelleryMood);
     }
@@ -168,7 +170,9 @@ public partial class ColonyManager
         bool wantsNew = Config.SettlersChangeClothes && WantsNewClothes(worn);
         if ((cold || rags || wantsNew) && MarketClothesChest(colony, c, worn, cold) is { } market) return market;
         if (wantsNew && MarketOpen(colony) && MarketSells(colony, "clothing") && !CanBuy(colony, c, "clothing")) CantAfford(c);
-        if (!cold && !rags && !wantsJewellery) return null;
+        // 0.210.4: a settler with nothing on in some place takes simple clothes too (grass, hide), cold or not.
+        bool bare = Config.SettlersChangeClothes && Config.SimpleClothesForAll;
+        if (!cold && !rags && !wantsJewellery && !bare) return null;
         return WarehouseContainers(colony).FirstOrDefault(chest => chest.Inventory.Any(s => !s.Empty && BetterPiece(worn, s.Itemstack, cold, wantsJewellery) >= 0));
     }
 
@@ -182,6 +186,8 @@ public partial class ColonyManager
         if (!WearsDown(piece) || IsRagged(piece) || Condition(piece) < Config.ClothesRaggedBelow * 2) return -1;
         if (have != null && IsJewellery(have)) return -1;
         if (have != null && IsRagged(have) && Condition(piece) > Condition(have)) return slot;
+        // Nothing worn there: anything is better than bare (grass clothes, 0.210.4).
+        if (have == null && Config.SimpleClothesForAll) return slot;
         if (cold && WarmthOf(piece) > (have == null ? 0 : WarmthOf(have)) + 0.5f) return slot;
         return -1;
     }

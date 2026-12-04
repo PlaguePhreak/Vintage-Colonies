@@ -12,6 +12,20 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Winter that matters (0.210.4)
+
+Aaron's Winter design (4 Dec 2026), all of it approved. Nothing here is tested in game yet.
+
+- **Cold hurts.** A settler that stays cold is unhappy at once, **freezing** after 2 game hours (works and walks slower) and gets **frostbite** after 6 (loses a little health every hour). Nobody dies of cold: it stops at a quarter health, and a badly hurt settler goes home to bed as usual. Warm, it wears off four times faster. Children too. Settings `Cold*`.
+- **Going to the fire.** A freezing settler stops work and goes to warm up: at its home's fire pit (lit for it, by day too), else the nearest burning fire on the colony's land. Then back to work, so the coldest days come in short shifts. Guards stay at their post.
+- **Grass clothes.** The Primitive Craftsman makes the game's grass top, grass skirt, straw sandals and straw hat by itself for every settler with nothing on in that place.
+- **The Tanner is the leatherworker.** It also makes raw hide and fur clothes (trousers, mantle, hat, tunic, coat, vest, gloves, boots, wrap), by itself for settlers who wear nothing warmer there, one kind per place: the one that takes the fewest hides. Its tab can also make the hide blanket and the backpacks. The Tailor still makes all of these and everything finer.
+- **Settlers dress themselves**: a bare place is filled from the Warehouse with whatever is there.
+- **Firewood at home.** A home keeps 16 firewood, 32 in winter. With no chest it keeps a **pile on the floor** in a corner near the fire pit. The family brings the wood from the Warehouse (for a pile always, for a chest when there is no courier).
+- **Family pantry.** A home's first chest is its pantry. The family keeps 3 days of ready food in it (7 before and during winter), brought from the Warehouse while it holds more than a day's food for everyone. Only that family eats from it. Raw food stays for the cooks.
+
+Shortcuts taken: the family's firewood and pantry trips are not shown as walks (the goods move while someone is home). Not built: autumn curing and smoking.
+
 ## A fairer Winter tab (0.210.3)
 
 Aaron's winter review answers (4 Dec 2026). The Winter tab asked for far too much (1296 meals and 540 firewood for 12 settlers).

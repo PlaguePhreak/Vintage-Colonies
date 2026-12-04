@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 23;
+    public const int CurrentConfigVersion = 24;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -1166,7 +1166,9 @@ public class ColonyConfig
     {
         ["forester"] = new[] { "firewood", "stick", "debarkedlog", "torch" },
         // Reed baskets, reed chests, crude doors and torches (0.202.0): builds ask for them and no other hut made them.
-        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder", "cobblestone", "bow-crude*", "pan" },
+        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder", "cobblestone", "bow-crude*", "pan",
+            // 0.210.4 (Aaron, winter): grass clothes, so everyone has something on before there is a Tanner or Tailor.
+            "clothes-upperbody-grass*", "clothes-lowerbody-grass*", "clothes-foot-strawsandals*", "clothes-head-straw-hat*" },
         // Mudbrick and daub for the builds (0.205.0, Aaron): the Potter makes them from clay, dry grass and soil (daub also takes sand).
         ["potter"] = new[] { "mudbrick", "daubraw" },
         ["farmer"] = new[] { "flaxtwine", "rope", "linen", "hay" },
@@ -1174,7 +1176,10 @@ public class ColonyConfig
         // The wooden pan (0.210.1): a log and a knife, for the Gatherer's "Pan for copper".
         ["gatherer"] = new[] { "basket", "flaxtwine", "poultice", "pan" },
         // Oiled hides from raw hides and rendered fat (0.210.1): early fur clothes need them.
-        ["tannery"] = new[] { "hide-oiled" },
+        // 0.210.4 (Aaron, winter): the Tanner is the leatherworker. Simple raw hide and fur clothes, the hide blanket and bags.
+        ["tannery"] = new[] { "hide-oiled", "clothes-lowerbody-raw-hide-trousers*", "clothes-upperbody-rawhidemantle*", "clothes-head-hide*",
+            "clothes-upperbodyover-fur-coat*", "clothes-upperbodyover-hidetunic*", "clothes-upperbodyover-furlinedvest*", "clothes-hand-fur-gloves*",
+            "clothes-foot-knee-high-fur-boots*", "clothes-shoulder-furwrap*", "clothes-head-furhat*", "hoovedwearables-blanket-hide*", "backpack", "hunterbackpack" },
         // Lanterns from metal plate, nails and strips, clear quartz and a candle (0.210.1), for builds that have one.
         ["blacksmith"] = new[] { "lantern" },
         ["miner"] = new[] { "cobblestone", "stonebricks", "torch" },
@@ -1238,8 +1243,17 @@ public class ColonyConfig
         ["fletcher"] = new[] { "knife" },
         // Wattle takes a knife (0.205.0).
         // Wattle takes a knife (0.205.0), a crude door an axe (0.209.1).
-        ["craftsman"] = new[] { "knife", "axe" }
+        ["craftsman"] = new[] { "knife", "axe" },
+        // 0.210.4: hide and fur clothes are cut with a knife or shears.
+        ["tannery"] = new[] { "knife", "shears", "scissors" }
     };
+    /// <summary>
+    /// The Primitive Craftsman (grass clothes) and the Tanner (hide and fur clothes) make clothes by themselves for
+    /// settlers who wear nothing, or something less warm, in that place (0.210.4, Aaron). Off: only what their tabs ask for.
+    /// </summary>
+    public bool SimpleClothesForAll = true;
+    /// <summary>The most pieces of one kind they make that way.</summary>
+    public int SimpleClothesMax = 24;
     /// <summary>Seconds a worker takes to craft one recipe at its hut.</summary>
     public float HutRecipeSecondsPerCraft = 4f;
     /// <summary>Recipes that take more than this are left to players. Huts count crafting grid slots (0.209.1), the Sawmill counts items.</summary>
@@ -1301,6 +1315,44 @@ public class ColonyConfig
     public int ColdMood = -4;
     /// <summary>Degrees a settler inside an enclosed room counts as warmer, for being cold.</summary>
     public float RoomWarmth = 5f;
+
+    // ---- Cold hurts (0.210.4, Aaron's winter design; ColonyManager.Cold.cs) ----
+    /// <summary>A settler that stays cold gets slower, then loses health. Off: cold only makes it unhappy.</summary>
+    public bool ColdHurts = true;
+    /// <summary>Game hours of cold before a settler is freezing: it works and walks slower and goes to a fire.</summary>
+    public double ColdFreezingHours = 2;
+    /// <summary>Game hours of cold before frostbite: it loses health every hour.</summary>
+    public double ColdFrostbiteHours = 6;
+    /// <summary>Warm, the cold hours fall this many times faster than they rose.</summary>
+    public float ColdWarmRate = 4f;
+    /// <summary>Work and walking speed while freezing (1 = normal).</summary>
+    public float ColdWorkSpeed = 0.75f;
+    public float ColdWalkSpeed = 0.85f;
+    /// <summary>Health lost an hour with frostbite, and the share of health the cold never takes a settler below (nobody dies of cold).</summary>
+    public float ColdDamagePerHour = 0.5f;
+    public float ColdHealthFloor = 0.25f;
+    /// <summary>Mood points while freezing, on top of ColdMood.</summary>
+    public int FreezingMood = -6;
+    /// <summary>A freezing settler goes to warm up by a fire.</summary>
+    public bool ColdGoToFire = true;
+    /// <summary>Blocks it looks for a burning fire when its home has no fire pit.</summary>
+    public int ColdFireSearch = 80;
+    /// <summary>The longest it stays to warm up, and how long it waits to try again when it found no fire (game hours).</summary>
+    public double ColdWarmUpMaxHours = 3;
+    public double ColdRetryHours = 3;
+    /// <summary>Firewood a home keeps in winter (HomeFireKeep the rest of the cold months).</summary>
+    public int HomeFireKeepWinter = 32;
+    /// <summary>A home with no chest keeps its firewood as a pile on the floor.</summary>
+    public bool HomeFirewoodPiles = true;
+    /// <summary>The family brings firewood home itself for a pile, and for a chest when the colony has no courier.</summary>
+    public bool HomeFamilyFetchesFirewood = true;
+    /// <summary>Each lived-in home's first chest is the family's pantry: only they eat from it, and they keep food in it.</summary>
+    public bool FamilyPantry = true;
+    /// <summary>Days of food a family keeps in its pantry, and in the two months before winter and through it.</summary>
+    public double PantryDays = 3;
+    public double PantryDaysBeforeWinter = 7;
+    /// <summary>Pantries only fill while the Warehouse holds more than this many days of food for everyone.</summary>
+    public double PantryColonyReserveDays = 1;
     /// <summary>Mood points for each piece of jewellery worn, up to JewelleryMoodMax pieces.</summary>
     public int JewelleryMood = 3;
     public int JewelleryMoodMax = 2;
@@ -2231,7 +2283,7 @@ public class ColonyConfig
     public float HomeFireFromHour = 17f;
     public float HomeFireToHour = 7f;
     /// <summary>A home asks couriers for firewood when it has less than this.</summary>
-    public int HomeFireKeep = 8;
+    public int HomeFireKeep = 16;
     /// <summary>Firewood put in the fire pit at once.</summary>
     public int HomeFireLoad = 4;
     /// <summary>Firewood a home fire burns on a winter day, for the Firewood line of the Winter tab.</summary>

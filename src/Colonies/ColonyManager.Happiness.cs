@@ -201,6 +201,7 @@ public partial class ColonyManager
         if (hours < 0.1) return;
         colony.LastMoodTotalHours = nowHours;
         WearClothes(colony, hours);
+        TickCold(colony, hours);
         CheckDanger(colony);
 
         foreach (var c in colony.Citizens)
