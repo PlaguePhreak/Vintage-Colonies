@@ -31,7 +31,8 @@ public partial class ColonyManager
                 if (output == null || recipe.ResolvedIngredients == null || !IsSmeltable(output)) continue;
                 var parts = recipe.ResolvedIngredients.Where(i => i != null).Select(i => i!).ToList();
                 if (parts.Count != 2) continue;
-                var hammer = parts.FirstOrDefault(i => i.IsTool && (i.ResolvedItemStack?.Collectible.Tool == EnumTool.Hammer || i.Code?.Path.StartsWith("hammer") == true));
+                // The game names the hammer by tag ("tool-hammer"), with no item code: any tool part will do (0.213.2).
+                var hammer = parts.FirstOrDefault(i => i.IsTool);
                 var ore = parts.FirstOrDefault(i => i != hammer && !i.IsTool);
                 if (hammer == null || ore == null || !ore.SatisfiesAsIngredient(stack, false)) continue;
                 found = (recipe, ore, hammer);
@@ -103,6 +104,8 @@ public partial class ColonyManager
             }
             name ??= chunk.GetName();
             var nuggets = how.Recipe.Output!.ResolvedItemStack!.Clone();
+            // As the game does (ItemNugget.OnCreatedByCrafting): a chunk gives its metal units / 5 nuggets.
+            if (chunk.Collectible is ItemOre) nuggets.StackSize = Math.Max(1, (chunk.ItemAttributes?["metalUnits"].AsInt(5) ?? 5) / 5);
             PutBack(stores, nuggets);
             left -= need;
             done += need;

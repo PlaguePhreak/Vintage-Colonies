@@ -12,7 +12,7 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
-## The Smelter breaks ore chunks (0.213.1)
+## The Smelter breaks ore chunks (0.213.1, fixed in 0.213.2)
 
 Mined ore comes as chunks, and a crucible only takes nuggets. The Smelter now breaks chunks into nuggets with a hammer, using the game's own recipe. She fetches chunks from other huts herself. If the colony has chunks and her hut has no hammer, a copper hammer is cast first. Settings: SmelterCrushesOre, SmelterCrushPerGo.
 
