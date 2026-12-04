@@ -1002,6 +1002,8 @@ public class ColonyConfig
     public int SmelterMolds = 4;
     /// <summary>The most ingots the smelter melts in one crucible (the crucible holds about 5 ingots of nuggets).</summary>
     public int SmelterIngotsPerBatch = 4;
+    /// <summary>The most ingots' worth she melts in one crucible for a tool mold (an anvil takes 9; a crucible holds about 12 of nuggets).</summary>
+    public int SmelterCastIngotsPerBatch = 9;
     /// <summary>The Smelter casts copper tools in tool molds while the colony has none (0.205.0, the copper tool chain).</summary>
     public bool SmelterCastsTools = true;
     /// <summary>What the Smelter casts, first things first: the tool mold types ("pickaxe", "hammer", "anvil", "axe"...).</summary>

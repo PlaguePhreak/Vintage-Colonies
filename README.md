@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The anvil gets all its copper (0.213.4)
+
+An anvil takes 900 units of copper. The Smelter poured 300 and then left the mould for ever, because a mould whose metal had set hard no longer counted as open. Now she keeps pouring into a part-full mould until it is full, as a player can. When she has the ore she melts up to 9 ingots' worth in one go (SmelterCastIngotsPerBatch). Also in this build: every jump the mod gives a settler writes a log line (0.213.3).
+
 ## The Smelter breaks ore chunks (0.213.1, fixed in 0.213.2)
 
 Mined ore comes as chunks, and a crucible only takes nuggets. The Smelter now breaks chunks into nuggets with a hammer, using the game's own recipe. She fetches chunks from other huts herself. If the colony has chunks and her hut has no hammer, a copper hammer is cast first. Settings: SmelterCrushesOre, SmelterCrushPerGo.

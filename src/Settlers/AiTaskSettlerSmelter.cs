@@ -179,7 +179,8 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             int shortBy = m.CraftWant(colony, hut, want.Key) - m.SmeltStock(colony, hut, want, citizen);
             int ingots = System.Math.Max(1, System.Math.Min(shortBy, System.Math.Min(free, m.Config.SmelterIngotsPerBatch)));
             // Enough for the tool molds too (an anvil takes 9 ingots' worth, over several pours).
-            if (castIngots > 0 && want == m.CastMetal()) ingots = System.Math.Max(ingots, System.Math.Min(castIngots, m.Config.SmelterIngotsPerBatch));
+            // One big melt when she has the ore for it (0.213.4, SmelterCastIngotsPerBatch), else as many pours as it takes.
+            if (castIngots > 0 && want == m.CastMetal()) ingots = System.Math.Max(ingots, System.Math.Min(castIngots, System.Math.Max(m.Config.SmelterIngotsPerBatch, m.Config.SmelterCastIngotsPerBatch)));
             if (want.Alloy != null)
             {
                 if (PlanAlloy(colony, citizen, hut, storage, pit!, want, ingots) is { } alloyPlan) return alloyPlan;

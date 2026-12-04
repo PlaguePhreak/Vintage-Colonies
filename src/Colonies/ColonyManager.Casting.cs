@@ -191,10 +191,15 @@ public partial class ColonyManager
         return AllNear<BlockEntityToolMold>(at, Config.SmelterMoldRadius);
     }
 
-    /// <summary>A tool mold that takes metal now: not broken, not full, not set hard half way, and its tool still wanted.</summary>
+    /// <summary>
+    /// A tool mold that takes metal now: not broken, not full, and its tool still wanted. A mold part full of metal
+    /// that has set hard still takes more of the same metal, as it does for a player (0.213.4: an anvil takes 900
+    /// units, more than one pour, and was left for ever at the first 300).
+    /// </summary>
     bool CastMoldOpen(Colony colony, BlockEntityToolMold mold) =>
-        !mold.Shattered && !mold.IsFull && (mold.MetalContent == null || mold.FillLevel == 0 || mold.IsLiquid)
-        && MoldType(mold.Block) is { } type && CastWanted(colony, type);
+        !mold.Shattered && !mold.IsFull && MoldType(mold.Block) is { } type
+        // A mold already part full is finished whatever else changes: the metal in it is not wasted.
+        && (mold.FillLevel > 0 && mold.MetalContent != null || CastWanted(colony, type));
 
     /// <summary>Tool molds by the fire that take metal now.</summary>
     public List<BlockEntityToolMold> OpenCastMolds(Colony colony, Building hut)
