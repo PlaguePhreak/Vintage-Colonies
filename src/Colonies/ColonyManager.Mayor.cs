@@ -844,6 +844,15 @@ public partial class ColonyManager
         var grow = room ? huts.Where(b => UpgradeTo(colony, b) > 0).OrderBy(b => b.Level).FirstOrDefault() : null;
         if (grow != null) return UpgradePlan(grow, reason, args, UpgradeTo(colony, grow));
         if (huts.Count >= Math.Max(1, Config.MayorMaxPerType)) return null;
+        // Bug 214 (0.210.1, Aaron: "we have 1 craftsman already, why is the mayor trying to place a 2nd?"): a hut of
+        // this kind that is itself waiting for materials is not too small, it is short of inputs. A second one would
+        // wait for the same things, so none is added.
+        var starved = huts.FirstOrDefault(b => colony.Requests.Any(r => r.Remaining > 0 && r.RequestedBy == RequestTag(b)));
+        if (starved != null)
+        {
+            MayorNote(colony, $"The {BuildingName(starved)} is waiting for materials itself, so no second {TypeName(type)} is added.");
+            return null;
+        }
         var plan = NewBuilding(colony, type, reason, args);
         if (plan == null) why ??= "mayor-idle-nospot|@building-" + type;
         else plan.Unbuilt = unbuilt;
