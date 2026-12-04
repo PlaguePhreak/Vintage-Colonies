@@ -279,6 +279,7 @@ public partial class ColonyManager : ModSystem
         {
             // 0.209.15 (Aaron): the Primitive Craftsman makes cobblestone from the Gatherer's stones too, so a start
             // hut built with cobblestone does not wait for a Stonemason. The Stonemason keeps the finer stone work.
+            // It makes thatch from dry grass as well, for roofs (the Smelter's Hut of Default Test1).
             var fresh = new ColonyConfig();
             foreach (var (map, fromNew) in new[] { (config.HutRecipeOutputs, fresh.HutRecipeOutputs), (config.MayorMakers, fresh.MayorMakers) })
             {
