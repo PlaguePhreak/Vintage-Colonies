@@ -2217,6 +2217,10 @@ public class ColonyConfig
     public int WinterCookFirewoodPerDay = 4;
     /// <summary>In autumn, while firewood is short, a forester keeps at least this much firewood (or twice what its tab says).</summary>
     public int WinterForesterFirewoodKeep = 32;
+    /// <summary>Settlers one working Hunter or Fisher feeds through the winter, for the Food line of the Winter tab (0.210.3). 0: not counted.</summary>
+    public int WinterFoodWorkerFeeds = 4;
+    /// <summary>With a working Forester the Firewood line asks for this many days of burning, not the whole winter (0.210.3). 0: the whole winter.</summary>
+    public int WinterFirewoodReserveDays = 14;
     /// <summary>In autumn the cook leaves food that keeps longer than this many days for the winter, unless food is low now.</summary>
     public double WinterCookSavesAboveDays = 30;
     /// <summary>Home fires (0.191.0): homes with a fire pit get firewood in the cold months and their people light it in the evening; inside, nobody is cold.</summary>

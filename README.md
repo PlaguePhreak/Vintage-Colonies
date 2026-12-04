@@ -12,6 +12,17 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## A fairer Winter tab (0.210.3)
+
+Aaron's winter review answers (4 Dec 2026). The Winter tab asked for far too much (1296 meals and 540 firewood for 12 settlers).
+
+- **Food workers count.** Each working Hunter and Fisher feeds 4 settlers through the winter (`WinterFoodWorkerFeeds`). Only the others need stored meals.
+- **Food is shown as days**: "enough for 9 of 54 winter days", with the meal numbers after it.
+- **Firewood is a reserve.** With a working Forester the colony needs 14 days of burning (`WinterFirewoodReserveDays`), not the whole winter. With no Forester it is the whole winter, as before.
+- **Each short line says what to do** (build a Hunter's Hut, raise the Forester's firewood number, a Tailor makes warm clothes).
+
+Not built yet (design in the Test world 5 document): cold that hurts settlers as it hurts the player, grass clothes from the Craftsman, settlers going home to the fire, and autumn stores.
+
 ## Candles and the nest count (0.210.2)
 
 Not tested in game yet.

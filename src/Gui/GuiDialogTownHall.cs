@@ -1621,16 +1621,19 @@ public class GuiDialogTownHall : GuiDialog
         if (snapshot.WinterState is ColonyManager.WinterState.Coming or ColonyManager.WinterState.Now)
         {
             const double pad = 10;
-            var lines = new List<(string Text, bool Short)>
-            {
-                (Lang.Get("createacolony:winter-line-food", snapshot.WinterFood, snapshot.WinterFoodNeeded)
-                    + " " + Verdict(snapshot.WinterFood, snapshot.WinterFoodNeeded), snapshot.WinterFood < snapshot.WinterFoodNeeded),
-                (Lang.Get("createacolony:winter-line-firewood", snapshot.WinterFirewood, snapshot.WinterFirewoodNeeded)
-                    + " " + Verdict(snapshot.WinterFirewood, snapshot.WinterFirewoodNeeded), snapshot.WinterFirewood < snapshot.WinterFirewoodNeeded),
-                (Lang.Get("createacolony:winter-line-clothes", snapshot.WinterDressed, snapshot.WinterPeople, cold)
-                    + " " + (snapshot.WinterDressed >= snapshot.WinterPeople ? Lang.Get("createacolony:winter-enough")
-                        : Lang.Get("createacolony:winter-need-warmer", snapshot.WinterPeople - snapshot.WinterDressed)), snapshot.WinterDressed < snapshot.WinterPeople)
-            };
+            bool foodShort = snapshot.WinterFood < snapshot.WinterFoodNeeded, woodShort = snapshot.WinterFirewood < snapshot.WinterFirewoodNeeded;
+            bool clothesShort = snapshot.WinterDressed < snapshot.WinterPeople;
+            string food = Lang.Get("createacolony:winter-line-food2", snapshot.WinterFoodDays, snapshot.WinterLength, snapshot.WinterFood, snapshot.WinterFoodNeeded);
+            if (snapshot.WinterFoodWorkers > 0 && snapshot.WinterFoodWorkerFeeds > 0)
+                food += " " + Lang.Get("createacolony:winter-food-workers", snapshot.WinterFoodWorkers, Math.Min(snapshot.WinterPeople, snapshot.WinterFoodWorkers * snapshot.WinterFoodWorkerFeeds));
+            if (foodShort) food += " " + Lang.Get("createacolony:winter-do-food");
+            string wood = Lang.Get(snapshot.WinterHasForester ? "createacolony:winter-line-firewood2" : "createacolony:winter-line-firewood", snapshot.WinterFirewood, snapshot.WinterFirewoodNeeded, snapshot.WinterFirewoodDays)
+                + " " + Verdict(snapshot.WinterFirewood, snapshot.WinterFirewoodNeeded);
+            if (woodShort) wood += " " + Lang.Get(snapshot.WinterHasForester ? "createacolony:winter-do-firewood" : "createacolony:winter-do-forester");
+            string clothes = Lang.Get("createacolony:winter-line-clothes", snapshot.WinterDressed, snapshot.WinterPeople, cold)
+                + " " + (clothesShort ? Lang.Get("createacolony:winter-need-warmer", snapshot.WinterPeople - snapshot.WinterDressed) + " " + Lang.Get("createacolony:winter-do-clothes")
+                    : Lang.Get("createacolony:winter-enough"));
+            var lines = new List<(string Text, bool Short)> { (food, foodShort), (wood, woodShort), (clothes, clothesShort) };
             double inner = Width - 2 * pad;
             double height = lines.Sum(l => GuiKit.TextHeight(capi, GuiKit.Body(), l.Text, inner) + 8) + 2 * pad - 8;
             composer.AddInset(ElementBounds.Fixed(0, y, Width, height), 3, 0.8f);

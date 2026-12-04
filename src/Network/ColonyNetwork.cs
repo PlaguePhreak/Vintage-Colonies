@@ -1087,6 +1087,11 @@ public partial class ColonyNetwork : ModSystem
         snapshot.WinterPeople = winter.People;
         snapshot.WinterPrep = colony.WinterPrep;
         snapshot.WinterPrepping = Manager.WinterPrepping(colony);
+        snapshot.WinterFoodWorkers = winter.FoodWorkers;
+        snapshot.WinterFoodDays = winter.FoodDays;
+        snapshot.WinterHasForester = winter.HasForester;
+        snapshot.WinterFoodWorkerFeeds = Manager.Config.WinterFoodWorkerFeeds;
+        snapshot.WinterFirewoodDays = winter.HasForester && Manager.Config.WinterFirewoodReserveDays > 0 ? System.Math.Min(winter.WinterDays, Manager.Config.WinterFirewoodReserveDays) : winter.WinterDays;
         snapshot.AutoHousing = colony.AutoHousing;
         snapshot.EnterMessages = colony.EnterMessages;
         snapshot.TellOutsiders = colony.TellOutsiders;

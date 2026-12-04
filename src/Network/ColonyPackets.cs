@@ -820,6 +820,11 @@ public class ColonySnapshot
     [ProtoMember(4209)] public int WinterPeople;
     [ProtoMember(4210)] public bool WinterPrep;
     [ProtoMember(4211)] public bool WinterPrepping;
+    [ProtoMember(4212)] public int WinterFoodWorkers;
+    [ProtoMember(4213)] public int WinterFoodDays;
+    [ProtoMember(4214)] public bool WinterHasForester;
+    [ProtoMember(4215)] public int WinterFoodWorkerFeeds;
+    [ProtoMember(4216)] public int WinterFirewoodDays;
     [ProtoMember(61)] public bool SupportAllies;
     /// <summary>The Bailiff tab (110-119): the bailiff's name ("" for none) and whether they are on duty (BailiffState), the rules, the ledger and the estate report.</summary>
     [ProtoMember(110)] public string BailiffName = "";

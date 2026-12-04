@@ -126,6 +126,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Part 1 of the 4 December patch: arrows and crude bow, Cook fire pits, farmer seeds, workers fetch for themselves, group hunts, forester spare seeds, lanterns, Explorer digs out ruins and marks cliff ore (0.210.0, 4 Dec 2026, not tested yet).
 - Part 2: Caves mode for the Explorer, locust nests and the Military plan tab, Pan for copper, resin, recipe search (0.210.1, 4 Dec 2026, not tested yet).
 - The Cook makes candles in a pot; locust nest count fixed (0.210.2, 4 Dec 2026, not tested yet).
+- Winter tab counts Hunters, Fishers and the Forester, shows food as days, says what to do (0.210.3, 4 Dec 2026, not tested yet).
 - Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
 - Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
 - Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.
