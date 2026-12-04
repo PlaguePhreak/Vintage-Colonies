@@ -93,6 +93,27 @@ public partial class ColonyManager
         }
     }
 
+    /// <summary>
+    /// Opens the closed trapdoors over, under and in a ladder column before a climb (0.212.0, pathfinding plan fix
+    /// 2). They are shut again like doors, once the settler is a step away. Trapdoors are never opened for a plain
+    /// walk: a settler would fall through the floor.
+    /// </summary>
+    public void OpenTrapdoorsFor(Entity settler, BlockPos column)
+    {
+        if (!Config.SettlersOpenTrapdoors) return;
+        var ba = sapi.World.BlockAccessor;
+        var p = new BlockPos(column.dimension);
+        for (int y = column.Y - 2; y <= column.Y + 44; y++)
+        {
+            p.Set(column.X, y, column.Z);
+            if (y > column.Y + 2 && !DoorPathing.IsTrapdoor(ba, p) && !(ba.GetBlock(p, BlockLayersAccess.Solid) is { Id: not 0 } b && (b.Climbable || b.IsClimbable(p)))) break;
+            if (!DoorPathing.IsTrapdoor(ba, p)) continue;
+            if (DoorPathing.SetTrapdoor(sapi.World, p, true)) doorsOpened[p.Copy()] = (sapi.World.ElapsedMilliseconds, settler.EntityId);
+            else if (DoorPathing.LastError != null && PathDebug && doorsLogged.Add(p.Copy()))
+                Mod.Logger.Notification("[doors] {0} could not open the trapdoor at {1}: {2}", Name(settler), p, DoorPathing.LastError);
+        }
+    }
+
     /// <summary>Doors a settler could not open, so the log names each one once.</summary>
     readonly HashSet<BlockPos> doorsLogged = new();
 
@@ -169,7 +190,8 @@ public partial class ColonyManager
                 continue;
             }
             if (DoorBlocked(door)) continue;
-            DoorPathing.SetOpen(sapi.World, door, false);
+            if (DoorPathing.IsTrapdoor(sapi.World.BlockAccessor, door)) DoorPathing.SetTrapdoor(sapi.World, door, false);
+            else DoorPathing.SetOpen(sapi.World, door, false);
             doorsOpened.Remove(door);
         }
     }
@@ -282,6 +304,28 @@ public static class DoorPathing
         if (block is BlockBaseDoor old) return old.IsOpened() ? null : at;
         if (block.GetBehavior<BlockBehaviorDoor>() is not { handopenable: true }) return null;
         return ba.GetBlockEntity(at)?.GetBehavior<BEBehaviorDoor>() is { Opened: false } ? at : null;
+    }
+
+    /// <summary>True for a trapdoor that opens by hand.</summary>
+    public static bool IsTrapdoor(IBlockAccessor ba, BlockPos pos) =>
+        ba.GetBlock(pos).GetBehavior<BlockBehaviorTrapDoor>() != null && ba.GetBlockEntity(pos)?.GetBehavior<BEBehaviorTrapDoor>() != null;
+
+    /// <summary>Opens or closes a trapdoor. False if there is none there, or it already was that way.</summary>
+    public static bool SetTrapdoor(IWorldAccessor world, BlockPos pos, bool open)
+    {
+        LastError = null;
+        try
+        {
+            var door = world.BlockAccessor.GetBlockEntity(pos)?.GetBehavior<BEBehaviorTrapDoor>();
+            if (door == null || door.Opened == open) return false;
+            door.ToggleDoorState(null, open);
+            return true;
+        }
+        catch (Exception e)
+        {
+            LastError = (e.InnerException ?? e).Message;
+            return false;
+        }
     }
 
     /// <summary>Opens or closes a door or gate. False if there is none there, or it already was that way.</summary>

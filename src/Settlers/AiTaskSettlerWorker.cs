@@ -418,9 +418,12 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         BeginStep();
     }
 
+    bool triedBeside;
+
     void BeginStep()
     {
         workTime = 0;
+        triedBeside = false;
         if (step != Step.Work && Colony is { } colony && Citizen is { } citizen) PutAwayHand(colony, citizen);
         bool crafting = step == Step.Work && craftRecipe != null;
         if (crafting)
@@ -446,6 +449,17 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             {
                 if (step != Step.Work || entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5)) > StretchRange)
                 {
+                    // Once: stand on a spot beside the target, a little higher or lower, and work from there
+                    // (0.212.0, fix 3), as a player reaches down from a bank.
+                    if (step == Step.Work && !triedBeside && WalkRefusal == null && manager!.Config.WorkFromNearbyBlocks > 0
+                        && entity.Pos.XYZ.DistanceTo(target.ToVec3d()) <= 32
+                        && manager.FreeSpotNear(entity, target, manager.Config.WorkFromNearbyBlocks, minRadius: 1) is { } beside
+                        && beside.DistanceTo(WalkGoal()) > 0.9)
+                    {
+                        triedBeside = true;
+                        WalkTo(beside, 1.2f);
+                        if (WalkRefusal == null) return true;
+                    }
                     unreachable[target.Copy()] = entity.World.ElapsedMilliseconds + (step == Step.Work ? WorkUnreachableForgetMs : UnreachableForgetMs);
                     SetStatus("unreachable");
                     nextSearchMs = entity.World.ElapsedMilliseconds + IdleRetryMs;

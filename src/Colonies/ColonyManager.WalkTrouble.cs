@@ -94,6 +94,7 @@ public partial class ColonyManager
             }
         }
         if (lines.Count == 0) lines.Add("Walks: none counted yet this session.");
+        if (SharedBadPlacesLine(colony) is { } sharedLine) lines.Add(sharedLine);
         if (walkBlockers.TryGetValue(colony.ColonyId, out var blockers) && blockers.Count > 0)
         {
             lines.Add("What stood in the way of failed walks (first thing on the straight line to the goal, this session):");
@@ -120,8 +121,38 @@ public partial class ColonyManager
         return what;
     }
 
-    (string What, BlockPos At) FirstBlocker(Entity entity, Vec3d goal)
+    (string What, BlockPos At) FirstBlocker(Entity entity, Vec3d goal) => FirstBlocker(entity, goal, out _, out _);
+
+    /// <summary>
+    /// True when a walker can go from where it stands straight to the goal (0.212.0, fix 1): level ground or single
+    /// steps all the way, nothing in the way, no water, and the goal on the level the line ends on.
+    /// </summary>
+    public bool StraightWayClear(Entity entity, Vec3d goal, double maxBlocks)
     {
+        double dx = goal.X - entity.Pos.X, dz = goal.Z - entity.Pos.Z;
+        if (dx * dx + dz * dz > maxBlocks * maxBlocks) return false;
+        FirstBlocker(entity, goal, out bool clear, out _);
+        return clear;
+    }
+
+    /// <summary>
+    /// The last dry spot before water on the straight line to the goal (0.212.0, fix 6), when water is the first
+    /// thing in the way and it is more than a few blocks off. Null otherwise.
+    /// </summary>
+    public Vec3d? ShoreBeforeWater(Entity entity, Vec3d goal, int maxBlocks)
+    {
+        var (what, at) = FirstBlocker(entity, goal, out _, out var lastDry);
+        if (what != "water" || lastDry == null) return null;
+        double dx = at.X + 0.5 - entity.Pos.X, dz = at.Z + 0.5 - entity.Pos.Z;
+        double far = Math.Sqrt(dx * dx + dz * dz);
+        if (far < 4 || far > maxBlocks) return null;
+        return IsDryStand(entity, lastDry) ? new Vec3d(lastDry.X + 0.5, lastDry.Y, lastDry.Z + 0.5) : FreeSpotNear(entity, lastDry, 1);
+    }
+
+    (string What, BlockPos At) FirstBlocker(Entity entity, Vec3d goal, out bool clear, out BlockPos? lastDry)
+    {
+        clear = false;
+        lastDry = null;
         var ba = sapi.World.BlockAccessor;
         var from = entity.Pos.XYZ;
         int dim = entity.Pos.Dimension;
@@ -169,17 +200,23 @@ public partial class ColonyManager
                 if (feet <= 0 && !head)
                 {
                     if (Wet(x, y, z) || Wet(x, y - 1, z)) return ("water", here);
-                    if (High(x, y - 1, z) > 0) continue;
+                    if (High(x, y - 1, z) > 0)
+                    {
+                        lastDry = here;
+                        continue;
+                    }
                     int drop = 1;
                     while (drop <= 4 && High(x, y - 1 - drop, z) <= 0 && !Wet(x, y - 1 - drop, z)) drop++;
                     if (drop > 3) return ("a drop of more than 3 blocks", here);
                     y -= drop;
                     if (Wet(x, y, z) || Wet(x, y - 1, z)) return ("water", new BlockPos(x, y, z, dim));
+                    lastDry = new BlockPos(x, y, z, dim);
                     continue;
                 }
                 if (feet > 0 && feet <= 1.01 && !head && High(x, y + 2, z) <= 0)
                 {
                     y++; // a step up
+                    lastDry = new BlockPos(x, y, z, dim);
                     continue;
                 }
                 if (feet > 1.01) return (Name(x, y, z) + " (too high to step over)", here);
@@ -188,6 +225,7 @@ public partial class ColonyManager
             }
         }
         int levels = (int)Math.Round(goal.Y - y);
+        clear = Math.Abs(levels) < 2 && dist <= 48;
         if (Math.Abs(levels) >= 2) return ("nothing on the straight line, but the goal is 2 or more blocks " + (levels > 0 ? "up" : "down"), here);
         return (dist > 48 ? "nothing in the first 48 blocks" : "nothing on the straight line (the search gave up some other way)", here);
     }
@@ -200,7 +238,74 @@ public partial class ColonyManager
     {
         var goal = new Vec3d(pos.X + 0.5, pos.Y, pos.Z + 0.5);
         if (IsOffLimits(colony, citizen, goal) || GaveUpOn(citizen, goal, out _)) return true;
-        return FailedGoalAt(citizen.CitizenId, goal, false) is { } f && f.RestUntilHours > sapi.World.Calendar.TotalHours;
+        if (FailedGoalAt(citizen.CitizenId, goal, false) is { } f && f.RestUntilHours > sapi.World.Calendar.TotalHours) return true;
+        if (IsOwnPlace(colony, citizen, goal)) return false;
+        // A place another settler gave up (0.212.0, fix 4).
+        if (colony != null && sharedBadPlaces.TryGetValue(colony.ColonyId, out var shared) && BuildingAround(colony, goal) == null)
+        {
+            double days = sapi.World.Calendar.TotalDays;
+            shared.RemoveAll(s => s.UntilDays < days);
+            if (shared.Any(s => s.At.SquareDistanceTo(goal) <= s.Radius * s.Radius)) return true;
+        }
+        // After a run of failed walks, only targets near home for a while (0.212.0, fix 5).
+        if (nearHomeOnly.TryGetValue(citizen.CitizenId, out double untilHours))
+        {
+            if (untilHours < sapi.World.Calendar.TotalHours) nearHomeOnly.Remove(citizen.CitizenId);
+            else
+            {
+                double r = Math.Max(8, Config.WalkNearHomeBlocks);
+                bool Near(BlockPos? b) => b != null && Sq(b.X + 0.5 - goal.X) + Sq(b.Z + 0.5 - goal.Z) <= r * r;
+                if (!Near(citizen.WorkplacePos) && !Near(citizen.HomeBedPos) && !(colony != null && Near(colony.TownHallPos))) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Places a settler gave up, shared with the colony's other workers (0.212.0, fix 4). Kept in memory only.</summary>
+    readonly Dictionary<string, List<(Vec3d At, double Radius, double UntilDays)>> sharedBadPlaces = new();
+    readonly Dictionary<int, int> failStreaks = new();
+    readonly Dictionary<int, double> nearHomeOnly = new();
+
+    void ShareBadPlace(Colony? colony, CitizenRecord citizen, Vec3d at, double radius)
+    {
+        if (colony == null || Config.WalkSharedMemoryDays <= 0 || IsOwnPlace(colony, citizen, at)) return;
+        // Never a place inside or right by a colony building: those have to stay open to everyone.
+        if (BuildingAround(colony, at) != null) return;
+        if (!sharedBadPlaces.TryGetValue(colony.ColonyId, out var list)) sharedBadPlaces[colony.ColonyId] = list = new();
+        list.RemoveAll(s => s.At.SquareDistanceTo(at) <= radius * radius);
+        list.Add((at.Clone(), radius, sapi.World.Calendar.TotalDays + Config.WalkSharedMemoryDays));
+        if (list.Count > 80) list.RemoveAt(0);
+    }
+
+    /// <summary>The report's line on places the whole colony keeps away from, or null.</summary>
+    public string? SharedBadPlacesLine(Colony colony)
+    {
+        if (!sharedBadPlaces.TryGetValue(colony.ColonyId, out var list)) return null;
+        double days = sapi.World.Calendar.TotalDays;
+        var live = list.Where(s => s.UntilDays >= days).ToList();
+        if (live.Count == 0) return null;
+        return "Places all workers keep away from for now (a settler gave them up): " + string.Join("; ", live.TakeLast(12).Select(s => s.At.AsBlockPos.ToLocalPosition(sapi) + " until day " + s.UntilDays.ToString("0.0")));
+    }
+
+    /// <summary>Counts failed walks in a row (0.212.0, fix 5); after WalkFailStreak the settler keeps near home for a while.</summary>
+    void NoteFailStreak(Colony? colony, CitizenRecord citizen, bool failedWalk)
+    {
+        if (!failedWalk)
+        {
+            failStreaks.Remove(citizen.CitizenId);
+            return;
+        }
+        if (Config.WalkFailStreak <= 0) return;
+        int n = failStreaks.GetValueOrDefault(citizen.CitizenId) + 1;
+        if (n < Config.WalkFailStreak)
+        {
+            failStreaks[citizen.CitizenId] = n;
+            return;
+        }
+        failStreaks.Remove(citizen.CitizenId);
+        nearHomeOnly[citizen.CitizenId] = sapi.World.Calendar.TotalHours + Math.Max(0.25, Config.WalkNearHomeHours);
+        Diary(citizen, $"{Config.WalkFailStreak} walks failed in a row: works near home for {Config.WalkNearHomeHours:0.#} hours");
+        Mod.Logger.Notification("[createacolony] [walks] {0}: {1} walks failed in a row, works near home for {2:0.#} game hours", citizen.Name, Config.WalkFailStreak, Config.WalkNearHomeHours);
     }
 
     readonly Dictionary<int, List<WalkNote>> walkNotes = new();
@@ -272,6 +377,7 @@ public partial class ColonyManager
     /// <summary>A settler arrived: whatever trouble it had with this goal is over.</summary>
     public void WalkArrived(CitizenRecord citizen, Vec3d goal)
     {
+        NoteFailStreak(null, citizen, false);
         if (failedGoals.TryGetValue(citizen.CitizenId, out var list)) list.RemoveAll(f => f.Goal.SquareDistanceTo(goal) <= SameGoalDistance * SameGoalDistance);
     }
 
@@ -279,6 +385,8 @@ public partial class ColonyManager
     public void ForgetWalkTrouble(int citizenId)
     {
         failedGoals.Remove(citizenId);
+        failStreaks.Remove(citizenId);
+        nearHomeOnly.Remove(citizenId);
         offLimits.Remove(citizenId);
         stuckPlaces.Remove(citizenId);
         stuckWatch.Remove(citizenId);
@@ -319,6 +427,8 @@ public partial class ColonyManager
             f.LastHours = hours;
             f.GivenUpUntilDays = days + Math.Max(0.05, Config.WalkGiveUpDays);
         }
+        ShareBadPlace(colony, citizen, here, Math.Min(r, 8));
+        if (goal != null) ShareBadPlace(colony, citizen, goal, SameGoalDistance);
         NoteWalk(citizen, entity, "Walking", "stuck here " + Config.StuckPlaceFails + " times, area off limits for the day", goal);
         if (PathDebug) Mod.Logger.Notification("[pathing] {0} got stuck {1} times around {2}: off limits for the day, gives up on {3}", citizen.Name, Config.StuckPlaceFails, here.AsBlockPos, goal?.AsBlockPos.ToString() ?? "its goal");
         return true;
@@ -334,6 +444,7 @@ public partial class ColonyManager
         var f = FailedGoalAt(citizen.CitizenId, goal, true)!;
         f.Fails++;
         f.LastHours = sapi.World.Calendar.TotalHours;
+        NoteFailStreak(colony, citizen, true);
         if (mayGiveUp && Config.WalkRetryRestHours > 0 && !IsOwnPlace(colony, citizen, goal)) f.RestUntilHours = f.LastHours + Config.WalkRetryRestHours;
         if (mayGiveUp && NoteStuckPlace(colony, citizen, entity, goal)) return "gave up, area off limits";
         if (f.Fails < Math.Max(1, Config.WalkFailsBeforeHelp)) return "no way";
@@ -345,6 +456,7 @@ public partial class ColonyManager
             bool own = colony != null && IsOwnPlace(colony, citizen, goal);
             f.GivenUpUntilDays = sapi.World.Calendar.TotalDays + (own ? Math.Min(2.0 / 24, Config.WalkGiveUpDays) : Math.Max(0.05, Config.WalkGiveUpDays));
             if (PathDebug) Mod.Logger.Notification("[pathing] {0} at {1} gives up on {2} until day {3:0.0}", citizen.Name, entity.Pos.AsBlockPos, goal.AsBlockPos, f.GivenUpUntilDays);
+            if (!own) ShareBadPlace(colony, citizen, goal, SameGoalDistance);
             return "gave up";
         }
         f.Helps++;

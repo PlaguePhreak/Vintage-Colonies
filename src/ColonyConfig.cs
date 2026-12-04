@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 26;
+    public const int CurrentConfigVersion = 27;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -136,6 +136,25 @@ public class ColonyConfig
     /// of it again for this many game hours. 0 turns it off. A settler's own hut, home and the Warehouse never rest.
     /// </summary>
     public double WalkRetryRestHours = 1;
+
+    // ---- Pathfinding plan, 0.212.0 ----
+    /// <summary>Fix 2: with no ladder near the settler, ladders this close to the goal are looked for too (a cellar, an upper floor). 0 turns it off.</summary>
+    public int LadderSearchRadiusAtGoal = 12;
+    /// <summary>Fix 2: settlers open the trapdoors in a ladder's way and shut them behind them.</summary>
+    public bool SettlersOpenTrapdoors = true;
+    /// <summary>Fix 1: with no path found, a goal on the same level within this many blocks and nothing in the way is walked to in a straight line. 0 turns it off.</summary>
+    public int StraightWalkBlocks = 8;
+    /// <summary>Fix 6: with no path found and water first in the way within this many blocks, the settler walks to the shore and swims from there. 0 turns it off.</summary>
+    public int SwimShoreSearchBlocks = 48;
+    /// <summary>Fix 3: a worker that cannot reach its work spot tries once to stand within this many blocks of it and works from there. 0 turns it off.</summary>
+    public int WorkFromNearbyBlocks = 2;
+    /// <summary>Fix 4: a place one settler gave up is skipped by every worker of the colony for this many days. 0 turns it off.</summary>
+    public double WalkSharedMemoryDays = 2;
+    /// <summary>Fix 5: after this many failed walks in a row a worker only picks targets near home for WalkNearHomeHours. 0 turns it off.</summary>
+    public int WalkFailStreak = 6;
+    public double WalkNearHomeHours = 2;
+    /// <summary>Fix 5: how far from its hut or home "near home" is, in blocks.</summary>
+    public int WalkNearHomeBlocks = 40;
 
     // Construction
     /// <summary>When false, builders conjure blocks without materials. Handy for creative testing.</summary>

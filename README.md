@@ -12,6 +12,19 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Pathfinding, the rest of the plan (0.212.0)
+
+The other fixes of the Pathfinding plan (approved by Aaron, 4 Dec 2026). Not tested in game yet. Config version 27.
+
+- **Ladders by the goal (fix 2).** When no ladder is found near the settler, the ladders within 12 blocks of the goal are looked for too, and the settler walks there first. This is for cellars and upper floors that are still a room or two away (config LadderSearchRadiusAtGoal).
+- **Trapdoors (fix 2).** A settler opens the trapdoors in a ladder's way before the climb and they shut behind it (config SettlersOpenTrapdoors). Trapdoors are never opened for a plain walk.
+- **Straight short walks (fix 1).** When the game finds no path, but the goal is within 8 blocks on the same level with nothing on the straight line, the settler walks straight there (config StraightWalkBlocks). Doors and fence gates were already opened and closed by settlers.
+- **Swimming as part of a walk (fix 6).** When no path is found and water is the first thing in the way, the settler swims if the water is right ahead, or walks to the shore first and swims from there (config SwimShoreSearchBlocks). Still no swims over 96 blocks. Not done: counting water as a slow way inside the path search, and looking for the narrowest crossing.
+- **Work from a spot nearby (fix 3).** A worker that cannot reach its work spot tries once to stand within 2 blocks of it, a little higher or lower, and works from there (config WorkFromNearbyBlocks).
+- **Shared memory (fix 4).** A place one settler gave up is skipped by every worker for 2 days (config WalkSharedMemoryDays); the report lists these places. Not done: checking the way before choosing a target, and starting home early.
+- **A run of failed walks (fix 5).** After 6 failed walks in a row a worker only picks targets within 40 blocks of its hut or home for 2 game hours (config WalkFailStreak, WalkNearHomeHours, WalkNearHomeBlocks).
+- A knife cutting grass now uses the cutting animation, not the stab.
+
 ## Pathfinding, first step (0.211.1)
 
 First two steps of the Pathfinding plan (approved by Aaron, 4 Dec 2026), plus two Explorer fixes.

@@ -55,10 +55,16 @@ public class LadderClimb
     /// The ladder within radius that best gets the settler towards goal's height, with a spot to stand at each
     /// end, or null. Only for goals at least two blocks higher or lower.
     /// </summary>
-    public static LadderClimb? Find(ColonyManager manager, EntityAgent entity, Vec3d goal, int radius, ICollection<BlockPos> skip)
+    /// <remarks>
+    /// 0.212.0 (pathfinding plan, fix 2): around, when given, is where to look instead of around the settler (the
+    /// goal: a cellar or an upper floor the settler is still far from), and startSlack is how many blocks higher or
+    /// lower than the settler's feet the ladder's near end may be (the pathfinder walks there first).
+    /// </remarks>
+    public static LadderClimb? Find(ColonyManager manager, EntityAgent entity, Vec3d goal, int radius, ICollection<BlockPos> skip, Vec3d? around = null, int startSlack = 1)
     {
         var ba = entity.World.BlockAccessor;
         var here = entity.Pos.AsBlockPos;
+        var centre = around?.AsBlockPos ?? here;
         int rise = (int)Math.Floor(goal.Y) - here.Y;
         if (Math.Abs(rise) < MinHeight) return null;
         bool up = rise > 0;
@@ -72,7 +78,7 @@ public class LadderClimb
         for (int dz = -radius; dz <= radius; dz++)
         {
             if (dx * dx + dz * dz > radius * radius) continue;
-            int x = here.X + dx, z = here.Z + dz;
+            int x = centre.X + dx, z = centre.Z + dz;
             if (ba.GetChunkAtBlockPos(x, here.Y, z) == null) continue;
             // Each run of climbable blocks in this column.
             int y = low;
@@ -88,7 +94,7 @@ public class LadderClimb
                 // It has to start near the settler's feet and lead the right way.
                 int startY = up ? bottom : top + 1;
                 int endY = up ? top + 1 : bottom;
-                if (Math.Abs(startY - here.Y) > 1 || (up ? endY <= here.Y + 1 : endY >= here.Y - 1)) continue;
+                if (Math.Abs(startY - here.Y) > startSlack || (up ? endY <= here.Y + 1 : endY >= here.Y - 1)) continue;
 
                 var column = new BlockPos(x, bottom, z, here.dimension);
                 var start = manager.FreeSpotNear(entity, new BlockPos(x, startY, z, here.dimension), 1);

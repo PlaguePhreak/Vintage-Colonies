@@ -139,6 +139,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         swimLeg = false;
         failWhy = ladderNote = null;
         ladderRescues = 0;
+        straightWalks = shoreWalks = 0;
         EndLadder();
         triedLadders.Clear();
         ladderFalls = 0;
@@ -539,13 +540,66 @@ public abstract class SettlerTaskBase : AiTaskBase
         }
         failWhy = "no path found";
         if (OffTheLadder()) return;
+        if (TryStraight()) return;
         if (!onLeg && TryLadder()) return;
+        if (!onLeg && TryShoreThenSwim()) return;
         failed = true;
         retryAtMs = entity.World.ElapsedMilliseconds + RetryDelayMs * (attempts - 1);
         if (!onLeg) Will?.NoPathFound();
     }
 
     int ladderRescues;
+    int straightWalks, shoreWalks;
+
+    /// <summary>
+    /// No path, but the goal is close, on this level, and nothing stands on the straight line to it (0.212.0, fix
+    /// 1): walk straight there. The game's search sometimes finds no way across a few clear blocks.
+    /// </summary>
+    bool TryStraight()
+    {
+        if (manager == null || goal == null || manager.Config.StraightWalkBlocks <= 0 || straightWalks >= 2 || ladderPhase != LadderPhase.None) return false;
+        if (System.Math.Abs(goal.Y - entity.Pos.Y) > 1.2 || !manager.StraightWayClear(entity, goal, manager.Config.StraightWalkBlocks)) return false;
+        straightWalks++;
+        failed = false;
+        lastProgressPos = entity.Pos.XYZ;
+        lastProgressMs = entity.World.ElapsedMilliseconds;
+        pathTraverser.WalkTowards(goal, moveSpeed, System.Math.Min(goalRange, WaypointRange), OnArrived, OnStraightStuck);
+        if (Citizen is { } walker) manager.Tally(walker, "straight walks with no path");
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] settler {0} at {1}: no path, walks straight to {2}", entity.EntityId, entity.Pos.AsBlockPos, goal.AsBlockPos);
+        return true;
+    }
+
+    void OnStraightStuck()
+    {
+        pathTraverser.Stop();
+        failWhy = "stopped on a straight walk";
+        failed = true;
+        retryAtMs = entity.World.ElapsedMilliseconds + RetryDelayMs;
+    }
+
+    /// <summary>
+    /// No path, and water is the first thing in the way further off (0.212.0, fix 6): swim if it is right ahead,
+    /// else walk to the shore first; the swim starts from there.
+    /// </summary>
+    bool TryShoreThenSwim()
+    {
+        if (manager == null || finalGoal == null || !manager.Config.SwimAcross || manager.Config.SwimShoreSearchBlocks <= 0) return false;
+        if (TrySwim()) return true;
+        if (shoreWalks >= 2 || swims >= MaxSwims) return false;
+        if (manager.ShoreBeforeWater(entity, finalGoal, manager.Config.SwimShoreSearchBlocks) is not { } shore) return false;
+        shoreWalks++;
+        onLeg = true;
+        legDone = false;
+        failed = false;
+        attempts = 0;
+        stuckReplans = 0;
+        legTry = Legs.Length - 1; // if this stretch fails, the swim is tried next (StartLeg), not other stretches
+        goal = shore;
+        goalRange = 1.5f;
+        if (Citizen is { } walker) manager.NoteWalk(walker, entity, TaskName, "walks to the shore to swim", shore);
+        StartPath();
+        return true;
+    }
 
     /// <summary>
     /// No path because the settler hangs part-way on a ladder (0.209.12): it is set down at the end of that ladder
@@ -579,6 +633,14 @@ public abstract class SettlerTaskBase : AiTaskBase
     {
         if (manager == null || !manager.Config.LadderClimbing || goal == null) return false;
         var climb = LadderClimb.Find(manager, entity, goal, System.Math.Max(2, manager.Config.LadderSearchRadius), triedLadders);
+        // None by the settler: the ladders by the goal (0.212.0, fix 2). A cellar or an upper floor is often still a
+        // room or two away when the path search fails, further than the search around the settler looks.
+        bool byGoal = false;
+        if (climb == null && manager.Config.LadderSearchRadiusAtGoal > 0 && System.Math.Abs(goal.Y - entity.Pos.Y) >= 2)
+        {
+            climb = LadderClimb.Find(manager, entity, goal, manager.Config.LadderSearchRadiusAtGoal, triedLadders, goal, 3);
+            byGoal = climb != null;
+        }
         // No ladder there: put one up against the cliff from the ladders the settler carries.
         if (climb == null && manager.Config.ScaffoldClimbing && Colony is { } colony && Citizen is { } citizen)
         {
@@ -596,7 +658,7 @@ public abstract class SettlerTaskBase : AiTaskBase
             return false;
         }
         ladder = climb;
-        ladderNote = "ladder at " + climb.Column + " tried";
+        ladderNote = "ladder at " + climb.Column + (byGoal ? " (by the goal)" : "") + " tried";
         if (Citizen is { } starter) manager.Tally(starter, "climbs started");
         if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] settler {0} at {1} climbs the ladder at {2} towards {3}", entity.EntityId, entity.Pos.AsBlockPos, climb.Column, goal.AsBlockPos);
         if (entity.Pos.SquareDistanceTo(climb.Start) < 0.8 * 0.8)
@@ -626,6 +688,7 @@ public abstract class SettlerTaskBase : AiTaskBase
             return;
         }
         ladderPhase = LadderPhase.Climbing;
+        manager?.OpenTrapdoorsFor(entity, ladder.Column);
         if (entity is EntitySettler { Body: { } body }) body.OnLadder = true;
         ladder!.Begin(entity);
         failed = false;
@@ -713,6 +776,9 @@ public abstract class SettlerTaskBase : AiTaskBase
         // The player's "smithing" swing (the prospecting pick's and the hammer's) went with prospectors
         // vanishing while taking a reading (Aaron, 0.75.4), so settlers swing those like a pickaxe.
         if (code == "smithing") code = "pickaxe";
+        // The knife's own swing is "knifestab", its stab at an animal; on a block a knife cuts (the game's
+        // knifeHitBlockAnimation), as settlers already do when skinning (0.212.0).
+        if (code == "knifestab") code = "knifecut";
         if (!SettlerAnimations.PlayerAnimations.Contains(code))
         {
             PlayAnimation(fallback);

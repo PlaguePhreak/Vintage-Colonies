@@ -330,6 +330,11 @@ public partial class ColonyManager : ModSystem
                 config.HutRecipeOutputs["craftsman"] = craftsmanMakes.Select(o => o == "ladder" ? "ladder-stick*" : o).Distinct().ToArray();
             // V26MORE
         }
+        if (config.ConfigVersion < 27)
+        {
+            // 0.212.0: the rest of the pathfinding plan; only new settings.
+            // V27MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 
