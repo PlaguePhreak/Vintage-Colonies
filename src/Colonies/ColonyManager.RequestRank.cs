@@ -149,8 +149,8 @@ public partial class ColonyManager
 {
     /// <summary>
     /// 0.215.0 (test 6, bug 4, Aaron): the open request of another hut that a gatherer's pack can fill now, so it heads
-    /// home with it instead of filling all ten slots first (sticks and flint stack to 64). Enough means what the hut
-    /// still needs (without the spare on top), or a full stack. Null when its pack fills none.
+    /// home with it instead of filling all ten slots first. Enough means what every open request for that thing still
+    /// needs, added up (0.215.4). Null when its pack fills none.
     /// </summary>
     public DeliveryRequest? RequestPackCanFill(Colony colony, CitizenRecord gatherer, Building hut)
     {
@@ -163,8 +163,12 @@ public partial class ColonyManager
             var sample = items.FirstOrDefault(s => match(s));
             if (sample == null) continue;
             int have = items.Where(s => match(s)).Sum(s => s.StackSize);
-            int need = System.Math.Max(1, request.Remaining - request.Extra);
-            if (have >= need || have >= sample.Collectible.MaxStackSize) return request;
+            // 0.215.4 (test 6.1, Aaron): enough for every open request this thing fills, added up, less what her hut
+            // already holds of it. Before, each request counted alone, so two 1-item binding requests sent her home
+            // with one cattail top. A full pack still sends her home as before.
+            int asked = RequestsInOrder(colony).Where(r => r.Remaining > 0 && r.RequestedBy != RequestTag(hut) && Matcher(r.ItemCode)(sample)).Sum(r => r.Remaining);
+            int need = System.Math.Max(1, asked - CountItems(HutStorage(colony, hut), s => match(s)));
+            if (have >= need) return request;
         }
         return null;
     }
