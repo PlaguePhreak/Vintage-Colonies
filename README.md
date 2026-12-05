@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Crocks on shelves (0.213.9)
+
+The game's own shelves inside a Cook's Hut are now kitchen shelves. The cook puts filled crocks and bowls of food on them, eight to a shelf, before using chests. Settlers eat from them and the cook takes the empties back to refill. Couriers bring spare filled crocks from the Warehouse when a shelf has room. Shelves outside a Cook's Hut are left alone.
+
 ## Mines on a hillside are filled in properly (0.213.8)
 
 A prospector or miner filling in a finished mine no longer fills the open air beside it when the mine was dug into a slope or cliff. Only the hole and the tunnel are filled.

@@ -367,6 +367,13 @@ public class ColonyReportSystem : ModSystem
                                 + ColonyManager.StackList(chest.Inventory.Where(s => !s.Empty).Select(s => s.Itemstack)));
                         }
                     }
+                    // Kitchen shelves and what stands on them (0.213.9).
+                    foreach (var shelf in manager.KitchenShelves(colony, b))
+                    {
+                        int used = shelf.Inventory.Count(s => !s.Empty);
+                        sb.AppendLine($"    Kitchen shelf, {shelf.Block.Code.Path} at {shelf.Pos.ToLocalPosition(api)}, {used} of {shelf.Inventory.Count} slots: "
+                            + ColonyManager.StackList(shelf.Inventory.Where(s => !s.Empty).Select(s => s.Itemstack)));
+                    }
                     if (b.Type == BuildingTypes.Potter)
                     {
                         foreach (var kiln in manager.KilnsOf(b))

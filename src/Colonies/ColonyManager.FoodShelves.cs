@@ -74,7 +74,50 @@ public partial class ColonyManager
     }
 
     /// <summary>True for a Food Shelves shelf, basket or cabinet that holds items.</summary>
-    public static bool IsFoodShelf(BlockEntity? be) => be is BlockEntityContainer && LayoutOf(be.GetType()) != null;
+    public static bool IsFoodShelf(BlockEntity? be) => be is BlockEntityShelf || be is BlockEntityContainer && LayoutOf(be.GetType()) != null;
+
+    // ---- The game's own shelf (0.213.9, Aaron) -----------------------------------------------
+
+    /// <summary>
+    /// What settlers put on the game's shelf: a crock or a bowl with a meal in it that is not rotten, and that the game
+    /// lets a player put there one to a slot (four to a row, eight to a shelf).
+    /// </summary>
+    public bool GameShelfTakes(ItemStack? stack) =>
+        stack?.Block is IBlockMealContainer meal and (BlockCrock or BlockMeal) && meal.GetQuantityServings(sapi.World, stack) > 0 && !IsRottenMeal(stack)
+        && BlockEntityShelf.GetShelvableLayout(stack) == EnumShelvableLayout.Quadrants;
+
+    /// <summary>
+    /// Puts crocks and bowls of food on the game's shelf, one to a slot, as a player does: never in a half or a row
+    /// that something bigger a player put there fills. Returns how many went (or would go) on it.
+    /// </summary>
+    int ShelveOnGameShelf(BlockEntityShelf shelf, ItemStack stack, bool simulate)
+    {
+        if (stack.StackSize <= 0 || !GameShelfTakes(stack)) return 0;
+        var inv = shelf.Inventory;
+        int moved = 0, left = stack.StackSize;
+        for (int i = 0; i < inv.Count && left > 0; i++)
+        {
+            if (!inv[i].Empty) continue;
+            int row = i - i % 4, half = i - i % 2;
+            if (BlockEntityShelf.GetShelvableLayout(inv[row].Itemstack) == EnumShelvableLayout.SingleCenter) continue;
+            if (BlockEntityShelf.GetShelvableLayout(inv[half].Itemstack) == EnumShelvableLayout.Halves) continue;
+            if (!simulate)
+            {
+                var one = stack.Clone();
+                one.StackSize = 1;
+                inv[i].Itemstack = one;
+                inv[i].MarkDirty();
+            }
+            left--;
+            moved++;
+        }
+        if (!simulate && moved > 0)
+        {
+            stack.StackSize = left;
+            shelf.MarkDirty(true);
+        }
+        return moved;
+    }
 
     static bool IsBulk(ItemSlot slot)
     {
@@ -90,6 +133,7 @@ public partial class ColonyManager
     /// </summary>
     int Shelve(BlockEntityContainer shelf, ItemStack stack, bool simulate = false)
     {
+        if (shelf is BlockEntityShelf gameShelf) return ShelveOnGameShelf(gameShelf, stack, simulate);
         if (stack.StackSize <= 0 || LayoutOf(shelf.GetType()) is not { } layout) return 0;
         int per, count;
         try
