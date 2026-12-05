@@ -53,6 +53,8 @@ public class Blueprint
     public List<(int Dx, int Dy, int Dz)> GardenSpots = new();
     /// <summary>"Beehive marker" blocks (waypoint-beehive, 0.213.31) as offsets from the hut block: the ground a hive stands on.</summary>
     public List<(int Dx, int Dy, int Dz)> HiveSpots = new();
+    /// <summary>"Charcoal pit marker" blocks (waypoint-charcoalpit, 0.214.3) as offsets from the hut block: where the Charcoal Burner may dig its pit.</summary>
+    public List<(int Dx, int Dy, int Dz)> CharcoalSpots = new();
     /// <summary>
     /// The lowest solid block of each column the building stands on (at or below the hut block's level), as offsets:
     /// builders fill any gap under these down to the ground (ColonyManager.Foundations.cs).
@@ -356,12 +358,14 @@ public class BlueprintLibrary
         var kilnSpots = new List<(int Dx, int Dy, int Dz)>();
         var gardenSpots = new List<(int Dx, int Dy, int Dz)>();
         var hiveSpots = new List<(int Dx, int Dy, int Dz)>();
+        var charcoalSpots = new List<(int Dx, int Dy, int Dz)>();
         foreach (var ((x, y, z), b) in blocks)
         {
             if (!IsWaypoint(b)) continue;
             if (b.Variant["type"] == "kiln") kilnSpots.Add((x - ax, y - ay, z - az));
             else if (b.Variant["type"] == "garden") gardenSpots.Add((x - ax, y - ay, z - az));
             else if (b.Variant["type"] == "beehive") hiveSpots.Add((x - ax, y - ay, z - az));
+            else if (b.Variant["type"] == "charcoalpit") charcoalSpots.Add((x - ax, y - ay, z - az));
             else waypoints[b.Variant["type"] ?? b.Code.Path] = (x - ax, y - ay, z - az);
         }
         var dugOut = DugOut(waypoints);
@@ -399,7 +403,7 @@ public class BlueprintLibrary
                     // Builder's Hut that no settler could cross to the doorway, and upkeep dug it out again when filled in.
                     if ((block.Variant["type"] ?? block.Code.Path) is "ground" or "front" && dy < groundY) continue;
                     // A Pit kiln marker (0.209.14): the land there is the potter's to dig, the builder leaves it alone.
-                    if (block.Variant["type"] is "kiln" or "garden") continue;
+                    if (block.Variant["type"] is "kiln" or "garden" or "charcoalpit") continue;
                     // A Beehive marker (0.213.31): in the ground it leaves the land alone. Standing above the ground
                     // (0.213.34, Aaron: "the beehives sit on blocks") the builder puts a soil block there for the hive.
                     if (block.Variant["type"] == "beehive")
@@ -448,7 +452,7 @@ public class BlueprintLibrary
         clear.Reverse();
         return new Blueprint
         {
-            Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, KilnSpots = kilnSpots, GardenSpots = gardenSpots, HiveSpots = hiveSpots, Footing = footing,
+            Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, KilnSpots = kilnSpots, GardenSpots = gardenSpots, HiveSpots = hiveSpots, CharcoalSpots = charcoalSpots, Footing = footing,
             GroundRise = ay - groundY, HasFrontMarker = waypoints.ContainsKey("front"), HasGroundMarker = waypoints.ContainsKey("ground")
         };
     }

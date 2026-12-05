@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Charcoal pit marker (0.214.3)
+
+Not tested in game yet. Aaron asked 5 Dec 08:12; his rules 08:16-08:17.
+
+- New marker block "Charcoal pit marker" (charcoal top). Put it in the ground layer of a Charcoal Burner's Hut build, in place of each ground block the burner may dig out. The builder leaves that ground alone.
+- Touching markers are the pit area, for example 5 by 5. The burner digs a square pit inside it, as wide as the need asks and never wider than the markers, and as deep as the game's charcoal pit allows (11, counting the pit block's layer).
+- Small need, small pit; wide before deep: 8 charcoal gives a 2 by 2 pit one deep, 40 a 3 by 3 one deep, 300 a 5 by 5 three deep. It only goes deeper than the markers are wide once it is as wide as they allow.
+- The pit sits as near the middle of the markers as the ground allows (soil, sand, gravel or rock, nothing that burns beside it).
+- Before the hut has a level, or with no markers in the design, the burner picks its own spot as before.
+
 ## Code review fixes (0.214.2)
 
 Not tested in game yet. Fixes from the code review of 0.213.x and 0.214.0 (review doc NtrhZpKv2Mutzb4ykNhFyq), approved by Aaron on 5 Dec 07:49 and 07:54. Config version 33.

@@ -1,6 +1,6 @@
 {
 	"code": "waypoint",
-	"variantgroups": [ { "code": "type", "states": ["mine", "quarry", "front", "ground", "kiln", "garden", "beehive"] } ],
+	"variantgroups": [ { "code": "type", "states": ["mine", "quarry", "front", "ground", "kiln", "garden", "beehive", "charcoalpit"] } ],
 	"creativeinventory": { "general": ["*"], "vintagecolonies": ["*"] },
 	"blockmaterial": "Wood",
 	"drawtype": "cube",
@@ -17,6 +17,10 @@
 	// the garden. The builder leaves the land there alone, and the family that lives in the home makes a garden of it.
 	// "beehive" (0.213.31, "Beehive marker"): put it in the ground of an Apiary build, in place of the ground block a hive
 	// should stand on. The builder leaves the land there alone, and the Beekeeper sets its hives on top of these spots first.
+	// "charcoalpit" (0.214.3, "Charcoal pit marker"): put it in the ground of a Charcoal Burner's Hut build, in place of each
+	// ground block the burner may dig out for its pit. Touching markers are one pit area: the burner digs a square pit as
+	// wide as the need asks, up to the widest square that fits in the markers, and as deep as the game's pit allows (11).
+	// The builder leaves the land there alone.
 	"texturesByType": {
 		"*-mine": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/black" } },
 		"*-quarry": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/red" } },
@@ -24,7 +28,8 @@
 		"*-ground": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/blue" } },
 		"*-kiln": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/brown" } },
 		"*-garden": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/green" } },
-		"*-beehive": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/yellow" } }
+		"*-beehive": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/cloth/linen/yellow" } },
+		"*-charcoalpit": { "all": { "base": "game:block/wood/debarked/aged" }, "up": { "base": "game:block/coal/charcoal" } }
 	},
 	"resistance": 1,
 	"sounds": { "place": "game:block/planks", "break": "game:block/planks", "hit": "game:block/planks" }
