@@ -222,6 +222,17 @@ public partial class ColonyManager
         return false;
     }
 
+    /// <summary>True for feed used before any other (config FeedFirst: the mash left from pressing fruit).</summary>
+    public bool IsFirstFeed(ItemStack stack) => stack.Collectible?.Code is { } code
+        && (Config.FeedFirst ?? Array.Empty<string>()).Any(p => Vintagestory.API.Util.WildcardUtil.Match(new AssetLocation(p), code));
+
+    /// <summary>What to take for the trough from these containers: only the feed used first while they hold any that fits, else any feed that fits.</summary>
+    public ItemMatch FeedMatch(IEnumerable<BlockEntityContainer> containers, BlockEntityTrough trough, List<EntityProperties> eaters)
+    {
+        bool first = containers.Any(c => c.Inventory.Any(s => !s.Empty && IsFirstFeed(s.Itemstack) && FeedFits(trough, s.Itemstack, eaters)));
+        return s => FeedFits(trough, s, eaters) && (!first || IsFirstFeed(s));
+    }
+
     /// <summary>How much more of its current feed the trough takes; 0 when full. An empty trough counts as wanting feed.</summary>
     public bool TroughWantsFeed(BlockEntityTrough trough)
     {
@@ -238,7 +249,7 @@ public partial class ColonyManager
         int moved = 0;
         for (int i = 0; i < 64; i++)
         {
-            var feed = PackItems(citizen).FirstOrDefault(s => FeedFits(trough, s, eaters));
+            var feed = PackItems(citizen).OrderBy(s => IsFirstFeed(s) ? 0 : 1).FirstOrDefault(s => FeedFits(trough, s, eaters));
             if (feed == null || TroughConfig(trough, feed) is not { } cfg) break;
             var slot = trough.Inventory[0];
             int room = cfg.QuantityPerFillLevel * cfg.MaxFillLevels - (slot.Itemstack?.StackSize ?? 0);
@@ -257,7 +268,13 @@ public partial class ColonyManager
 
     /// <summary>Feed for the trough in these containers, the nearest first; null when there is none.</summary>
     public BlockEntityContainer? FeedIn(IEnumerable<BlockEntityContainer> containers, BlockEntityTrough trough, List<EntityProperties> eaters) =>
-        containers.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && FeedFits(trough, s.Itemstack, eaters)));
+        FeedIn(containers.ToList(), trough, eaters);
+
+    BlockEntityContainer? FeedIn(List<BlockEntityContainer> containers, BlockEntityTrough trough, List<EntityProperties> eaters)
+    {
+        var match = FeedMatch(containers, trough, eaters);
+        return containers.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && match(s.Itemstack)));
+    }
 
     // ---- Nest boxes -------------------------------------------------------------------------
 

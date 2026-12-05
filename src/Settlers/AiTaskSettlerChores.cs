@@ -139,9 +139,10 @@ public class AiTaskSettlerChores : SettlerTaskBase
         foreach (var trough in m.HomeTroughs(home).Where(t => !IsUnreachable(t.Pos) && m.TroughWantsFeed(t)))
         {
             if (m.PackItems(citizen).Any(s => m.FeedFits(trough, s, kinds))) return At(Step.Feed, trough.Pos);
-            if (!m.PackFull(citizen) && m.HomeSupply(colony, home, s => m.FeedFits(trough, s, kinds)) is { } chest)
+            var feed = m.FeedMatch(m.HomeChests(home).Concat(m.WarehouseContainers(colony)), trough, kinds);
+            if (!m.PackFull(citizen) && m.HomeSupply(colony, home, feed) is { } chest)
             {
-                return Fetch(chest.Pos, s => m.FeedFits(trough, s, kinds), m.Config.JoblessSeedTake * 2);
+                return Fetch(chest.Pos, feed, m.Config.JoblessSeedTake * 2);
             }
         }
         if (m.PackFull(citizen)) return false;

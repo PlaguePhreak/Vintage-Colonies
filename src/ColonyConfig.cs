@@ -1572,6 +1572,8 @@ public class ColonyConfig
     public bool CookBrews = true;
     /// <summary>Juice and cider at the Cook's Hut (ColonyManager.Juice.cs, 0.213.11): whether the cook presses fruit at a fruit press, ripens the juice and pours a cup for unhappy settlers.</summary>
     public bool CookPresses = true;
+    /// <summary>Feed that herders and families put in troughs before any other (0.213.12, Aaron: mash before grain, so grain is kept for people).</summary>
+    public string[] FeedFirst = { "*:pressedmash-*" };
     /// <summary>The cook only takes fruit for pressing while the colony has this many days of food (0 = always press).</summary>
     public double CookPressMinFoodDays = 1;
     /// <summary>How many fruit the cook takes to the press in one go.</summary>

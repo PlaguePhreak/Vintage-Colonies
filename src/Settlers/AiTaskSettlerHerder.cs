@@ -112,9 +112,9 @@ public abstract class AiTaskSettlerHerder : AiTaskSettlerWorker
             if (!m.PackFull(citizen) && m.FeedIn(storage, trough, kinds) is { } chest)
             {
                 SetStatus("herder-fetching-feed");
-                return FetchSupplies(chest.Pos, s => m.FeedFits(trough, s, kinds), m.Config.HerderFeedTake);
+                return FetchSupplies(chest.Pos, m.FeedMatch(storage, trough, kinds), m.Config.HerderFeedTake);
             }
-            if (m.CodeInWarehouse(colony, s => m.FeedFits(trough, s, kinds)) is { } code) m.EnsureCraftRequest(colony, hut, code, m.Config.HerderFeedTake);
+            if ((m.CodeInWarehouse(colony, s => m.IsFirstFeed(s) && m.FeedFits(trough, s, kinds)) ?? m.CodeInWarehouse(colony, s => m.FeedFits(trough, s, kinds))) is { } code) m.EnsureCraftRequest(colony, hut, code, m.Config.HerderFeedTake);
         }
 
         // Eggs: fertile ones stay to hatch until the flock is full.
