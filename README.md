@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Fix: the Blacksmith lost its anvil after the first strike (0.213.29)
+
+Not tested in game yet.
+
+- The piece shown on the anvil (0.213.27) made the anvil count as taken, so the Blacksmith said "no anvil near the hut" and sat down. The shown piece no longer counts.
+
 ## Tongs for the Blacksmith and the Smelter (0.213.28)
 
 Not tested in game yet.

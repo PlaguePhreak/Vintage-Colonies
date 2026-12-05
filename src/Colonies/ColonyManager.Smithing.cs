@@ -211,9 +211,9 @@ public partial class ColonyManager
 
     public BlockEntityForge? SmithForge(Building hut) => NearHut<BlockEntityForge>(hut, Config.BlacksmithRadius);
 
-    /// <summary>The best anvil by the hut that is free (no player's work on it).</summary>
+    /// <summary>The best anvil by the hut that is free (no player's work on it). The piece a smith laid there for show (0.213.27) does not count as work on it (0.213.29).</summary>
     public BlockEntityAnvil? SmithAnvil(Building hut) =>
-        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => a.WorkItemStack == null).OrderByDescending(a => a.OwnMetalTier).FirstOrDefault();
+        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => a.WorkItemStack == null || AnvilShowsOurs(a)).OrderByDescending(a => a.OwnMetalTier).FirstOrDefault();
 
     /// <summary>How many of a thing are ready: at the hut, in the warehouse and with the blacksmith.</summary>
     public int SmithStock(Colony colony, Building hut, SmithKind kind, CitizenRecord? smith)
