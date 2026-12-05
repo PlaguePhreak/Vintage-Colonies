@@ -52,14 +52,16 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
         int radius = m.GatherRadius(hut);
         bool needsSkep = false;
         bool langstroth = m.ApiaryWorksLangstroth(hut);
+        // Hive type (0.213.32): bees only go into the type picked on the Apiary window.
+        bool fillCeramic = m.ApiaryFillsCeramic(hut);
         // Empty brood boxes that bees can go into: in Langstroth hives, or set down on their own.
-        var broods = !langstroth ? new List<ColonyManager.ApiaryHive>()
+        var broods = !m.ApiaryFillsLangstroth(hut) ? new List<ColonyManager.ApiaryHive>()
             : hives.Where(h => h.Langstroth && h.EmptyBrood).Concat(scan.Broods.Where(b => !IsUnreachable(b.Pos))).ToList();
 
         // Bees it carries go down first: into an empty ceramic hive, or as a skep in the Work area.
         if (m.PackCount(citizen, ColonyManager.IsColonySkepStack) > 0)
         {
-            if (ceramic && hives.FirstOrDefault(h => !h.Skep && !h.Langstroth && !h.Colony) is { } pot)
+            if (fillCeramic && hives.FirstOrDefault(h => !h.Skep && !h.Langstroth && !h.Colony) is { } pot)
             {
                 work = Work.Fill;
                 SetStatus("beekeeper-moving");
@@ -123,7 +125,7 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
         }
 
         // An empty ceramic hive gets a colony: one from the hut storage, or a spare skep in the Work area (one skep always stays, for swarms).
-        if ((ceramic && hives.Any(h => !h.Skep && !h.Langstroth && !h.Colony) || broods.Count > 0) && !m.PackFull(citizen))
+        if ((fillCeramic && hives.Any(h => !h.Skep && !h.Langstroth && !h.Colony) || broods.Count > 0) && !m.PackFull(citizen))
         {
             if (storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsColonySkepStack(s.Itemstack))) is { } beeChest)
             {

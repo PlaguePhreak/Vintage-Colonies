@@ -12,6 +12,15 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Hive type on the Apiary (0.213.32)
+
+Not tested in game yet.
+
+- The Apiary's Work area tab has a new setting, **Hive type**: Any (by hut level, as before), Skeps, Ceramic hives or Langstroth hives. The last two only show with From Golden Combs installed.
+- With a type picked, the hut's level no longer decides which hives the Beekeeper can work. Bees are only moved into the type picked. Hives of other types standing there are still looked after and harvested.
+- Skeps are still set out for swarms, because that is how bees are caught.
+- The Beekeeper does not set down ceramic or Langstroth hives itself: put them in the Apiary's design or place them by hand.
+
 ## Beehive marker (0.213.31)
 
 Not tested in game yet.

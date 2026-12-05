@@ -294,6 +294,8 @@ public class Building
     [ProtoMember(4912)] public int FuelPerUse;
     /// <summary>Fuel per cook (0.213.26): the one fuel this hut burns (firewood, peat, charcoal, coke, blackcoal, browncoal). Empty = the worker chooses.</summary>
     [ProtoMember(4913)] public string FuelKind = "";
+    /// <summary>Hive type (0.213.32, Aaron): the hive an Apiary puts its bees in: "" any (by hut level, as before), "skep", "ceramic" or "langstroth" (From Golden Combs).</summary>
+    [ProtoMember(4915)] public string HiveType = "";
     /// <summary>Auto housing: false when this home's beds are given out by hand only.</summary>
     [ProtoMember(3702, IsRequired = true)] public bool TakesAutoResidents = true;
     /// <summary>A Composter's Hut: its compost heap, how much rot and dry grass is on it (ColonyManager.Composting.cs).</summary>

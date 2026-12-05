@@ -288,6 +288,11 @@ public partial class ColonyNetwork : ModSystem
         else if (parts[0] == "home") building.TakesAutoResidents = on;
         else if (parts[0] == "fuel") building.KeepSpareFuel = on;
         else if (parts[0] == "fuelper") building.FuelPerUse = int.TryParse(parts[1], out int per) ? System.Math.Clamp(per, 0, 64) : 0;
+        else if (parts[0] == "hivetype")
+        {
+            building.HiveType = Manager.HiveTypes().Contains(parts[1]) ? parts[1] : "";
+            Manager.ForgetApiaryScan(building);
+        }
         else if (parts[0] == "fuelkind") building.FuelKind = ColonyManager.FuelKindsFor(building.Type).Contains(parts[1]) ? parts[1] : "";
         else return "createacolony:bad-request";
         return null;
@@ -1365,6 +1370,8 @@ public partial class ColonyNetwork : ModSystem
             FuelPer = Manager.FuelPer(building, Manager.DefaultFuelPer(building.Type)),
             FuelKind = building.FuelKind ?? "",
             FuelKinds = ColonyManager.FuelKindsFor(building.Type).ToList(),
+            HiveType = building.HiveType ?? "",
+            HiveTypes = building.Type == BuildingTypes.Apiary ? Manager.HiveTypes().ToList() : new List<string>(),
             IsBuilderHut = building.Type == BuildingTypes.Builder,
             AnyWoodOrStone = colony.AnyWoodOrStone,
             HasStorage = ColonyManager.HasOwnStorage(building.Type),

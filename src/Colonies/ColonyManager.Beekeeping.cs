@@ -76,9 +76,18 @@ public partial class ColonyManager
     public int ApiaryHiveLimit(Building hut) => Math.Max(1, Math.Min(Config.ApiaryMaxHives, Config.ApiaryHivesPerLevel * ApiaryLevel(hut)));
 
     public bool ApiaryCatchesSwarms(Building hut) => ApiaryLevel(hut) >= Config.ApiarySwarmLevel;
-    public bool ApiaryWorksCeramic(Building hut) => GoldenCombs && ApiaryLevel(hut) >= Config.ApiaryCeramicLevel;
+    // Hive type (0.213.32, Aaron): with a type picked on the Apiary window the hut level no longer decides which hives
+    // the beekeeper can work. Hives of every type that stand there are looked after; bees only go INTO the type picked.
+    /// <summary>The hive types an Apiary can be set to: skeps, and with From Golden Combs ceramic and Langstroth hives.</summary>
+    public string[] HiveTypes() => GoldenCombs ? new[] { "skep", "ceramic", "langstroth" } : new[] { "skep" };
+    static bool HiveTypePicked(Building hut) => !string.IsNullOrEmpty(hut.HiveType);
+    /// <summary>Bees are moved into empty ceramic hives.</summary>
+    public bool ApiaryFillsCeramic(Building hut) => ApiaryWorksCeramic(hut) && (!HiveTypePicked(hut) || hut.HiveType == "ceramic");
+    /// <summary>Bees are moved into empty Langstroth brood boxes.</summary>
+    public bool ApiaryFillsLangstroth(Building hut) => ApiaryWorksLangstroth(hut) && (!HiveTypePicked(hut) || hut.HiveType == "langstroth");
+    public bool ApiaryWorksCeramic(Building hut) => GoldenCombs && (HiveTypePicked(hut) || ApiaryLevel(hut) >= Config.ApiaryCeramicLevel);
     public bool ApiaryBringsWild(Building hut) => ApiaryLevel(hut) >= Config.ApiaryWildLevel;
-    public bool ApiaryWorksLangstroth(Building hut) => GoldenCombs && ApiaryLevel(hut) >= Config.ApiaryLangstrothLevel;
+    public bool ApiaryWorksLangstroth(Building hut) => GoldenCombs && (HiveTypePicked(hut) || ApiaryLevel(hut) >= Config.ApiaryLangstrothLevel);
 
     // ---- Skeps (the game's own) ----
 

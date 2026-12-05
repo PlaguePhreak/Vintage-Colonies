@@ -615,6 +615,9 @@ public class HutSnapshot
     [ProtoMember(4912)] public int FuelPer;
     [ProtoMember(4913)] public string FuelKind = "";
     [ProtoMember(4914)] public List<string> FuelKinds = new();
+    /// <summary>Hive type of an Apiary (0.213.32): the pick ("" = any) and the types to pick from (empty = not an Apiary).</summary>
+    [ProtoMember(4915)] public string HiveType = "";
+    [ProtoMember(4916)] public List<string> HiveTypes = new();
 }
 
 /// <summary>One row of a hut's Requests tab.</summary>

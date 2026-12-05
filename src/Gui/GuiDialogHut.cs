@@ -1250,7 +1250,23 @@ public partial class GuiDialogHut : GuiDialog
         {
             y = composer.Section(Lang.Get("createacolony:workarea-keeplast"), y, Width);
             y = AddSetting(composer, "keeplast", ColonyAction.SetKeepLastColony, snapshot.KeepLastColony, y);
-            composer.Text(Lang.Get("createacolony:workarea-keeplast-hint"), GuiKit.Muted(), 0, y, Width);
+            y = composer.Text(Lang.Get("createacolony:workarea-keeplast-hint"), GuiKit.Muted(), 0, y, Width);
+            // Hive type (0.213.32, Aaron): which hive the bees go into.
+            if (snapshot.HiveTypes.Count > 0)
+            {
+                y = composer.Section(Lang.Get("createacolony:apiary-hivetype"), y + 6, Width);
+                string typeName = Lang.Get("createacolony:hivetype-" + (string.IsNullOrEmpty(snapshot.HiveType) ? "any" : snapshot.HiveType));
+                if (Officer)
+                {
+                    var types = new System.Collections.Generic.List<string> { "" };
+                    types.AddRange(snapshot.HiveTypes);
+                    string next = types[(types.IndexOf(snapshot.HiveType ?? "") + 1) % types.Count];
+                    composer.AddSmallButton(typeName, () => SendText(ColonyAction.SetHutAutoFlag, BuildingId, "hivetype|" + next), ElementBounds.Fixed(0, y, 220, 28));
+                }
+                else composer.AddStaticText(typeName, GuiKit.Body(), ElementBounds.Fixed(0, y + 4, 220, 25));
+                y += 34;
+                composer.Text(Lang.Get("createacolony:apiary-hivetype-hint"), GuiKit.Muted(), 0, y, Width);
+            }
         }
     }
 
