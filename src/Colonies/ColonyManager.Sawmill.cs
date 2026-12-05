@@ -115,6 +115,10 @@ public partial class ColonyManager
             if (!inputs.All(inputOk)) continue;
             // Repairs and the like give back what they take.
             if (inputs.Any(i => i.SatisfiesAsIngredient(output, false))) continue;
+            // 0.215.4 (test 6.1, Aaron): recipes that take a made thing apart again (hay bale to dry grass, reed basket
+            // to cattail tops, roofing to thatch) are left out. The hut would first need the thing made from its own
+            // output, and a request for dry grass or thatch sent to it could never be filled.
+            if (IsUndoRecipe(inputs, output)) continue;
 
             var grouped = inputs.GroupBy(i => i.Type + ":" + i.Code)
                 .Select(g => (Part: g.First(), Quantity: g.Sum(i => Math.Max(1, i.Quantity))))
@@ -134,6 +138,23 @@ public partial class ColonyManager
         }
         foreach (var kind in kinds.Values) kind.Recipes.Sort((a, b) => a.InputCount.CompareTo(b.InputCount));
         return kinds.Values.OrderBy(k => FirstPart(k.Sample.Collectible.Code)).ThenBy(k => k.Key).ToList();
+    }
+
+    /// <summary>
+    /// True for a recipe that breaks a thing back into its parts: more items come out than go in, and another recipe
+    /// makes one of its inputs from what it gives.
+    /// </summary>
+    bool IsUndoRecipe(List<CraftingRecipeIngredient> inputs, ItemStack output)
+    {
+        int itemsIn = inputs.Sum(i => Math.Max(1, i.Quantity));
+        if (Math.Max(1, output.StackSize) <= itemsIn) return false;
+        foreach (var other in sapi.World.GridRecipes)
+        {
+            var made = other?.Output?.ResolvedItemStack;
+            if (made == null || other!.ResolvedIngredients == null || !inputs.Any(i => i.SatisfiesAsIngredient(made, false))) continue;
+            if (other.ResolvedIngredients.Any(i => i != null && !i.IsTool && i.SatisfiesAsIngredient(output, false))) return true;
+        }
+        return false;
     }
 
     /// <summary>How many of a thing are ready: at the hut, in the warehouse and with the sawyer.</summary>
