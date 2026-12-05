@@ -20,7 +20,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerSmelter : AiTaskSettlerWorker
 {
-    enum Work { PlaceMold, Load, Fuel, Pour, Collect, Reheat, Alloy, Bloomery, TakeBloom }
+    enum Work { PlaceMold, Load, Fuel, Pour, Collect, Reheat, Alloy, Bloomery, TakeBloom, Crush }
 
     Work work;
     ColonyManager.SmeltKind? kind;
@@ -44,7 +44,18 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         || ColonyManager.ToolFits(stack, EnumTool.Hammer, 0) || manager!.IsCrushable(stack)
         || ColonyManager.IsSmeltFuel(stack, manager!.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(stack);
 
-    protected override string WorkAnimation(ItemSlot? hand) => "interactstatic";
+    Colony? crushColony;
+    Building? crushHut;
+    CitizenRecord? crushCitizen;
+
+    /// <summary>Breaking ore (0.214.0): the hammer goes in her hand and she swings it; other work is hands only.</summary>
+    protected override string WorkAnimation(ItemSlot? hand)
+    {
+        if (work != Work.Crush || hand == null || crushColony == null || crushHut == null || crushCitizen == null) return "interactstatic";
+        if (!manager!.HammerInHand(crushColony, crushHut, crushCitizen, hand)) return "interactstatic";
+        SyncHand();
+        return "smithing";
+    }
 
     /// <summary>Tongs first (0.213.28): null when the settler has a pair, else the plan to get one or to wait for it.</summary>
     bool? PlanTongs(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
@@ -81,7 +92,13 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         m.RackSpareMolds(colony, hut);
         m.EnsureMoldRequests(colony, hut, citizen);
         // Ore chunks into nuggets (0.213.1): break what is here, and fetch chunks lying in other huts.
-        m.CrushOre(colony, hut, citizen);
+        if (m.CrushReady(colony, hut, citizen))
+        {
+            crushColony = colony;
+            crushHut = hut;
+            crushCitizen = citizen;
+            return Go(Work.Crush, hut.HutPos, "smelter-crushing");
+        }
         if (m.SmelterHasHammer(colony, hut, citizen) && !m.PackFull(citizen) && m.CrushOreChest(colony, hut) is { } chunkChest)
         {
             SetStatus("smelter-fetching-chunks");
@@ -480,6 +497,10 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
                 break;
             case Work.TakeBloom:
                 if (ba.GetBlockEntity(target) is BlockEntityBloomery doneBloomery) m.TakeBloom(colony, hut, citizen, doneBloomery);
+                break;
+            case Work.Crush:
+                m.CrushOre(colony, hut, citizen, entity, Hand);
+                SyncHand();
                 break;
             case Work.Pour:
                 if (ba.GetBlockEntity(target) is BlockEntityFirepit pourPit && m.PourCrucible(colony, hut, citizen, pourPit) > 0) m.WearTongs(colony, citizen);

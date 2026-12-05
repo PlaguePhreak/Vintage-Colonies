@@ -142,15 +142,30 @@ public partial class ColonyManager
     }
 
     /// <summary>
-    /// Bug 212 (0.210.0): the hut that would make a thing but is not working yet (still being built, or no worker),
-    /// by name; null when no hut type makes it. For wording only.
+    /// Bug 212 (0.210.0): the hut that would make a thing but is not making it now, by name, with the lang key that
+    /// says why; null when no hut type makes it. For wording only. 0.214.0 (test 5, bug 209): the reason is now
+    /// checked, so a Potter's Hut with a Potter at work no longer reads "not working yet", and a saw or a lantern with
+    /// no Blacksmith's Hut in the colony says the colony has none.
     /// </summary>
-    public string? FutureMakerName(Colony colony, string code)
+    public (string Name, string Key)? FutureMaker(Colony colony, string code)
     {
-        if (CastMaker(colony, code) is { } caster) return Lang.Get("createacolony:building-" + caster.Type);
-        try { return MakerTypeFor(colony, code) is { } type ? Lang.Get("createacolony:building-" + type) : null; }
-        catch { return null; }
+        string? type = CastMaker(colony, code)?.Type;
+        if (type == null)
+        {
+            try { type = MakerTypeFor(colony, code); }
+            catch { return null; }
+        }
+        if (type == null) return null;
+        string name = Lang.Get("createacolony:building-" + type);
+        var huts = colony.Buildings.Where(b => b.Type == type && !b.Removing).ToList();
+        if (huts.Count == 0) return (name, "createacolony:request-maker-none-built");
+        if (WorkingHuts(colony).Any(b => b.Type == type)) return (name, "createacolony:request-maker-cannot-yet");
+        if (huts.Any(b => b.Level > 0)) return (name, "createacolony:request-maker-no-worker");
+        return (name, "createacolony:request-maker-building");
     }
+
+    /// <summary>The name alone, for callers that only need it.</summary>
+    public string? FutureMakerName(Colony colony, string code) => FutureMaker(colony, code)?.Name;
 
     /// <summary>True when huts of this type gather the thing by themselves (config HutGathers), as a Forester's Hut does logs.</summary>
     bool Gathers(string type, string code)

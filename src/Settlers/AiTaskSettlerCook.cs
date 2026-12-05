@@ -187,6 +187,9 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             {
                 // While it cooks, food goes down to the cellar.
                 if (CoolFood(colony, citizen, hut)) return true;
+                // 0.214.0 (test 5): rotten crocks are washed while the pot cooks too. Before, washing came last, so a
+                // kitchen that always had a meal on the fire left rotten crocks in the cellar for days.
+                if (PlanWash(colony, citizen, hut, storage)) return true;
                 // 0.213.26 (Aaron): with every pot on the fire she presses fruit and sees to the barrels instead of
                 // standing by. Before, juice came last, and a kitchen that always has a meal to cook never got to it.
                 if (PlanJuice(colony, citizen, hut)) return true;
@@ -377,14 +380,14 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     {
         var m = manager!;
         bool carries = m.PackItems(citizen).Any(s => m.IsRottenMeal(s, update: true));
-        var chest = carries || m.PackFull(citizen) ? null : storage.FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack)));
+        var chest = carries || m.PackFull(citizen) ? null : storage.FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack, update: true)));
         // Rotten bowls, crocks and pots in the Warehouse, the Tavern and the other huts too (0.211.0, Aaron), looked for twice a minute.
         if (!carries && chest == null && !m.PackFull(citizen) && entity.World.ElapsedMilliseconds >= nextRottenLookMs)
         {
             nextRottenLookMs = entity.World.ElapsedMilliseconds + 30_000;
             chest = colony.Buildings.Where(b => b.BuildingId != hut.BuildingId && b.Level > 0 && !ColonyManager.IsHome(b.Type))
                 .SelectMany(b => m.HutStorage(colony, b)).Concat(m.WarehouseContainers(colony))
-                .FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack)));
+                .FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack, update: true)));
         }
         if (!carries && chest == null) return false;
         if (!carries)

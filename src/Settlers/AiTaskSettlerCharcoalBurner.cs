@@ -76,7 +76,8 @@ public class AiTaskSettlerCharcoalBurner : AiTaskSettlerWorker
         var free = pits.FirstOrDefault(p => p.Stage == 0 && !IsUnreachable(p.Pos));
         if (free == null)
         {
-            SetStatus("charcoal-burning");
+            // 0.214.0 (test 5): a pit it cannot get to is not "burning".
+            SetStatus(pits.Any(p => p.Stage == 0) ? "charcoal-cannot-reach" : "charcoal-burning");
             return false;
         }
 

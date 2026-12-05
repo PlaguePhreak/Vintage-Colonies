@@ -94,21 +94,53 @@ public partial class ColonyManager
     }
 
     /// <summary>
-    /// Breaks ore chunks in the smelter's pack and hut into nuggets with her hammer, up to config SmelterCrushPerGo
-    /// chunks a go, every 20 seconds. The nuggets go into the hut. Returns how many chunks were broken.
+    /// True when the smelter has a hammer and ore chunks in her pack or hut, and the last go was 20 seconds ago or more,
+    /// so she stands and breaks them (0.214.0: a work step with a swing, before it happened at once).
     /// </summary>
-    public int CrushOre(Colony colony, Building hut, CitizenRecord smelter)
+    public bool CrushReady(Colony colony, Building hut, CitizenRecord smelter)
+    {
+        if (!Config.SmelterCrushesOre || !SmelterHasHammer(colony, hut, smelter)) return false;
+        if (crushChecked.TryGetValue(hut.BuildingId, out long last) && sapi.World.ElapsedMilliseconds - last < 20_000) return false;
+        return PackCount(smelter, s => IsCrushable(s)) > 0
+            || HutStorage(colony, hut).Cast<BlockEntityContainer>().Any(c => c.Inventory.Any(s => !s.Empty && IsCrushable(s.Itemstack)));
+    }
+
+    /// <summary>
+    /// Moves a hammer from the smelter's pack or hut into her hand for the swing. True when she holds one.
+    /// </summary>
+    public bool HammerInHand(Colony colony, Building hut, CitizenRecord smelter, ItemSlot hand)
+    {
+        if (IsCrushHammer(hand.Itemstack)) return true;
+        var hammer = TakeFromPack(colony, smelter, IsCrushHammer, 1)
+            ?? TakeItems(HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList(), IsCrushHammer, 1);
+        if (hammer == null) return false;
+        if (!hand.Empty)
+        {
+            AddToPack(colony, smelter, hand.Itemstack);
+            if (hand.Itemstack is { StackSize: > 0 } left) PutBack(HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList(), left);
+        }
+        hand.Itemstack = hammer;
+        hand.MarkDirty();
+        return true;
+    }
+
+    /// <summary>
+    /// Breaks ore chunks in the smelter's pack and hut into nuggets with her hammer, up to config SmelterCrushPerGo
+    /// chunks a go. The nuggets go into the hut. Each chunk wears the hammer once, as the game's grid recipe does
+    /// (0.214.0). Returns how many chunks were broken.
+    /// </summary>
+    public int CrushOre(Colony colony, Building hut, CitizenRecord smelter, EntityAgent? worker = null, ItemSlot? hand = null)
     {
         if (!Config.SmelterCrushesOre) return 0;
-        long now = sapi.World.ElapsedMilliseconds;
-        if (crushChecked.TryGetValue(hut.BuildingId, out long last) && now - last < 20_000) return 0;
-        crushChecked[hut.BuildingId] = now;
-        if (!SmelterHasHammer(colony, hut, smelter)) return 0;
+        crushChecked[hut.BuildingId] = sapi.World.ElapsedMilliseconds;
+        if (!SmelterHasHammer(colony, hut, smelter) && !IsCrushHammer(hand?.Itemstack)) return 0;
         var stores = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
         int left = Math.Max(1, Config.SmelterCrushPerGo), done = 0;
         string? name = null;
         while (left > 0)
         {
+            // A worn-out hammer ends the go.
+            if (hand != null && !IsCrushHammer(hand.Itemstack) && !SmelterHasHammer(colony, hut, smelter)) break;
             var chunk = TakeFromPack(colony, smelter, s => IsCrushable(s), 1) ?? TakeItems(stores, s => IsCrushable(s), 1);
             if (chunk == null || CrushRecipe(chunk) is not { } how) break;
             int need = Math.Max(1, how.Ore.Quantity);
@@ -128,6 +160,7 @@ public partial class ColonyManager
             // As the game does (ItemNugget.OnCreatedByCrafting): a chunk gives its metal units / 5 nuggets.
             if (chunk.Collectible is ItemOre) nuggets.StackSize = Math.Max(1, (chunk.ItemAttributes?["metalUnits"].AsInt(5) ?? 5) / 5);
             PutBack(stores, nuggets);
+            if (worker != null && hand != null && IsCrushHammer(hand.Itemstack)) WearTool(worker, hand);
             left -= need;
             done += need;
         }
