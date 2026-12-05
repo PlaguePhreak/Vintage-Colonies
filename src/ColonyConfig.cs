@@ -971,6 +971,8 @@ public class ColonyConfig
     public int CookMealFirewood = 8;
     /// <summary>The Smelter takes unburnt fuel off the fire pit after the last pour, the Blacksmith out of the forge once the ingots are hot (0.213.22).</summary>
     public bool TakeSpareFuelBack = true;
+    /// <summary>The piece a Blacksmith hammers lies on the anvil and changes shape with each strike (0.213.27). For show only.</summary>
+    public bool ShowSmithingOnAnvil = true;
     /// <summary>How far from the Cook's Hut, in blocks, the cook looks for a fire pit.</summary>
     public int CookFirepitRadius = 8;
     /// <summary>Raw food that needs more heat than this to cook is left to players (a fire pit with firewood reaches about 700).</summary>

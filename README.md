@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Blacksmith's work shows on the anvil (0.213.27)
+
+Not tested in game yet.
+
+- While a Blacksmith hammers, the hot metal lies on the anvil and changes shape with each strike, from an ingot towards the piece. When the last strike lands it comes off and the piece is made as before.
+- It is for show. The ingots stay in the Blacksmith's pack. If a player takes the piece off the anvil, the Blacksmith's ingots are used up for it, so no metal is made from nothing.
+- A work item a player put on the anvil is never touched, and nothing is shown while it lies there.
+- The forge already showed the ingots heating.
+- Config `ShowSmithingOnAnvil` turns it off.
+
 ## Fuel per cook, the press, and builders leave finished buildings alone (0.213.26)
 
 Not tested in game yet.

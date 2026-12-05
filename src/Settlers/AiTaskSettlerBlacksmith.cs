@@ -26,6 +26,8 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     /// <summary>The piece it is still gathering ingots or a handle for (0.213.15): those stay in the pack, else they went straight back into the hut.</summary>
     ColonyManager.SmithKind? pending;
     int strikes;
+    /// <summary>The piece in the making lies on the anvil for show (0.213.27).</summary>
+    bool onAnvil;
 
     public AiTaskSettlerBlacksmith(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
@@ -99,6 +101,9 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         kind = null;
         pending = null;
         strikes = 0;
+        // Nothing in the making: a piece left on the anvil for show comes off.
+        onAnvil = false;
+        m.ClearAnvilShow(anvil);
 
         // Heads and blades made earlier without a handle are finished once a stick is to be had (0.213.19).
         m.FinishHeads(colony, hut, citizen, s => m.IsUnfinishedPiece(colony, hut, s));
@@ -266,7 +271,26 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                 if (kind == null) break;
                 if (Hand is { } hand && HoldsTool) m.WearTool(entity, hand);
                 entity.World.PlaySoundAt(new AssetLocation("sounds/effect/anvilhit"), target.X + 0.5, target.Y + 0.5, target.Z + 0.5, null, true, 16);
-                if (++strikes < kind.Strikes) break;
+                bool last = ++strikes >= kind.Strikes;
+                // The work lies on the anvil while it is hammered (0.213.27, ColonyManager.AnvilShow.cs).
+                if (ba.GetBlockEntity(target) is BlockEntityAnvil showAnvil)
+                {
+                    if (onAnvil && !m.AnvilShowsOurs(showAnvil))
+                    {
+                        // A player took the piece off the anvil: the ingots went with it.
+                        m.TakeFromPack(colony, citizen, kind.IsIngot, kind.Ingots);
+                        onAnvil = false;
+                        strikes = 0;
+                        break;
+                    }
+                    if (last)
+                    {
+                        m.ClearAnvilShow(showAnvil);
+                        onAnvil = false;
+                    }
+                    else onAnvil = m.ShowOnAnvil(showAnvil, kind, m.PackItems(citizen).FirstOrDefault(kind.IsIngot), strikes);
+                }
+                if (!last) break;
                 if (m.FinishPiece(colony, hut, citizen, kind)) strikes = 0;
                 break;
         }
