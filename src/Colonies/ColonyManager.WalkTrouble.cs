@@ -450,6 +450,7 @@ public partial class ColonyManager
         if (mayGiveUp && NoteStuckPlace(colony, citizen, entity, goal)) return "gave up, area off limits";
         if (f.Fails < Math.Max(1, Config.WalkFailsBeforeHelp)) return "no way";
         f.Fails = 0;
+        if (FarmerOpensGap(colony, citizen, entity, goal)) return "no way, opened a gap in a fence";
         if (mayGiveUp && f.Helps >= Math.Max(0, Config.WalkHelpsBeforeGiveUp))
         {
             f.Helps = 0;
@@ -465,6 +466,34 @@ public partial class ColonyManager
         if (will == null || !Config.Willpower) return "no way";
         will.Aim(goal);
         return Relocate(entity, will, citizen) ? "no way, moved closer" : "no way";
+    }
+
+    /// <summary>
+    /// Test 5 bug 3 (Agnes could not get out of the farm in the raid): a Farmer whose walks keep failing against a
+    /// fence or wall near its farm takes that one block out, so there is always a way in and out. The block goes into
+    /// the farm's storage and the log says where. Gates are left alone, settlers open those.
+    /// </summary>
+    bool FarmerOpensGap(Colony? colony, CitizenRecord citizen, EntityAgent entity, Vec3d goal)
+    {
+        if (colony == null || !Config.FarmerOpensFenceGap || citizen.JobCode != Jobs.Farmer || citizen.WorkplacePos is not { } farm) return false;
+        var (what, at) = FirstBlocker(entity, goal);
+        var ba = sapi.World.BlockAccessor;
+        // The blocker may be at foot height or one up.
+        foreach (var pos in new[] { at, at.UpCopy() })
+        {
+            var block = ba.GetBlock(pos);
+            string path = block.Code?.Path ?? "";
+            bool fence = path.StartsWith("woodenfence") || path.StartsWith("fence") || path.Contains("fence-") || path.StartsWith("drystonefence") || path.StartsWith("palisade");
+            if (!fence || path.Contains("gate")) continue;
+            if (pos.DistanceTo(farm) > Config.FarmerGapRadius || !CanWorkAt(colony, pos) || ba.GetBlockEntity(pos) != null) continue;
+            var drops = DropsOf(block, pos);
+            ba.SetBlock(0, pos);
+            if (colony.Buildings.FirstOrDefault(b => b.HutPos.Equals(farm)) is { } hut) StoreHarvest(colony, hut, citizen, drops, pos);
+            Mod.Logger.Notification("[createacolony] [walks] Farmer {0} kept failing to get past {1} at {2}: took it out to leave a gap", citizen.Name, path, pos.ToLocalPosition(sapi));
+            LogEvent(colony, "event-farmer-gap", citizen.Name, block.GetPlacedBlockName(sapi.World, pos));
+            return true;
+        }
+        return false;
     }
 
     /// <summary>

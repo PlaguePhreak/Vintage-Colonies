@@ -86,7 +86,12 @@ public class EntitySettler : EntityHumanoid
     {
         base.OnEntityLoaded();
         // Unloaded in the middle of a meal: the food copy goes and the tool comes back.
-        if (Api.Side == EnumAppSide.Server) AiTaskSettlerEat.PutDownFood(this);
+        if (Api.Side == EnumAppSide.Server)
+        {
+            AiTaskSettlerEat.PutDownFood(this);
+            // A second copy of the same settler from an old save of its land (test 5 bug 5): the stray one goes.
+            Api.Event.EnqueueMainThreadTask(() => manager?.CheckDuplicateSettler(this), "createacolony-duplicate");
+        }
         ShowHeldItems();
     }
 

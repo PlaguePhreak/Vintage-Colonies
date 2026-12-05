@@ -931,6 +931,11 @@ public class ColonyConfig
     public bool SupportAllies = true;
     /// <summary>Default for new colonies' "Militia fights raids" switch (0.214.0): armed, healthy, grown settlers gather at the Town Hall and fight raiders.</summary>
     public bool MilitiaFightsRaids = true;
+    /// <summary>A settler coming back near a player after being far out has its position sent again (0.214.0, test 5 bug 1).</summary>
+    public bool ResendPositionNearPlayer = true;
+    /// <summary>A Farmer whose walks keep failing against a fence or wall near its farm takes that one block out (0.214.0, test 5 bug 3).</summary>
+    public bool FarmerOpensFenceGap = true;
+    public int FarmerGapRadius = 32;
     /// <summary>A raider that stands still a minute is taken away out of sight, or moved on a few blocks in sight (0.214.0, test 5).</summary>
     public bool RaidMoveStillRaiders = true;
     /// <summary>How far from where a militia settler stands (or from the Town Hall) it goes for a raider.</summary>

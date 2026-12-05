@@ -83,7 +83,15 @@ public partial class ColonyManager
                     {
                         entity.WatchedAttributes.MarkAllDirty();
                         entity.AnimManager.AnimationsDirty = true;
-                        if (PathDebug) Mod.Logger.Notification("[createacolony] [land] {0} is back near a player, sent afresh", citizen.Name);
+                        // 0.214.0 (test 5 bug 1: settlers sit, stand and snap back after the player went far and came
+                        // back, until a restart): the position is sent again too, by a move onto the spot it stands on,
+                        // so a player's screen drops the old one. Not mid-climb or mid-jump.
+                        if (Config.ResendPositionNearPlayer && entity.OnGround && !entity.Teleporting)
+                        {
+                            var p = entity.ServerPos;
+                            entity.TeleportToDouble(p.X, p.Y, p.Z);
+                        }
+                        Mod.Logger.Notification("[createacolony] [land] {0} is back near a player at {1}: position and pose sent again", citizen.Name, entity.Pos.AsBlockPos.ToLocalPosition(sapi));
                     }
                     if (entity.AlwaysActive != far) entity.AlwaysActive = far;
                     if (!far) continue;
