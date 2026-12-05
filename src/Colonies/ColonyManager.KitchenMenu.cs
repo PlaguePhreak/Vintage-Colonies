@@ -72,9 +72,10 @@ public partial class ColonyManager
             {
                 Key = MealKey(recipe),
                 Icon = icon,
-                Name = plan != null ? MealNameFor(plan) : MealName(recipe),
+                // The kind of meal, not today's mix (0.213.23, Aaron): "Vegetable stew", with the mix on the line below.
+                Name = MealKindName(recipe) ?? (plan != null ? MealNameFor(plan) : MealName(recipe)),
                 CanMake = plan != null,
-                Detail = plan != null ? Lang.Get("createacolony:kitchen-from", string.Join(", ", plan.Slots.Select(s => s.Sample.GetName()).Distinct())) : missing,
+                Detail = plan != null ? Lang.Get("createacolony:kitchen-now", string.Join(", ", plan.Slots.Select(s => s.Sample.GetName()).Distinct())) : missing,
                 Keep = keep,
                 Have = MealStock(colony, hut, recipe, cook),
                 NeedsLevel = needs,
@@ -117,6 +118,13 @@ public partial class ColonyManager
         }
         var raw = larder.Values.Where(a => bake.IsRaw(a.Sample)).Select(a => a.Sample.GetName()).Distinct().ToList();
         return raw.Count == 0 ? null : string.Join(", ", raw);
+    }
+
+    /// <summary>The name of a kind of pot meal ("Vegetable stew") from the mod's lang file; null when it has none (a modded recipe).</summary>
+    public string? MealKindName(CookingRecipe recipe)
+    {
+        string key = "createacolony:mealkind-" + recipe.Code;
+        return Lang.HasTranslation(key) ? Lang.Get(key) : null;
     }
 
     /// <summary>A pot meal's name from the ingredients the plan uses, as the game names a cooked pot.</summary>

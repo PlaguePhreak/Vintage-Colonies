@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Kitchen tab names the kind of meal (0.213.23)
+
+Not tested in game yet.
+
+- A pot meal's row now shows the kind of meal (Vegetable stew, Meat stew, Soup, Porridge, Scrambled eggs, Jam) and under it "Now:" with what the cook would put in the pot. Before, the row was named after today's mix ("Hefty Turnip-Carrot stew"), which looked as if other mixes were missing. The cook still chooses the mix.
+
 ## Less wasted fuel (0.213.22)
 
 Not tested in game yet.
