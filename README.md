@@ -12,6 +12,11 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Hotfix 0.215.1 (Test 6.1)
+
+- A Town Hall saved before 0.215.0 failed to load its new storage and the game threw away its block data (log: "Failed loading blockentity TownHall"). It now gets an empty storage instead. The colony itself was never touched, and the mod re-links the Town Hall block by itself.
+- The Craftsman fetched 4 dry grass for a recipe that takes more, put them back and fetched them again (1377 times). The new "make it yourself" step (bug 7) now only fetches when the hut holds enough for one craft, as the other recipe step already did.
+
 ## Test 6.1 patch (0.215.0)
 
 Not tested in game yet. Aaron paused test 6 on 5 Dec at 10:21 and asked for every approved fix in one patch; the same world goes on as Test 6.1. Save-compatible. The full list is the "Patch at the test 6 pause" section of the Test world 6 document.

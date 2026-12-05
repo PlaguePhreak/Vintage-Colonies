@@ -68,6 +68,17 @@ public class BlockEntityTownHall : BlockEntityGenericTypedContainer
 
     public override void FromTreeAttributes(ITreeAttribute tree, IWorldAccessor worldAccessForResolve)
     {
+        // 0.215.1 hotfix (test 6.1): a Town Hall saved before 0.215.0 has no storage in its data. The game's container
+        // code then failed (no "inventory") and discarded the Town Hall's block data. Give it an empty storage instead.
+        if (!tree.HasAttribute("forBlockCode") && !tree.HasAttribute("forBlockId"))
+            tree.SetString("forBlockCode", Block?.Code?.ToShortString() ?? "createacolony:townhall");
+        if (tree.GetTreeAttribute("inventory") == null)
+        {
+            var inventory = new TreeAttribute();
+            inventory.SetInt("qslots", 25);
+            inventory["slots"] = new TreeAttribute();
+            tree["inventory"] = inventory;
+        }
         base.FromTreeAttributes(tree, worldAccessForResolve);
         ColonyId = tree.GetString("colonyId");
         int rotation = tree.GetInt("rotation", -1);

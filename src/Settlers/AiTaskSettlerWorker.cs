@@ -331,15 +331,26 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                     foreach (var ir in inner.Recipes)
                     {
                         if (ir.Station != null || !m.CarriesTool(citizen, ir.Tool, Hand?.Itemstack) || !m.CarriesTool(citizen, ir.Tool2, Hand?.Itemstack)) continue;
+                        // 0.215.1 hotfix (test 6.1, Aaron 11:15): as bug 180, only fetch when pack and hut storage together
+                        // hold every input for at least one craft. Wilda fetched 4 dry grass for a recipe that takes more,
+                        // could not craft, put them back and fetched them again 1377 times.
+                        int innerCan = m.Config.HutRecipeBatch;
                         foreach (var (ipart, iq) in ir.Inputs)
                         {
                             ItemMatch ifits = s => ipart.SatisfiesAsIngredient(s, false);
-                            if (m.PackCount(citizen, ifits) >= iq) continue;
+                            innerCan = System.Math.Min(innerCan, (m.PackCount(citizen, ifits) + m.CountItems(storage, ifits)) / System.Math.Max(1, iq));
+                        }
+                        if (innerCan < 1) continue;
+                        foreach (var (ipart, iq) in ir.Inputs)
+                        {
+                            ItemMatch ifits = s => ipart.SatisfiesAsIngredient(s, false);
+                            int imissing = iq * innerCan - m.PackCount(citizen, ifits);
+                            if (imissing <= 0) continue;
                             var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ifits(s.Itemstack)));
                             if (chest == null || m.PackFull(citizen)) continue;
                             craftKind = inner;
                             SetStatus("recipes-fetching");
-                            return FetchSupplies(chest.Pos, ifits, iq * m.Config.HutRecipeBatch);
+                            return FetchSupplies(chest.Pos, ifits, imissing);
                         }
                     }
                 }
