@@ -28,8 +28,14 @@ public static class GuiKit
     /// A building variant's name: its lang entry (createacolony:variant-small) if there is one, else the
     /// folder name with a capital, so a new variant folder needs no lang entry. "" is the Standard one.
     /// </summary>
-    public static string VariantName(string variant)
+    public static string VariantName(string variant, string? style = null)
     {
+        // A pack may name its own variants: variant-<pack>-<variant> (0.213.12: Default Test1 calls its standard home "Small garden").
+        if (!string.IsNullOrEmpty(style))
+        {
+            string own = "createacolony:variant-" + CreateAColony.Colonies.BlueprintStyles.Normalize(style) + "-" + (variant == "" ? "default" : variant);
+            if (Lang.HasTranslation(own, false, false)) return Lang.Get(own);
+        }
         string key = "createacolony:variant-" + (variant == "" ? "default" : variant);
         if (Lang.HasTranslation(key, false, false)) return Lang.Get(key);
         return variant.Length == 0 ? "" : char.ToUpperInvariant(variant[0]) + variant.Substring(1);

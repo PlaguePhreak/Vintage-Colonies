@@ -269,7 +269,7 @@ public partial class GuiDialogHut : GuiDialog
             : LevelText(b);
         string packText = b.Variant == ""
             ? Lang.Get("createacolony:placement-style", Lang.Get("createacolony:style-" + BlueprintStyles.Normalize(b.Style)))
-            : Lang.Get("createacolony:placement-style-variant", Lang.Get("createacolony:style-" + BlueprintStyles.Normalize(b.Style)), GuiKit.VariantName(b.Variant));
+            : Lang.Get("createacolony:placement-style-variant", Lang.Get("createacolony:style-" + BlueprintStyles.Normalize(b.Style)), GuiKit.VariantName(b.Variant, b.Style));
         double levelHeight = GuiKit.TextHeight(capi, GuiKit.Detail(), levelText, Width - 20);
         // The build's status takes the lines it needs (0.203.0: a long one was cut off after two).
         bool building = b.TargetLevel > 0 || b.Removing;

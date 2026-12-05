@@ -410,6 +410,7 @@
 	"variant-large": "Large",
 	"variant-alt": "Alternative",
 	"variant-largegarden": "Large garden",
+	"variant-testbuilds1-default": "Small garden",
 	"placement-no-blueprint": "This asset pack has no design for this building. Accept places just its block, so you can build around it yourself.",
 	"placement-state": "Facing {0}°, up {1}, east {2}, south {3}",
 	"placement-turn-left": "Turn left",
