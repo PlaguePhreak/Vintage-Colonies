@@ -158,7 +158,9 @@ public partial class ColonyManager
     /// <summary>Adds firewood to the fire pit if it has none, and lights it if it is not burning.</summary>
     public void FuelFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit)
     {
-        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, IsFirewood, Config.CookFirewood) is { } wood)
+        // A pot of stew cooks far longer than a grilled piece (0.213.22, Aaron): it gets more wood in one go.
+        int load = pit.inputSlot.Itemstack?.Collectible is BlockCookingContainer ? Math.Max(Config.CookFirewood, Config.CookMealFirewood) : Config.CookFirewood;
+        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, IsFirewood, load) is { } wood)
         {
             pit.fuelSlot.Itemstack = wood;
             pit.fuelSlot.MarkDirty();

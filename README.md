@@ -12,6 +12,14 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Less wasted fuel (0.213.22)
+
+Not tested in game yet.
+
+- The Smelter takes the unburnt fuel off the fire pit after the last pour of a melt.
+- The Blacksmith takes the unburnt charcoal out of the forge once the ingots are hot. The piece that is burning stays, and the forge goes out when it is gone.
+- The Cook puts 8 firewood on the fire for a pot meal (4 for grilling, as before). Config: CookMealFirewood, TakeSpareFuelBack.
+
 ## Smelter no longer fetches rot as fuel; a hammer for the Blacksmith (0.213.21)
 
 Not tested in game yet.

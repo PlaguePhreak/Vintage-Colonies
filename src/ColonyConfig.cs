@@ -967,6 +967,10 @@ public class ColonyConfig
     public int CookBatch = 4;
     /// <summary>Firewood a cook puts in the fire pit at once.</summary>
     public int CookFirewood = 4;
+    /// <summary>Firewood the cook puts on the fire for a pot meal (0.213.22): a stew cooks longer than a grilled piece.</summary>
+    public int CookMealFirewood = 8;
+    /// <summary>The Smelter takes unburnt fuel off the fire pit after the last pour, the Blacksmith out of the forge once the ingots are hot (0.213.22).</summary>
+    public bool TakeSpareFuelBack = true;
     /// <summary>How far from the Cook's Hut, in blocks, the cook looks for a fire pit.</summary>
     public int CookFirepitRadius = 8;
     /// <summary>Raw food that needs more heat than this to cook is left to players (a fire pit with firewood reaches about 700).</summary>

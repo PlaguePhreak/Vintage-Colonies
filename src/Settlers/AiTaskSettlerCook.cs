@@ -673,7 +673,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         if (chest != null)
         {
             SetStatus("fetching-firewood");
-            return FetchSupplies(chest.Pos, ColonyManager.IsFirewood, m.Config.CookFirewood * 2);
+            return FetchSupplies(chest.Pos, ColonyManager.IsFirewood, System.Math.Max(m.Config.CookFirewood * 2, m.Config.CookMealFirewood));
         }
         m.EnsureCookRequest(colony, hut, "game:firewood", m.Config.CookFirewood * 4);
         SetStatus("needs-firewood");

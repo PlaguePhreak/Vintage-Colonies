@@ -308,6 +308,20 @@ public partial class ColonyManager
             forge.WorkItemSlot.Itemstack = stack;
             forge.WorkItemSlot.MarkDirty();
         }
+        // The ingots are hot and out (0.213.22, Aaron): whole pieces of fuel not yet burnt come back out. The piece
+        // that is burning stays and the forge goes out when it is gone.
+        if (Config.TakeSpareFuelBack && forge.WorkItemSlot.Empty && !forge.FuelSlot.Empty)
+        {
+            int whole = (int)Math.Floor(forge.FuelLevel);
+            if (whole >= forge.FuelSlot.StackSize) whole = forge.FuelSlot.StackSize - (forge.IsBurning ? 1 : 0);
+            if (whole > 0)
+            {
+                var spare = forge.FuelSlot.TakeOut(whole);
+                AddToPack(colony, smith, spare, toolBar: false);
+                if (spare.StackSize > 0) forge.FuelSlot.Itemstack.StackSize += spare.StackSize;
+                forge.FuelSlot.MarkDirty();
+            }
+        }
         forge.MarkDirty(true);
         sapi.World.PlaySoundAt(new AssetLocation("sounds/block/ingot"), forge.Pos, 0);
     }

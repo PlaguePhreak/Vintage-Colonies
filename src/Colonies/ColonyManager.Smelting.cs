@@ -391,6 +391,15 @@ public partial class ColonyManager
             slot.Itemstack = null;
             slot.MarkDirty();
             if (empty != null) AddToPack(colony, smelter, new ItemStack(empty));
+            // The melt is done (0.213.22, Aaron): fuel not yet burnt comes back out, so the fire does not burn on for nothing.
+            if (Config.TakeSpareFuelBack && pit.inputSlot.Empty && !pit.fuelSlot.Empty)
+            {
+                var spare = pit.fuelSlot.Itemstack;
+                pit.fuelSlot.Itemstack = null;
+                AddToPack(colony, smelter, spare, toolBar: false);
+                if (spare.StackSize > 0) pit.fuelSlot.Itemstack = spare;
+                pit.fuelSlot.MarkDirty();
+            }
         }
         else
         {
