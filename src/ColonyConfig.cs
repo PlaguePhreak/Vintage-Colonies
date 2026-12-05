@@ -2099,8 +2099,26 @@ public class ColonyConfig
     public int CharcoalPitMinDistance = 3;
     /// <summary>How many charcoal pits the hut has at levels 0 (the hut block alone) to 5.</summary>
     public int[] CharcoalPitsByLevel = { 1, 1, 2, 2, 3, 4 };
-    /// <summary>How many firewood piles deep each pit is (a block each; the game turns up to 8 charcoal out of each).</summary>
+    /// <summary>How many firewood piles deep each pit is (a block each; the game turns up to 8 charcoal out of each). Only used when CharcoalPitBySize is off.</summary>
     public int CharcoalPilesPerPit = 2;
+    /// <summary>
+    /// 0.214.0 (Aaron, 3 Dec): one pit that is sized to what the colony needs, not to the hut's level. It is dug block by
+    /// block into the ground, filled with firewood piles, covered and lit. Off = the old pits (CharcoalPitsByLevel, one block wide).
+    /// </summary>
+    public bool CharcoalPitBySize = true;
+    /// <summary>Charcoal the burner counts on from one pile of firewood (the game gives 4 to 8 from 32 firewood).</summary>
+    public int CharcoalPerPile = 6;
+    /// <summary>Firewood the burner leaves in the Warehouse for the other huts when it sizes a pit.</summary>
+    public int CharcoalLeaveFirewood = 64;
+    /// <summary>The widest a pit gets (blocks across), and the deepest.</summary>
+    public int CharcoalPitMaxWidth = 5;
+    public int CharcoalPitMaxDepth = 4;
+    /// <summary>Seconds for each block dug, stacked or covered.</summary>
+    public float CharcoalBlockSeconds = 3f;
+    /// <summary>The pit may go into rock as well as soil, sand and gravel (Aaron, 3 Dec).</summary>
+    public bool CharcoalDigsRock = true;
+    /// <summary>In-game hours it waits for more firewood while stacking before it lights what it has (a smaller pit).</summary>
+    public double CharcoalWaitHours = 6;
     /// <summary>Firewood in each pile (the game's piles hold 32 at most).</summary>
     public int CharcoalFirewoodPerPile = 32;
     /// <summary>The burner stops lighting pits once the colony has this much charcoal, plus what huts asked couriers for.</summary>

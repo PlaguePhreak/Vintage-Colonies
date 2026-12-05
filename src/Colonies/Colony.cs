@@ -524,13 +524,27 @@ public class Building
 public class CharcoalPit
 {
     [ProtoMember(1)] public BlockPos Pos = new BlockPos(0);
-    /// <summary>0 waiting for wood, 1 burning.</summary>
+    /// <summary>0 waiting for wood, 1 burning, 2 digging, 3 stacking firewood, 4 covering (0.214.0).</summary>
     [ProtoMember(2)] public int Stage;
     [ProtoMember(3)] public List<string> Dug = new();
     /// <summary>The block put over the pit to seal it (the top block that was dug out).</summary>
     [ProtoMember(4)] public string Cover = "";
     /// <summary>In-game hours when it was lit.</summary>
     [ProtoMember(5)] public double LitHours;
+    /// <summary>
+    /// 0.214.0 (pits sized to need): the box of firewood piles, Width x Width across and Depth deep, with Pos at the
+    /// middle of its top layer. 0 for a pit from before (one block wide, Dug.Count deep).
+    /// </summary>
+    [ProtoMember(6)] public int Width;
+    [ProtoMember(7)] public int Depth;
+    /// <summary>How many blocks of the current step (digging, stacking, covering) are done.</summary>
+    [ProtoMember(8)] public int Done;
+    /// <summary>Where the game's charcoal pit block went (Pos, or lower down when the pit was made smaller).</summary>
+    [ProtoMember(9)] public BlockPos? LitPos;
+    /// <summary>In-game hours since it has waited for firewood while stacking, or 0.</summary>
+    [ProtoMember(10)] public double WaitingSince;
+    /// <summary>How many cells hold firewood (for the window and the log).</summary>
+    [ProtoMember(11)] public int Piles;
 }
 
 /// <summary>A grave an undertaker dug at a grave plot: the plot's spot and the blocks taken out below it, top first.</summary>
