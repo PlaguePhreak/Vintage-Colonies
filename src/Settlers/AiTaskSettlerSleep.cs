@@ -30,7 +30,7 @@ public class AiTaskSettlerSleep : SettlerTaskBase
     {
         var colony = Colony;
         var citizen = Citizen;
-        return colony != null && citizen != null && manager!.IsSleepTime(colony, citizen, entity.World.Calendar.HourOfDay);
+        return colony != null && citizen != null && manager!.HeadsHomeForNight(colony, citizen, entity, entity.World.Calendar.HourOfDay);
     }
 
     public override bool ShouldExecute()

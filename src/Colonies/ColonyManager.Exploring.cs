@@ -370,6 +370,7 @@ public partial class ColonyManager
     {
         var ba = sapi.World.BlockAccessor;
         var scanner = Scanner(hut, "forage", ScanForage);
+        KeepGatherFound(colony, hut, scanner);
         // Soil is everywhere, so the sweep never lists it: while it is asked for, look over a patch of open ground near the hut.
         if (SoilWanted(colony)) NoteSoilPatch(colony, hut);
         if (SticksWanted(colony)) NoteLeafPatch(colony, hut, from);
@@ -397,6 +398,9 @@ public partial class ColonyManager
                 // Cuttings take a knife, and only as many as the colony keeps.
                 if (kind == "cutting" && (!hasKnife || CuttingBlock(ba.GetBlockEntity(pos)) is not { } cutting || CuttingsStocked(colony, hut, cutting))) continue;
                 spotRank = order.IndexOf(GatherCategory(colony, ba.GetBlock(pos), kind));
+                // What a request asks for comes before the collecting order (0.214.0, test 5 bug 11: copper bits were
+                // marked but not fetched while the Smelter waited for copper).
+                if (Config.GatherRequestedFirst && kind is "loose" or "ore" && IsRequested(colony, ba.GetBlock(pos))) spotRank = -1;
             }
             else if (!ready) continue;
             if (spotRank > bestRank || skip(pos) || !CanWorkAt(colony, pos)) continue;
@@ -410,6 +414,30 @@ public partial class ColonyManager
         }
         rank = bestRank;
         return best;
+    }
+
+    readonly Dictionary<int, long> lastGatherSave = new();
+
+    /// <summary>
+    /// Test 5 bug 11: the Gatherer's list of found things was lost on a restart, and ore she had marked was never
+    /// walked to. A new scanner starts from the saved list and the hut's own ore markers; the list is saved once a minute.
+    /// </summary>
+    void KeepGatherFound(Colony colony, Building hut, AreaScanner scanner)
+    {
+        if (scanner.Found.Count == 0 && (hut.GatherFound.Count > 0 || colony.Markers.Count > 0))
+        {
+            foreach (var pos in hut.GatherFound) scanner.Found[pos.Copy()] = true;
+            foreach (var marker in colony.Markers.Where(m => m.BuildingId == hut.BuildingId && m.Kind.StartsWith("ore-")))
+            {
+                var pos = new BlockPos((int)Math.Floor(marker.X), (int)Math.Floor(marker.Y), (int)Math.Floor(marker.Z), hut.HutPos.dimension);
+                if (scanner.InRange(pos.X, pos.Z)) scanner.Found[pos] = true;
+            }
+        }
+        long now = sapi.World.ElapsedMilliseconds;
+        if (lastGatherSave.TryGetValue(hut.BuildingId, out long last) && now - last < 60_000) return;
+        lastGatherSave[hut.BuildingId] = now;
+        hut.GatherFound = scanner.Found.Where(f => f.Value).Select(f => f.Key.Copy()).Take(2000).ToList();
+        MarkDirty(colony);
     }
 
     readonly Dictionary<int, long> lastSoilPatch = new();

@@ -158,6 +158,22 @@ public partial class ColonyManager
         return InHours(hour, start, end);
     }
 
+    /// <summary>
+    /// Test 5 bug 4 (the Gatherer was caught far out each evening): a settler far from its bed starts for home before
+    /// bedtime, an hour earlier for each FarHomeBlocksPerHour blocks it has to walk (at most 3 hours).
+    /// </summary>
+    public bool HeadsHomeForNight(Colony colony, CitizenRecord citizen, Entity entity, float hour)
+    {
+        if (IsSleepTime(colony, citizen, hour)) return true;
+        if (OnNightWatch(colony, citizen) || Config.FarHomeBlocksPerHour <= 0) return false;
+        var home = citizen.HomeBedPos ?? colony.TownHallPos;
+        double dist = Math.Sqrt(entity.Pos.SquareDistanceTo(home.X + 0.5, entity.Pos.Y, home.Z + 0.5));
+        if (dist < 64) return false;
+        float early = (float)Math.Min(3, dist / Config.FarHomeBlocksPerHour);
+        float start = (Config.SleepStartHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
+        return InHours(hour, (start - early + 24) % 24, start);
+    }
+
     static bool InHours(float hour, float start, float end) => start > end ? hour >= start || hour < end : hour >= start && hour < end;
 
     /// <summary>A guard with a tower keeps watch at night and sleeps by day.</summary>

@@ -298,6 +298,8 @@ public class Building
     [ProtoMember(4915)] public string HiveType = "";
     /// <summary>Forges and anvils the smith set down beside the hut block before the hut had its own (0.214.0): taken back once it does.</summary>
     [ProtoMember(4917)] public List<BlockPos> SetDownStations = new();
+    /// <summary>What a Gatherer's Hut has found to gather (0.214.0, test 5 bug 11): kept over a restart, checked again before use.</summary>
+    [ProtoMember(4918)] public List<BlockPos> GatherFound = new();
     /// <summary>Auto housing: false when this home's beds are given out by hand only.</summary>
     [ProtoMember(3702, IsRequired = true)] public bool TakesAutoResidents = true;
     /// <summary>A Composter's Hut: its compost heap, how much rot and dry grass is on it (ColonyManager.Composting.cs).</summary>
@@ -1081,6 +1083,8 @@ public class Colony
     [ProtoMember(81)] public bool? SupportAllies;
     /// <summary>Colony militia (0.214.0): armed settlers gather at the Town Hall and fight raiders. Null until changed, so the server config decides.</summary>
     [ProtoMember(82)] public bool? MilitiaFightsRaids;
+    /// <summary>Torches players put up on the colony's land outside any building (0.214.0, test 5 bug 12), looked after like the rest.</summary>
+    [ProtoMember(83)] public List<BlockPos> HandTorches = new();
     /// <summary>Raids (Town Hall Settings tab): 0 on, 1 off, 2 only when an officer presses Start raid.</summary>
     [ProtoMember(3200)] public int RaidMode;
     /// <summary>Raid size: 0 smaller, 1 normal, 2 bigger.</summary>

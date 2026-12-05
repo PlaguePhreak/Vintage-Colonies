@@ -241,6 +241,10 @@ public partial class ColonyManager
         if (OutsideNearHomePass(colony, citizen, goal)) return true;
         if (FailedGoalAt(citizen.CitizenId, goal, false) is { } f && f.RestUntilHours > sapi.World.Calendar.TotalHours) return true;
         if (IsOwnPlace(colony, citizen, goal)) return false;
+        // Not again for two days once a walk there failed (0.214.0, test 5 bug 4: the Gatherer went back to the same far spot).
+        if (Config.WalkFailedSpotHours > 0 && citizen.JobCode is Jobs.Gatherer or Jobs.Hunter or Jobs.Forester or Jobs.Explorer or Jobs.Prospector
+            && FailedGoalAt(citizen.CitizenId, goal, false) is { } once && once.LastHours > 0
+            && sapi.World.Calendar.TotalHours - once.LastHours < Config.WalkFailedSpotHours) return true;
         // A place another settler gave up (0.212.0, fix 4).
         if (colony != null && sharedBadPlaces.TryGetValue(colony.ColonyId, out var shared) && BuildingAround(colony, goal) == null)
         {
@@ -346,7 +350,7 @@ public partial class ColonyManager
         }
         double hours = sapi.World.Calendar.TotalHours, days = sapi.World.Calendar.TotalDays;
         // Old trouble is forgotten: a goal that has not failed for a while starts from nothing.
-        list.RemoveAll(f => f.GivenUpUntilDays < days && hours - f.LastHours > Math.Max(1, Config.WalkFailMemoryHours));
+        list.RemoveAll(f => f.GivenUpUntilDays < days && hours - f.LastHours > Math.Max(Math.Max(1, Config.WalkFailMemoryHours), Config.WalkFailedSpotHours));
         var found = list.Find(f => f.Goal.SquareDistanceTo(goal) <= SameGoalDistance * SameGoalDistance);
         if (found == null && add)
         {

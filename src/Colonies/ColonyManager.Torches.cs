@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
 using Vintagestory.GameContent;
 
 namespace CreateAColony.Colonies;
@@ -86,6 +87,22 @@ public partial class ColonyManager
         .Where(s => sapi.World.GetBlock(s.BlockId) is { } block && (IsTorch(block) || IsLantern(block))).ToList());
 
     /// <summary>Torches in the colony's finished buildings that have gone out, nearest the warehouse first.</summary>
+    /// <summary>A player put up a torch: on a colony's land, the colony looks after it from now on.</summary>
+    void NoteHandTorch(IServerPlayer player, int oldBlockId, BlockSelection selection, ItemStack withItemStack)
+    {
+        if (!Config.RelightHandTorches || selection?.Position is not { } pos) return;
+        var block = sapi.World.BlockAccessor.GetBlock(pos);
+        if (!IsTorch(block)) return;
+        foreach (var colony in colonies.Values)
+        {
+            if (!CanWorkAt(colony, pos) || colony.HandTorches.Any(p => p.Equals(pos))) continue;
+            colony.HandTorches.Add(pos.Copy());
+            if (colony.HandTorches.Count > 500) colony.HandTorches.RemoveAt(0);
+            MarkDirty(colony);
+            return;
+        }
+    }
+
     List<BlockPos> TorchesOut(Colony colony)
     {
         long now = sapi.World.ElapsedMilliseconds;
@@ -134,6 +151,17 @@ public partial class ColonyManager
                         found.Add(p.Copy());
                     }
                 }
+            }
+        }
+        // Torches a player put up anywhere on the colony's land (0.214.0, test 5 bug 12). One that is gone is forgotten.
+        if (Config.RelightHandTorches && colony.HandTorches.Count > 0)
+        {
+            int before = colony.HandTorches.Count;
+            colony.HandTorches.RemoveAll(p => ba.GetChunkAtBlockPos(p) != null && !IsTorch(ba.GetBlock(p)));
+            if (colony.HandTorches.Count != before) MarkDirty(colony);
+            foreach (var p in colony.HandTorches)
+            {
+                if (ba.GetChunkAtBlockPos(p) != null && IsOutTorch(ba.GetBlock(p)) && !found.Contains(p) && CanWorkAt(colony, p)) found.Add(p.Copy());
             }
         }
         if (colony.WarehousePos is { } w) found = found.OrderBy(p => p.DistanceSqTo(w.X, w.Y, w.Z)).ToList();

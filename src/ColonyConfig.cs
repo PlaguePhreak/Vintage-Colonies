@@ -935,6 +935,12 @@ public class ColonyConfig
     public bool ResendPositionNearPlayer = true;
     /// <summary>A Farmer whose walks keep failing against a fence or wall near its farm takes that one block out (0.214.0, test 5 bug 3).</summary>
     public bool FarmerOpensFenceGap = true;
+    /// <summary>The Gatherer fetches loose ore and other things a request asks for before its collecting order (0.214.0, test 5 bug 11).</summary>
+    public bool GatherRequestedFirst = true;
+    /// <summary>A settler far from home heads for bed an hour early for each this many blocks away (0 = off; 0.214.0, test 5 bug 4).</summary>
+    public double FarHomeBlocksPerHour = 150;
+    /// <summary>A spot a walk failed to reach is not picked again for this many game hours (test 5 bug 4: two days).</summary>
+    public double WalkFailedSpotHours = 48;
     public int FarmerGapRadius = 32;
     /// <summary>A raider that stands still a minute is taken away out of sight, or moved on a few blocks in sight (0.214.0, test 5).</summary>
     public bool RaidMoveStillRaiders = true;
