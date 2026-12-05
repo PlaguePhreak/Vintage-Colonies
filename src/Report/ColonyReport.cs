@@ -420,6 +420,44 @@ public class ColonyReportSystem : ModSystem
                                 + ColonyManager.StackList(rack.Inventory.Where(s => !s.Empty).Select(s => s.Itemstack)));
                         }
                     }
+                    if (b.Type == BuildingTypes.Smelter) foreach (var line in manager.SmelterMoldLines(b, api)) sb.AppendLine("    " + line);
+                    // Every fire pit in or by the hut, with what is in it (0.214.0).
+                    foreach (var pit in manager.InOrByHut<Vintagestory.GameContent.BlockEntityFirepit>(b))
+                    {
+                        var input = pit.inputSlot?.Itemstack;
+                        var output = pit.outputSlot?.Itemstack;
+                        var fuel = pit.fuelSlot?.Itemstack;
+                        sb.AppendLine($"    Fire pit ({pit.Block.Code.Path}) at {pit.Pos.ToLocalPosition(api)}: " + (pit.IsBurning ? $"burning, {pit.furnaceTemperature:0} degrees" : "not burning")
+                            + ", fuel " + (fuel == null ? "none" : fuel.StackSize + "x " + fuel.GetName())
+                            + ", in it " + (input == null ? "nothing" : input.StackSize + "x " + input.GetName())
+                            + (output == null ? "" : ", done " + output.StackSize + "x " + output.GetName()));
+                    }
+                    // Forges and anvils of any other hut (0.214.0): the smiths' are listed above.
+                    if (b.Type is not (BuildingTypes.Blacksmith or BuildingTypes.Armourer or BuildingTypes.Weaponsmith))
+                    {
+                        foreach (var forge in manager.InOrByHut<Vintagestory.GameContent.BlockEntityForge>(b))
+                            sb.AppendLine($"    Forge at {forge.Pos.ToLocalPosition(api)}: " + (forge.WorkItemStack == null ? "empty" : forge.WorkItemStack.GetName()) + (forge.IsBurning ? ", burning" : ", not burning"));
+                        foreach (var anvil in manager.InOrByHut<Vintagestory.GameContent.BlockEntityAnvil>(b))
+                            sb.AppendLine($"    Anvil ({anvil.Block.Code.Path}) at {anvil.Pos.ToLocalPosition(api)}: " + (anvil.WorkItemStack == null ? "nothing on it" : anvil.WorkItemStack.GetName()));
+                    }
+                    // Rotten food in the hut's storage (0.214.0, test 5 bug 7).
+                    if (ColonyManager.HasOwnStorage(b.Type) && !b.IsStation)
+                    {
+                        int rot = 0, meals = 0;
+                        foreach (var chest in manager.HutStorage(colony, b))
+                        {
+                            foreach (var slot in chest.Inventory)
+                            {
+                                if (slot.Empty) continue;
+                                if (slot.Itemstack.Collectible.Code.Path == "rot") rot += slot.StackSize;
+                                else if (manager.IsRottenMeal(slot.Itemstack)) meals += slot.StackSize;
+                            }
+                        }
+                        if (rot + meals > 0) sb.AppendLine($"    Rotten food here: {rot} rot, {meals} pots or crocks of rotten food");
+                    }
+                    // Beeswax soaks at the Tannery (0.214.0).
+                    foreach (var soak in b.WaxSoaks)
+                        sb.AppendLine($"    Beeswax soak at {soak.Pos.ToLocalPosition(api)}: {soak.Count}x {soak.Output}, done in {System.Math.Max(0, soak.ReadyHours - api.World.Calendar.TotalHours):0} h");
                     if (b.Type == BuildingTypes.Potter)
                     {
                         foreach (var kiln in manager.KilnsOf(b))
@@ -482,6 +520,11 @@ public class ColonyReportSystem : ModSystem
                     if (manager.TallyLine(c.CitizenId) is { } counts) sb.AppendLine("    Counts (since the game started): " + counts);
                     foreach (var d in manager.DiaryOf(c.CitizenId))
                         sb.AppendLine($"    Diary, day {d.Hours / api.World.Calendar.HoursPerDay:0.00}: {d.Text}" + (d.Times > 1 ? $" ({d.Times} times)" : ""));
+                    // "Cannot reach home" in plain words (0.214.0): the last failed walk to bed, where from and what was in the way.
+                    var homeFail = manager.WalkNotes(c.CitizenId).LastOrDefault(n => n.Task == "Sleep");
+                    if (homeFail != null && homeFail.Result != "arrived" && !homeFail.Result.StartsWith("swims") && !homeFail.Result.StartsWith("walks"))
+                        sb.AppendLine($"    Cannot reach home: on day {homeFail.Hours / api.World.Calendar.HoursPerDay:0.00} it could not walk from {homeFail.At.ToLocalPosition(api)}"
+                            + (homeFail.Goal != null ? $" to its bed at {homeFail.Goal.ToLocalPosition(api)}" : "") + $". Why: {homeFail.Result}");
                     foreach (var (goal, until) in manager.GivenUpGoals(c.CitizenId)) sb.AppendLine($"    Gave up on {goal.ToLocalPosition(api)} until day {until:0.0}");
                     if (manager.OffLimitsZone(c.CitizenId) is { } zone) sb.AppendLine($"    Off limits: around {zone.At.ToLocalPosition(api)} until day {zone.UntilDays:0.0}");
                 }

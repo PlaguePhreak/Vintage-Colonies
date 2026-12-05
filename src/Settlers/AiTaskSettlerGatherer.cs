@@ -308,5 +308,14 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     int LookRadius(Building hut) => System.Math.Max(2, manager!.Config.GathererLookRadius) * (hut.GatherMode == GatherModes.Look ? 2 : 1);
 
     protected override string DescribeWork() => Lang.Get(panning ? "createacolony:activity-gatherer-pan" : planting ? "createacolony:activity-gatherer-plant" : cutting ? "createacolony:activity-gatherer-grass"
-        : looking ? "createacolony:activity-gatherer-look" : "createacolony:activity-gatherer-pick");
+        : looking ? "createacolony:activity-gatherer-look" : "createacolony:activity-gatherer-pick") + GatherWhat();
+
+    /// <summary>What it is picking and where (0.214.0, for the report and the hut window).</summary>
+    string GatherWhat()
+    {
+        if (panning || looking || target == null) return "";
+        var block = entity.World.BlockAccessor.GetBlock(target);
+        if (block.Id == 0) return "";
+        return ": " + block.GetPlacedBlockName(entity.World, target) + " at " + target.ToLocalPosition(entity.World.Api);
+    }
 }

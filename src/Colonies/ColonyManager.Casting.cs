@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Vintagestory.API.Common;
+using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
 using ItemMatch = System.Func<Vintagestory.API.Common.ItemStack, bool>;
@@ -164,6 +165,20 @@ public partial class ColonyManager
         .Select(b => MoldType(b)!).Distinct().OrderBy(t => t).ToList();
     List<string>? moldTypes;
 
+    /// <summary>The key of a tool mold type on the Smelter's tick list ("mold-pickaxe").</summary>
+    public static string MoldKey(string type) => "mold-" + type;
+
+    /// <summary>The rows of the Smelter's Molds tab: one fired mold of each type (0.214.0).</summary>
+    List<CollectKind> MoldKinds() => MoldTypes()
+        .Select(t => (Type: t, Block: sapi.World.Blocks.FirstOrDefault(b => b is BlockToolMold && b.Code != null && b.Code.Path.Contains("-fired-") && MoldType(b) == t)))
+        .Where(m => m.Block != null).Select(m => new CollectKind(MoldKey(m.Type), new ItemStack(m.Block))).ToList();
+
+    /// <summary>
+    /// True when this Smelter's Hut keeps that mold (its Molds tab, 0.214.0). The hut asks for a mold that is ticked; one
+    /// that is not ticked is not asked for, and its tool is only cast with a mold the hut already has.
+    /// </summary>
+    public static bool KeepsMold(Building hut, string type) => MayCollect(hut, MoldKey(type));
+
     /// <summary>
     /// What the Smelter casts, first things first. The list (config SmelterCasts) in its order, then every other mold
     /// type. With no Blacksmith's Hut the hammer and the anvil go to the very end (0.213.0, Aaron: they can be cast
@@ -215,7 +230,7 @@ public partial class ColonyManager
             || PackCount(smelter, s => IsToolMold(s) && MoldType(s.Block) == type) > 0;
         string tag = RequestTag(hut);
         var queue = CastQueue(colony);
-        var missing = queue.Concat(MoldTypes().Where(t => !queue.Contains(t))).Where(t => !Have(t)).ToList();
+        var missing = queue.Concat(MoldTypes().Where(t => !queue.Contains(t))).Where(t => !Have(t) && KeepsMold(hut, t)).ToList();
         int open = colony.Requests.Count(r => r.RequestedBy == tag && r.Remaining > 0 && r.ItemCode.Contains("toolmold"));
         foreach (var type in missing)
         {
@@ -283,6 +298,22 @@ public partial class ColonyManager
             ? types.Any(t => t != "prospectingpick" && MoldTool(t) == need.Type)
             : types.Any(t => code.Contains(":" + t + "-") || code.Contains(":" + t + "head-"));
         return fits ? hut : null;
+    }
+
+    /// <summary>Report lines (0.214.0): every tool mold set out by the Smelter's fire, with its metal, and the molds its hut does not keep.</summary>
+    public List<string> SmelterMoldLines(Building hut, ICoreAPI api)
+    {
+        var lines = new List<string>();
+        foreach (var mold in SmelterToolMolds(hut))
+        {
+            string metal = mold.MetalContent == null ? "empty" : $"{mold.FillLevel} of {MoldUnits(mold)} units of {mold.MetalContent.GetName()}";
+            lines.Add($"Tool mold ({MoldType(mold.Block)}) by the fire at {mold.Pos.ToLocalPosition(api)}: {metal}{(mold.Shattered ? ", BROKEN" : "")}");
+        }
+        foreach (var mold in SmelterMolds(hut))
+            lines.Add($"Ingot mold by the fire at {mold.Pos.ToLocalPosition(api)}: left {(mold.ContentsLeft == null ? "empty" : mold.FillLevelLeft + " units " + mold.ContentsLeft.GetName())}, right {(mold.ContentsRight == null ? "empty" : mold.FillLevelRight + " units " + mold.ContentsRight.GetName())}");
+        var off = MoldTypes().Where(t => !KeepsMold(hut, t)).ToList();
+        if (off.Count > 0) lines.Add("Molds not kept (Molds tab): " + string.Join(", ", off));
+        return lines;
     }
 
     /// <summary>Tool molds set out by the smelter's fire pit (or its hut).</summary>

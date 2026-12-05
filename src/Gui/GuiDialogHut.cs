@@ -135,7 +135,7 @@ public partial class GuiDialogHut : GuiDialog
         if (snapshot.IsOreHut) tabs.Add((OreTab, "tab-ore"));
         if (snapshot.IsQuarry) tabs.Add((QuarryTab, "tab-quarry"));
         if (snapshot.MarkerGroups.Count > 0) tabs.Add((MarkersTab, "tab-markers"));
-        if (snapshot.CollectKeys.Count > 0) tabs.Add((CollectTab, "tab-collect"));
+        if (snapshot.CollectKeys.Count > 0) tabs.Add((CollectTab, snapshot.Building.Type == "smelter" ? "tab-molds" : "tab-collect"));
         if (snapshot.IsBarracks) tabs.Add((MilitaryTab, "tab-military"));
         if (snapshot.IsGuardTower) tabs.AddRange(new[] { (ToolsTab, "tab-tools"), (HostilesTab, "tab-hostiles") });
         // The shared tabs.
@@ -999,7 +999,7 @@ public partial class GuiDialogHut : GuiDialog
                     new ItemstackTextComponent(capi, row.Stack, 30, 6),
                     new RichTextComponent(capi, row.Name, on ? GuiKit.Body() : GuiKit.Body().WithColor(GuiKit.MutedColor)) { VerticalAlign = EnumVerticalAlign.Middle }
                 }, ElementBounds.Fixed(50, y + 1, Width - 210, ListRowHeight - 2))
-                .AddStaticText(Lang.Get(on ? "createacolony:collect-yes" : "createacolony:collect-no"),
+                .AddStaticText(Lang.Get(snapshot.Building.Type == "smelter" ? (on ? "createacolony:mold-keep" : "createacolony:mold-leave") : on ? "createacolony:collect-yes" : "createacolony:collect-no"),
                     GuiKit.Detail().WithColor(on ? GuiKit.GoodColor : GuiKit.MutedColor).WithOrientation(EnumTextOrientation.Right), ElementBounds.Fixed(Width - 160, y + 9, 150, 22));
             y += ListRowHeight;
         }

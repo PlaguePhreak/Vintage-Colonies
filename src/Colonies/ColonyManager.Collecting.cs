@@ -21,7 +21,9 @@ public partial class ColonyManager
 
     /// <summary>Huts whose window has the Allowed to collect tab.</summary>
     public static bool HasCollectTab(string type) => type is BuildingTypes.Forester or BuildingTypes.Gatherer or BuildingTypes.Farmer
-        or BuildingTypes.Miner or BuildingTypes.Prospector or BuildingTypes.Quarry or BuildingTypes.Hunter;
+        or BuildingTypes.Miner or BuildingTypes.Prospector or BuildingTypes.Quarry or BuildingTypes.Hunter
+        // The Smelter's tool molds (0.214.0, Aaron): which molds its hut keeps, as a tick list.
+        or BuildingTypes.Smelter;
 
     /// <summary>
     /// False when the hut is set not to collect this; a thing with no key is always allowed. Things that start
@@ -70,6 +72,7 @@ public partial class ColonyManager
             BuildingTypes.Gatherer => FruitKinds().Concat(MushroomKinds()).Concat(LooseKinds()).Concat(GrassKinds()).ToList(),
             BuildingTypes.Farmer => FruitKinds(),
             BuildingTypes.Hunter => AnimalKinds(),
+            BuildingTypes.Smelter => MoldKinds(),
             BuildingTypes.Miner or BuildingTypes.Prospector or BuildingTypes.Quarry => DigKinds(),
             _ => new List<CollectKind>()
         };

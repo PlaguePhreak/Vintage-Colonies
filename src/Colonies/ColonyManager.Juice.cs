@@ -70,7 +70,7 @@ public partial class ColonyManager
     public static bool IsEmptyBarrel(ItemStack? s) => s?.Collectible is BlockBarrel barrel && barrel.GetContent(s) == null;
 
     /// <summary>Block entities of a kind inside the hut's building or by its hut block.</summary>
-    List<T> InOrByHut<T>(Building hut, System.Func<T, bool>? match = null) where T : BlockEntity
+    public List<T> InOrByHut<T>(Building hut, System.Func<T, bool>? match = null) where T : BlockEntity
     {
         var (min, max) = BuildingBox(hut);
         return FindBlockEntities<T>(new Cuboidi(min.X, min.Y, min.Z, max.X, max.Y, max.Z))

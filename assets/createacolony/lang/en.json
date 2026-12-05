@@ -6574,5 +6574,9 @@
 	"activity-beekeeper-addbrood": "Putting a brood box on a hive",
 	"activity-beekeeper-setrack": "Setting down a Frame Rack",
 	"activity-beekeeper-liners": "Cutting frame liners",
-	"event-langstroth-by-hand": "{0} could not stack {1} on a Langstroth hive and set it down beside it. Please stack it by hand."
+	"event-langstroth-by-hand": "{0} could not stack {1} on a Langstroth hive and set it down beside it. Please stack it by hand.",
+	"tab-molds": "Molds",
+	"collect-hint-smelter": "The tool molds the Smelter's Hut keeps. It asks the Potter for every mold that is on. A mold turned off is not asked for; the Smelter still uses one if the hut has it.",
+	"mold-keep": "Keep",
+	"mold-leave": "Don't keep"
 }
