@@ -357,6 +357,16 @@ public partial class ColonyManager : ModSystem
                 config.MayorMakers["potter"] = potterMakes.Concat(new[] { "fromgoldencombs:ceramicbroodpot-*", "fromgoldencombs:hivetop-*" }).ToArray();
             // V30MORE
         }
+        if (config.ConfigVersion < 32)
+        {
+            // 0.214.0 (patch after test 5): Prospector range 500; the Craftsman makes the forge.
+            if (config.ProspectorRadius == 200) config.ProspectorRadius = 500;
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var makesForge) && !makesForge.Contains("forge"))
+                config.HutRecipeOutputs["craftsman"] = makesForge.Append("forge").ToArray();
+            if (config.MayorMakers != null && config.MayorMakers.TryGetValue("craftsman", out var mayorForge) && !mayorForge.Contains("game:forge"))
+                config.MayorMakers["craftsman"] = mayorForge.Append("game:forge").ToArray();
+            // V32MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

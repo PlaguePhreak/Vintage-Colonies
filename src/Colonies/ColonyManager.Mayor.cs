@@ -1074,9 +1074,13 @@ public partial class ColonyManager
         // Blacksmith first, and a stone age colony was told to build one for a shovel.
         if (ParseToolCode(code) != null && (CanMayorBuild(colony, BuildingTypes.Craftsman) || colony.Buildings.Any(b => b.Type == BuildingTypes.Craftsman))
             && MakerKinds(colony, new Building { Type = BuildingTypes.Craftsman }).Any(k => match(k.Sample))) return BuildingTypes.Craftsman;
+        // A hut the colony already has comes first (0.214.0, bug 210: the forge waited for a Stonemason's Hut while
+        // the Primitive Craftsman, who also makes it, stood there); then one the Mayor could build.
+        foreach (bool built in new[] { true, false })
         foreach (var (type, patterns) in Config.MayorMakers)
         {
-            if (!CanMayorBuild(colony, type) && !colony.Buildings.Any(b => b.Type == type)) continue;
+            bool has = colony.Buildings.Any(b => b.Type == type && !b.Removing);
+            if (built ? !has : !CanMayorBuild(colony, type)) continue;
             foreach (var pattern in patterns)
             {
                 var loc = new AssetLocation(pattern);

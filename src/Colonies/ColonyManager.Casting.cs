@@ -80,6 +80,9 @@ public partial class ColonyManager
                 ?? fits.FirstOrDefault(k => k.Ingot.Path == "ingot-copper");
             if (best != null && !made.Contains(best)) made.Add(best);
         }
+        // Its own tongs first, when it has none (0.214.0).
+        if (TongsToSmith(colony, hut, WorkerAt(colony, hut, Jobs.Blacksmith), anvilTier) is { } tongs)
+            made.Insert(0, tongs);
         return made;
     }
 

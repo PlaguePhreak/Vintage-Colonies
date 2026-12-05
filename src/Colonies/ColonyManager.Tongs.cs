@@ -52,4 +52,21 @@ public partial class ColonyManager
             return;
         }
     }
+
+    /// <summary>
+    /// Metal tongs the Blacksmith smiths for itself (0.214.0, after test 5: Aaron had to hand Cecily copper tongs, the
+    /// colony had no rope for wooden ones). Only for a Blacksmith with no tongs when the colony has none in store; the
+    /// first pair is made bare-handed, as a player can. Best metal the anvil works with ingots on hand, else copper.
+    /// </summary>
+    public SmithKind? TongsToSmith(Colony colony, Building hut, CitizenRecord? smith, int anvilTier)
+    {
+        if (!Config.SmithsNeedTongs || !Config.BlacksmithSmithsTongs || hut.Type != BuildingTypes.Blacksmith) return null;
+        if (smith != null && HasTongs(smith)) return null;
+        var stores = ColonyStores(colony).ToList();
+        if (CountItems(stores, s => IsTongs(s)) > 0) return null;
+        var fits = SmithKindsFor(colony, hut.Type).Where(k => !k.FromBloom && k.Tier <= anvilTier && IsTongs(k.Sample)).ToList();
+        return fits.Where(k => CountItems(stores, k.IsIngot) >= k.Ingots || smith != null && PackCount(smith, k.IsIngot) >= k.Ingots)
+                   .OrderByDescending(k => k.Tier).FirstOrDefault()
+            ?? fits.FirstOrDefault(k => k.Ingot.Path == "ingot-copper");
+    }
 }

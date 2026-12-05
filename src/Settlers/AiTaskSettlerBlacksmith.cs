@@ -57,6 +57,9 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     {
         var m = manager!;
         if (m.HasTongs(citizen)) return null;
+        // No tongs anywhere: the Blacksmith smiths its own first pair bare-handed (0.214.0).
+        var anvilHere = m.SmithAnvil(hut);
+        if (anvilHere != null && m.TongsToSmith(colony, hut, citizen, anvilHere.OwnMetalTier) != null) return null;
         var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsTongs(s.Itemstack)))
             ?? m.SpareToolChest(colony, s => ColonyManager.IsTongs(s), hut);
         if (chest != null && !m.PackFull(citizen) && !IsUnreachable(chest.Pos))
