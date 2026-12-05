@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## A repair with an ingot gives the spare bits back (0.213.18)
+
+Not tested in game yet.
+
+- A repair costs 4 metal bits. When the colony has no bits, the Blacksmith uses 1 ingot (20 bits) and the 16 bits left over go into the hut's storage for the next repairs.
+
 ## Tool repairs now finish (0.213.17)
 
 Not tested in game yet.

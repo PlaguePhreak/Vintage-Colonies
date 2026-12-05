@@ -104,6 +104,12 @@ public partial class ColonyManager
         made.Attributes.SetString("repairSmith", smith.Name);
         string name = made.GetName();
         StoreMade(colony, hut, smith, made, hut.HutPos);
+        // An ingot is 20 bits and a repair takes only a few (0.213.18, Aaron): the rest comes back as bits.
+        if (metal.Code.StartsWith("game:ingot-") && sapi.World.GetItem(new AssetLocation("game:metalbit-" + metal.Code["game:ingot-".Length..])) is { } bit)
+        {
+            int back = 20 - Math.Max(1, Config.ToolRepairBits);
+            if (back > 0) StoreMade(colony, hut, smith, new ItemStack(bit, back), hut.HutPos);
+        }
         AddStat(hut, "repaired");
         LogEvent(colony, "event-tool-repaired", smith.Name, name);
         Mod.Logger.Notification("[createacolony] [repair] {0} repaired a {1} with {2}x {3}", smith.Name, name, metal.Count, metal.Code);
