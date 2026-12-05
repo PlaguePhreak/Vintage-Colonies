@@ -30,6 +30,10 @@ public partial class ColonyManager
         public ItemStack Liquid = null!;
         public ItemStack? Mash;
         public float DryRatio = 1f;
+        /// <summary>What the dry mash turns into, per litre pressed (honeycomb: 5 beeswax), as the game's press does it (0.214.1).</summary>
+        public ItemStack? Return;
+        /// <summary>True when some drink recipe takes the juice; false for honeycomb pressed only for its wax.</summary>
+        public bool Brew = true;
     }
 
     readonly Dictionary<string, JuiceKind?> juiceKinds = new();
@@ -45,12 +49,15 @@ public partial class ColonyManager
         {
             if (stack.ItemAttributes?["juiceableProperties"] is { Exists: true } json
                 && json.AsObject<JuiceableProperties>(null!, code.Domain) is { LitresPerItem: > 0 } props && props.LiquidStack != null
-                && props.LiquidStack.Resolve(sapi.World, "createacolony juice", code, false) && props.LiquidStack.ResolvedItemstack is { } liquid
-                && IsBrewLiquid(liquid))
+                && props.LiquidStack.Resolve(sapi.World, "createacolony juice", code, false) && props.LiquidStack.ResolvedItemstack is { } liquid)
             {
-                ItemStack? mash = null;
+                ItemStack? mash = null, ret = null;
                 if (props.PressedStack != null && props.PressedStack.Resolve(sapi.World, "createacolony mash", code, false)) mash = props.PressedStack.ResolvedItemstack;
-                kind = new JuiceKind { LitresPerItem = props.LitresPerItem.Value, Liquid = liquid, Mash = mash, DryRatio = props.PressedDryRatio };
+                // 0.214.1: honeycomb leaves beeswax in the press, not mash (juiceableProperties returnStack).
+                if (props.ReturnStack != null && props.ReturnStack.Resolve(sapi.World, "createacolony press return", code, false)) ret = props.ReturnStack.ResolvedItemstack;
+                bool brew = IsBrewLiquid(liquid);
+                if (brew || ret != null)
+                    kind = new JuiceKind { LitresPerItem = props.LitresPerItem.Value, Liquid = liquid, Mash = mash, DryRatio = props.PressedDryRatio, Return = ret, Brew = brew };
             }
         }
         catch (Exception e)
@@ -134,19 +141,45 @@ public partial class ColonyManager
         {
             if (JuiceOf(fruit) is not { } kind) continue;
             string juiceCode = kind.Liquid.Collectible.Code.ToString();
-            var carried = items.FirstOrDefault(s => IsLooseBrewLiquid(s) && s.Collectible.Code.ToString() == juiceCode);
-            float room = JuiceRoom(colony, hut, kind.Liquid) - (carried == null ? 0 : carried.StackSize / ItemsPerLitre(carried));
-            int count = Math.Min(fruit.StackSize, (int)(room / kind.LitresPerItem));
+            var carried = items.FirstOrDefault(s => s.Collectible is not BlockLiquidContainerBase && s.Collectible.Code.ToString() == juiceCode);
+            // Racks and barrels (brew juice only), less what it already carries loose, plus buckets it carries (0.214.1).
+            float bucketRoom = items.Sum(s => BucketRoom(s, kind.Liquid));
+            float room = (kind.Brew ? JuiceRoom(colony, hut, kind.Liquid) - (carried == null ? 0 : carried.StackSize / ItemsPerLitre(carried)) : 0) + bucketRoom;
+            int count = Math.Min(fruit.StackSize, (int)((room + 0.001f) / kind.LitresPerItem));
+            // Comb pressed only for its wax: no more than the colony is short of (25 at a time, as Aaron does it).
+            if (!kind.Brew && kind.Return != null)
+            {
+                float waxPerItem = Math.Max(0.01f, kind.Return.StackSize * kind.LitresPerItem);
+                count = Math.Min(count, Math.Min(Math.Max(1, Config.CookWaxPressBatch), (int)Math.Ceiling(BeeswaxWanted(colony) / waxPerItem)));
+            }
             if (count <= 0) continue;
             float litres = count * kind.LitresPerItem;
             int portions = Math.Max(1, (int)Math.Round(litres * ItemsPerLitre(kind.Liquid)));
             fruit.StackSize -= count;
-            if (carried != null) carried.StackSize += portions;
-            else
+            // Into the buckets it carries first, the rest loose for the racks and barrels.
+            portions -= PourIntoBuckets(items, kind.Liquid, portions);
+            if (portions > 0 && carried != null) carried.StackSize += portions;
+            else if (portions > 0)
             {
                 var juice = kind.Liquid.Clone();
                 juice.StackSize = portions;
                 items.Add(juice);
+            }
+            // What the game's press leaves: beeswax for honeycomb (returnStack x litres), else the pressed mash.
+            if (kind.Return != null)
+            {
+                int ret = (int)(kind.Return.StackSize * Math.Round(litres, 2, MidpointRounding.AwayFromZero));
+                if (ret > 0)
+                {
+                    var wax = kind.Return.Clone();
+                    wax.StackSize = ret;
+                    items.Add(wax);
+                    if (IsBeeswax(wax)) AddStat(hut, "beeswax", ret);
+                    beeswaxWants.Remove(colony.ColonyId);
+                    sapi.Logger.Notification("[createacolony] [wax] {0} pressed {1} honeycomb at {2}: {3} beeswax, {4:0.#} L honey", cook.Name, count, press, ret, litres);
+                }
+                total += litres;
+                continue;
             }
             int dry = (int)Math.Round(litres * kind.DryRatio);
             if (kind.Mash != null && dry > 0)

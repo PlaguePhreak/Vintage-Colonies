@@ -59,6 +59,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         || brewing && (manager.HoldsBrewLiquid(stack) || manager.IsBrewSolid(stack))
         // Fruit for the press, the juice from it and a barrel for the rack (ColonyManager.Juice.cs).
         || juicing && (manager.IsLooseBrewLiquid(stack) || manager.IsJuiceable(stack) || ColonyManager.IsEmptyBarrel(stack))
+        // Honeycomb for the press and a bucket for its honey, while the colony is short of beeswax (ColonyManager.Beeswax.cs).
+        || waxing && (ColonyManager.IsHoneycomb(stack) || ColonyManager.IsBucket(stack))
         // Bowls to set out on the tables at meal times, and a bucket of water for the meal (ColonyManager.Serving.cs).
         || ColonyManager.IsBowl(stack) && (manager.IsFilledBowl(stack) || manager.MealTimeNow() >= 0)
         || meal?.Water > 0 && ColonyManager.IsWaterVessel(stack)
@@ -73,6 +75,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     bool brewing;
     /// <summary>Whether the cook is pressing fruit or carrying juice now, so it keeps the fruit, the juice and a barrel for the rack.</summary>
     bool juicing;
+    bool waxing;
     /// <summary>What this cook burns under her pots: firewood, or the fuel the hut is set to (Fuel per cook, 0.213.26).</summary>
     System.Func<ItemStack, bool> fuel = ColonyManager.IsFirewood;
 
@@ -192,7 +195,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
                 if (PlanWash(colony, citizen, hut, storage)) return true;
                 // 0.213.26 (Aaron): with every pot on the fire she presses fruit and sees to the barrels instead of
                 // standing by. Before, juice came last, and a kitchen that always has a meal to cook never got to it.
-                if (PlanJuice(colony, citizen, hut)) return true;
+                if (PlanWax(colony, citizen, hut) || PlanJuice(colony, citizen, hut)) return true;
                 SetStatus("cooking");
                 return false;
             }
@@ -273,6 +276,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
 
         if (CoolFood(colony, citizen, hut)) return true;
         if (PlanWash(colony, citizen, hut, storage)) return true;
+        if (PlanWax(colony, citizen, hut)) return true;
         if (PlanJuice(colony, citizen, hut)) return true;
         if (PlanBrew(colony, citizen, hut)) return true;
         SetStatus(wantedFood.Count > 0 ? "needs-raw-food" : "kitchen-stocked");
@@ -753,6 +757,50 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     }
 
     /// <summary>
+    /// Beeswax (ColonyManager.Beeswax.cs, 0.214.1; Aaron: "press if there is one"): while the colony is short of wax and
+    /// the kitchen has a fruit press, the cook presses honeycomb there. The honey goes into a bucket it carries (or the
+    /// racks and barrels when mead is brewed from it); with no bucket it fetches one, else asks for one.
+    /// </summary>
+    bool PlanWax(Colony colony, CitizenRecord citizen, Building hut)
+    {
+        var m = manager!;
+        waxing = false;
+        if (!m.Config.CookPresses || m.BeeswaxWanted(colony) <= 0) return false;
+        if (m.FruitPressOf(hut) is not { } press || IsUnreachable(press.Pos)) return false;
+        if (m.HoneycombKind() is not { Return: not null } kind) return false;
+        var pack = m.PackItems(citizen);
+        bool hasComb = pack.Any(ColonyManager.IsHoneycomb);
+        if (!hasComb && m.HoneycombChest(colony, hut, IsUnreachable) == null) return false;
+        waxing = true;
+        workRange = 2.5f;
+        float room = pack.Sum(s => ColonyManager.BucketRoom(s, kind.Liquid)) + (kind.Brew ? m.JuiceRoom(colony, hut, kind.Liquid) : 0);
+        if (room < kind.LitresPerItem - 0.001f)
+        {
+            if (!m.PackFull(citizen) && m.BucketChest(colony, hut, kind.Liquid, IsUnreachable) is { } bucketChest)
+            {
+                SetStatus("wax-bucket");
+                return FetchSupplies(bucketChest.Pos, s => ColonyManager.BucketRoom(s, kind.Liquid) >= 0.2f, 1);
+            }
+            m.EnsureCookRequest(colony, hut, "game:woodbucket", 1);
+            waxing = false;
+            return false;
+        }
+        if (hasComb)
+        {
+            work = Work.Press;
+            SetStatus("wax-pressing");
+            return GoWork(press.Pos);
+        }
+        if (!m.PackFull(citizen) && m.HoneycombChest(colony, hut, IsUnreachable) is { } chest)
+        {
+            SetStatus("wax-fetching");
+            return FetchSupplies(chest.Pos, ColonyManager.IsHoneycomb, System.Math.Max(1, System.Math.Min(m.Config.CookWaxPressBatch, m.BeeswaxWanted(colony))));
+        }
+        waxing = false;
+        return false;
+    }
+
+    /// <summary>
     /// Juice and cider (ColonyManager.Juice.cs), when the kitchen has nothing else to do: a cup for unhappy settlers,
     /// a barrel for an empty rack, juice it carries into a rack or barrel, fruit it carries to the press, else it
     /// fetches fruit while a rack or barrel has room.
@@ -810,7 +858,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         // Fruit to the press, while its juice has somewhere to go.
         if (m.FruitPressOf(hut) is { } press && !IsUnreachable(press.Pos))
         {
-            ItemMatch pressable = s => m.JuiceOf(s) is { } kind && m.JuiceRoom(colony, hut, kind.Liquid) >= 1f;
+            ItemMatch pressable = s => m.JuiceOf(s) is { Brew: true } kind && m.JuiceRoom(colony, hut, kind.Liquid) >= 1f;
             if (pack.Any(s => pressable(s)))
             {
                 work = Work.Press;

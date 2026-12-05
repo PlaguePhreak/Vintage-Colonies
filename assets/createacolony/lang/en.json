@@ -6578,5 +6578,13 @@
 	"tab-molds": "Molds",
 	"collect-hint-smelter": "The tool molds the Smelter's Hut keeps. It asks the Potter for every mold that is on. A mold turned off is not asked for; the Smelter still uses one if the hut has it.",
 	"mold-keep": "Keep",
-	"mold-leave": "Don't keep"
+	"mold-leave": "Don't keep",
+	"workstatus-wax-pressing": "pressing honeycomb for beeswax",
+	"workstatus-wax-fetching": "fetching honeycomb for beeswax",
+	"workstatus-wax-bucket": "getting a bucket for the honey",
+	"workstatus-beekeeper-squeezing": "squeezing honeycomb into a bucket for beeswax",
+	"workstatus-beekeeper-wax-fetching": "fetching honeycomb to squeeze",
+	"workstatus-beekeeper-wax-bucket": "getting a bucket for the honey",
+	"workstatus-beekeeper-wax-needs-bucket": "needs a bucket to squeeze honeycomb into",
+	"activity-beekeeper-squeeze": "squeezing honeycomb"
 }

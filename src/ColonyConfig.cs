@@ -1654,6 +1654,12 @@ public class ColonyConfig
     public double CookPressMinFoodDays = 1;
     /// <summary>How many fruit the cook takes to the press in one go.</summary>
     public int CookPressBatch = 64;
+    /// <summary>Making beeswax (ColonyManager.Beeswax.cs, 0.214.1): the Cook presses honeycomb, or with no fruit press the Beekeeper squeezes it into a bucket, while the colony is short of beeswax.</summary>
+    public bool BeeswaxMaking = true;
+    /// <summary>Beeswax the colony keeps on top of what huts ask for (3 makes a candle).</summary>
+    public int BeeswaxKeep = 6;
+    /// <summary>Most honeycomb the Cook presses at once for wax (the game's press: 25 comb = 25 beeswax and 5 L honey).</summary>
+    public int CookWaxPressBatch = 25;
     /// <summary>In-game hours juice stands in a barrel rack before it is cider (the game's sealed barrel takes 168).</summary>
     public double CookRipenHours = 168;
     /// <summary>A barrel rack takes more of the same juice for this many hours after the first went in.</summary>

@@ -455,6 +455,10 @@ public class ColonyReportSystem : ModSystem
                         }
                         if (rot + meals > 0) sb.AppendLine($"    Rotten food here: {rot} rot, {meals} pots or crocks of rotten food");
                     }
+                    // Beeswax making (0.214.1): who makes it and how short the colony is.
+                    if (b.Type == BuildingTypes.Apiary && manager.Config.BeeswaxMaking)
+                        sb.AppendLine($"    Beeswax short: {manager.BeeswaxWanted(colony)}; made by " + (manager.WaxByPress(colony) ? "the Cook at the fruit press" : "the Beekeeper squeezing into a bucket")
+                            + $"; beeswax made here so far: {b.StatTotals.GetValueOrDefault("beeswax")}");
                     // Beeswax soaks at the Tannery (0.214.0).
                     foreach (var soak in b.WaxSoaks)
                         sb.AppendLine($"    Beeswax soak at {soak.Pos.ToLocalPosition(api)}: {soak.Count}x {soak.Output}, done in {System.Math.Max(0, soak.ReadyHours - api.World.Calendar.TotalHours):0} h");

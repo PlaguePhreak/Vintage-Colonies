@@ -20,7 +20,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
 {
-    enum Work { None, Harvest, Scrape, PutTop, Fill, Lift, Place, SetSwarm, SetWild, LiftWild, TakeFrames, Rack, PutFrames, Brood, SetPot, SetBase, AddSuper, AddBrood, SetRack, Liners }
+    enum Work { None, Harvest, Scrape, PutTop, Fill, Lift, Place, SetSwarm, SetWild, LiftWild, TakeFrames, Rack, PutFrames, Brood, SetPot, SetBase, AddSuper, AddBrood, SetRack, Liners, Squeeze }
 
     Work work;
 
@@ -30,13 +30,20 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
     protected override string HutType => BuildingTypes.Apiary;
     protected override EnumTool Tool => EnumTool.Knife;
     protected override ItemMatch Stock => _ => false;
-    protected override float WorkSeconds => manager!.Config.BeekeeperSecondsPerTask;
+    // Squeezing honeycomb takes as long as it does for the player (the game's squeezeTime, 2 s).
+    protected override float WorkSeconds => work == Work.Squeeze ? manager!.SqueezeSeconds(Citizen is { } me ? manager.PackItems(me).FirstOrDefault(ColonyManager.IsHoneycomb) : null)
+        : manager!.Config.BeekeeperSecondsPerTask;
     protected override bool WorkNeedsTool => work == Work.Scrape || work == Work.Rack && rackScrapes || work == Work.Liners;
 
     bool rackScrapes;
 
     /// <summary>Keeps the skeps and honey pots it sets out, and bees it carries home.</summary>
-    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsHivePart(stack) || ColonyManager.IsWaxedLinen(stack);
+    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsHivePart(stack) || ColonyManager.IsWaxedLinen(stack)
+        // Honeycomb to squeeze for wax and a bucket with room for its honey (0.214.1); a full bucket goes into the hut storage.
+        || squeezing && (ColonyManager.IsHoneycomb(stack) || manager!.HoneyLiquid() is { } honey && ColonyManager.BucketRoom(stack, honey) >= 0.2f);
+
+    bool squeezing;
+    string? waxNote;
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
@@ -232,10 +239,61 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
             }
         }
 
+        // Beeswax (0.214.1, Aaron): with no fruit press in the colony, the beekeeper squeezes honeycomb into a bucket.
+        if (PlanSqueeze(colony, citizen, hut, storage, out bool squeezeWalk)) return squeezeWalk;
+
         SetStatus(scan.Hives.Count == 0 && hut.WildSkeps.Count == 0 ? "beekeeper-no-hives"
             : keptLast ? "beekeeper-keeping-last"
             : needsSkep ? "beekeeper-needs-skep"
-            : frameNote ?? "beekeeper-waiting");
+            : frameNote ?? waxNote ?? "beekeeper-waiting");
+        return false;
+    }
+
+    /// <summary>
+    /// Squeezing honeycomb for beeswax while the colony is short of it and no Cook's Hut has a fruit press: one comb at a
+    /// time into a bucket it carries, by the Apiary, as a player does. Fetches comb and a bucket first, else asks for a
+    /// bucket. True when there is something to do (walks is then the plan).
+    /// </summary>
+    bool PlanSqueeze(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, out bool walks)
+    {
+        var m = manager!;
+        walks = false;
+        squeezing = false;
+        waxNote = null;
+        int wanted = m.BeeswaxWanted(colony);
+        if (wanted <= 0 || m.WaxByPress(colony) || m.HoneyLiquid() is not { } honey) return false;
+        var pack = m.PackItems(citizen);
+        bool hasComb = pack.Any(ColonyManager.IsHoneycomb);
+        if (!hasComb && m.HoneycombChest(colony, hut, IsUnreachable) == null) return false;
+        squeezing = true;
+        if (!pack.Any(s => ColonyManager.BucketRoom(s, honey) >= 0.2f))
+        {
+            if (!m.PackFull(citizen) && m.BucketChest(colony, hut, honey, IsUnreachable) is { } bucketChest)
+            {
+                SetStatus("beekeeper-wax-bucket");
+                walks = FetchSupplies(bucketChest.Pos, s => ColonyManager.BucketRoom(s, honey) >= 0.2f, 1);
+                return true;
+            }
+            m.EnsureCraftRequest(colony, hut, "game:woodbucket", 1);
+            waxNote = "beekeeper-wax-needs-bucket";
+            squeezing = false;
+            return false;
+        }
+        if (hasComb)
+        {
+            work = Work.Squeeze;
+            workRange = 2.5f;
+            SetStatus("beekeeper-squeezing");
+            walks = GoWork(hut.HutPos);
+            return true;
+        }
+        if (!m.PackFull(citizen) && m.HoneycombChest(colony, hut, IsUnreachable) is { } chest)
+        {
+            SetStatus("beekeeper-wax-fetching");
+            walks = FetchSupplies(chest.Pos, ColonyManager.IsHoneycomb, System.Math.Max(1, System.Math.Min(8, wanted)));
+            return true;
+        }
+        squeezing = false;
         return false;
     }
 
@@ -484,7 +542,8 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
         return false;
     }
 
-    protected override string WorkAnimation(ItemSlot? hand) => work == Work.Scrape || work == Work.Rack && rackScrapes ? "knifecut"
+    protected override string WorkAnimation(ItemSlot? hand) => work == Work.Squeeze && SettlerAnimations.PlayerAnimations.Contains("squeezehoneycomb") ? "squeezehoneycomb"
+        : work == Work.Scrape || work == Work.Rack && rackScrapes ? "knifecut"
         : SettlerAnimations.PlayerAnimations.Contains("placeblock") ? "placeblock" : "interactstatic";
 
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
@@ -552,6 +611,9 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                 break;
             case Work.SetRack:
                 if (!m.SetFrameRack(colony, hut, citizen, target)) MarkUnreachable(target);
+                break;
+            case Work.Squeeze:
+                if (!m.SqueezeHoneycomb(colony, citizen, hut, target)) MarkUnreachable(target);
                 break;
             case Work.Liners:
                 if (m.MakeFrameLiners(colony, hut, citizen, entity, Hand)) SyncHand();

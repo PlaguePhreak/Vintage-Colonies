@@ -12,6 +12,17 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Making beeswax (0.214.1)
+
+Not tested in game yet. Aaron, 5 Dec 07:46: "press if there is one", otherwise the Beekeeper squeezes into a bucket.
+
+- Nothing made beeswax before, so the Tannery wax soaks and the Langstroth hives could wait forever.
+- While the colony is short of beeswax (what huts ask for, plus 6 kept for candles), the Cook presses honeycomb at the kitchen's fruit press, up to 25 at a time: 25 honeycomb give 25 beeswax and 5 L of honey, as in the game.
+- Where no Cook's Hut has a fruit press, the Beekeeper squeezes honeycomb into a bucket at the Apiary, one at a time, 2 seconds each with the squeezing animation: 1 beeswax and 0.2 L of honey each.
+- The honey goes into a bucket the settler carries (or the kitchen's racks and barrels when mead is brewed). A settler with no bucket fetches one, or asks for one.
+- The fruit press now leaves beeswax for honeycomb, as the game does, not honey mash.
+- Settings: BeeswaxMaking, BeeswaxKeep (6), CookWaxPressBatch (25). The report shows "Beeswax short" on each Apiary.
+
 ## Patch after test 5 (0.214.0)
 
 Not tested in game yet. One patch with every fix from test 5 and the designs Aaron approved on 3 and 5 December. Config version 32.
