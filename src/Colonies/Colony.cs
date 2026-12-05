@@ -296,6 +296,8 @@ public class Building
     [ProtoMember(4913)] public string FuelKind = "";
     /// <summary>Hive type (0.213.32, Aaron): the hive an Apiary puts its bees in: "" any (by hut level, as before), "skep", "ceramic" or "langstroth" (From Golden Combs).</summary>
     [ProtoMember(4915)] public string HiveType = "";
+    /// <summary>Forges and anvils the smith set down beside the hut block before the hut had its own (0.214.0): taken back once it does.</summary>
+    [ProtoMember(4917)] public List<BlockPos> SetDownStations = new();
     /// <summary>Auto housing: false when this home's beds are given out by hand only.</summary>
     [ProtoMember(3702, IsRequired = true)] public bool TakesAutoResidents = true;
     /// <summary>A Composter's Hut: its compost heap, how much rot and dry grass is on it (ColonyManager.Composting.cs).</summary>

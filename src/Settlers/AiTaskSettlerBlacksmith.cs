@@ -76,6 +76,8 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     {
         var m = manager!;
         fuelHut = hut;
+        // A forge or anvil it set down before the hut was built goes back once the hut has its own (0.214.0).
+        m.TakeBackStations(colony, hut, citizen);
         var forge = m.SmithForge(hut);
         // Working from the hut block (0.205.0): it sets a forge and an anvil down beside it when the colony has them.
         if (forge == null && m.SetUpStation(colony, hut, citizen, false)) forge = m.SmithForge(hut);

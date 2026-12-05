@@ -507,10 +507,52 @@ public partial class ColonyManager
         ba.SetBlock(block.BlockId, spot, stack);
         ba.MarkBlockDirty(spot);
         if (block.Sounds?.Place != null) sapi.World.PlaySoundAt(block.Sounds.Place, spot, -0.5);
+        hut.SetDownStations.Add(spot.Copy());
         Mod.Logger.Notification("[createacolony] {0} set a {1} down by {2} at {3}", smith.Name, block.Code, BuildingName(hut), spot);
         LogEvent(colony, "event-smith-station", smith.Name, stack.GetName(), BuildingName(hut));
         MarkDirty(colony);
         return true;
+    }
+
+    /// <summary>
+    /// A forge or anvil the smith set down (SetUpStation) is taken back once the built hut has its own of that kind
+    /// inside the design, and it is cold and empty (0.214.0, after test 5: Aaron broke Cecily's stray forge by hand).
+    /// The block goes into the smith's pack, its fuel too. True when one was taken back.
+    /// </summary>
+    public bool TakeBackStations(Colony colony, Building hut, CitizenRecord smith)
+    {
+        if (hut.SetDownStations.Count == 0 || hut.Level < 1) return false;
+        var ba = sapi.World.BlockAccessor;
+        foreach (var pos in hut.SetDownStations.ToList())
+        {
+            if (ba.GetChunkAtBlockPos(pos) == null) continue;
+            if (InDesign(hut, pos)) { hut.SetDownStations.Remove(pos); continue; }
+            var be = ba.GetBlockEntity(pos);
+            var block = ba.GetBlock(pos);
+            if (be is BlockEntityForge forge)
+            {
+                if (!SmithForges(hut).Any(f => !f.Pos.Equals(pos) && InDesign(hut, f.Pos))) continue;
+                if (forge.IsBurning || !forge.WorkItemSlot.Empty) continue;
+                if (!forge.FuelSlot.Empty) { AddToPack(colony, smith, forge.FuelSlot.TakeOutWhole()); }
+            }
+            else if (be is BlockEntityAnvil anvil)
+            {
+                if (!AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Any(a => !a.Pos.Equals(pos) && InDesign(hut, a.Pos))) continue;
+                if (anvil.WorkItemStack != null && !AnvilShowsOurs(anvil)) continue;
+                ClearAnvilShow(anvil);
+            }
+            else { hut.SetDownStations.Remove(pos); continue; }
+            var item = block.OnPickBlock(sapi.World, pos) ?? new ItemStack(block);
+            ba.SetBlock(0, pos);
+            ba.MarkBlockDirty(pos);
+            AddToPack(colony, smith, item);
+            hut.SetDownStations.Remove(pos);
+            Mod.Logger.Notification("[createacolony] {0} took back the {1} set down at {2}: {3} has its own now", smith.Name, block.Code, pos, BuildingName(hut));
+            Diary(smith, "took back the " + item.GetName() + " set down by the hut");
+            MarkDirty(colony);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
