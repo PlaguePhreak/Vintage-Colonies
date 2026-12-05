@@ -41,6 +41,8 @@ public partial class ColonyManager
         ["requestdone"] = (3, 48),
         // A meal served at a Cook's Hut table (ColonyManager.Serving.cs).
         ["ateattable"] = (2, 24),
+        // A cup of cider from the cook for a settler in low spirits (ColonyManager.Juice.cs).
+        ["cookdrink"] = (6, 24),
         ["childatschool"] = (2, 24),
         ["childbored"] = (-2, 24),
         ["newhome"] = (8, 48),

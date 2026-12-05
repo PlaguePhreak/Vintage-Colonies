@@ -15,7 +15,7 @@ namespace CreateAColony.Colonies;
 /// empty barrels within CookBrewRadius of the Cook's Hut it pours the liquid the recipe takes (juice, honey) from jugs
 /// and buckets in the hut storage or the warehouse, adds the solid the recipe takes if any, and seals the barrel once
 /// the game finds the recipe. The Tavern Keeper fills jugs from the barrel when the brew is done. Pressing fruit into
-/// juice stays the player's job. Only while the colony has a Tavern and config CookBrews is on.
+/// juice is in ColonyManager.Juice.cs (0.213.11); since then the cook brews with or without a Tavern (config CookBrews).
 /// </summary>
 public partial class ColonyManager
 {
@@ -55,7 +55,8 @@ public partial class ColonyManager
     public bool IsBrewSolid(ItemStack s) => BrewRecipes().Any(b => b.Solid?.SatisfiesAsIngredient(s, false) == true);
 
     /// <summary>True when the Cook brews: config CookBrews, the colony has a Tavern and there are drink recipes.</summary>
-    public bool CookBrews(Colony colony) => Config.CookBrews && colony.Buildings.Any(b => b.Type == BuildingTypes.Tavern && b.Level >= 1) && BrewRecipes().Count > 0;
+    public bool CookBrews(Colony colony) => Config.CookBrews && BrewRecipes().Count > 0
+        && (Config.CookPresses || colony.Buildings.Any(b => b.Type == BuildingTypes.Tavern && b.Level >= 1));
 
     /// <summary>
     /// The barrels near the Cook's Hut the cook may brew in: not sealed, and empty or holding only a brew's liquid and
@@ -104,6 +105,22 @@ public partial class ColonyManager
         bool did = false;
         var items = PackItems(cook);
         var liquidSlot = barrel.Inventory[1];
+        // Juice the cook pressed itself, carried with no jug (ColonyManager.Juice.cs).
+        foreach (var loose in items.Where(IsLooseBrewLiquid).ToList())
+        {
+            if (!liquidSlot.Empty && liquidSlot.Itemstack.Collectible.Code.ToString() != loose.Collectible.Code.ToString()) continue;
+            int take = Math.Min(loose.StackSize, (int)((barrel.CapacityLitres - BarrelLitres(barrel)) * (loose.StackSize / LitresOf(loose))));
+            if (take <= 0) continue;
+            if (liquidSlot.Empty)
+            {
+                var part = loose.Clone();
+                part.StackSize = take;
+                liquidSlot.Itemstack = part;
+            }
+            else liquidSlot.Itemstack.StackSize += take;
+            loose.StackSize -= take;
+            did = true;
+        }
         foreach (var jug in items.ToList())
         {
             if (jug.Collectible is not BlockLiquidContainerBase box || box.GetContent(jug) is not { } liquid || !IsBrewLiquid(liquid)) continue;

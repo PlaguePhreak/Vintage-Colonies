@@ -12,6 +12,21 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Juice and cider at the Cook's Hut (0.213.11)
+
+Not tested in game yet.
+
+- With a fruit press in the Cook's Hut, the cook presses fruit into juice when the kitchen has nothing else to do. It takes up to 64 fruit at a time from the hut storage or the Warehouse.
+- The pressed mash (the dry fruit) goes back into storage.
+- The cook carries the juice straight to the barrel. No bucket is needed.
+- The barrel can be a Food Shelves barrel rack with a barrel in it, or a normal barrel by the hut. A rack with no barrel gets one from storage, or the cook asks for one.
+- A normal barrel is sealed and the game turns the juice into cider (7 days). The barrel rack cannot seal, so the mod turns juice in it into cider after 7 days. A rack takes more of the same juice for one day after the first went in.
+- The cook pours a cup for every settler whose happiness is under 45. It gives +6 mood for a day. The settler does not walk over for it yet.
+- The cook stops taking fruit while the colony has less than 1 day of food (config CookPressMinFoodDays, 0 = always press).
+- The cook now brews in barrels without a Tavern too.
+- The report lists the fruit press and each barrel rack with what is in it and how long it has ripened.
+- Not in yet: settlers drinking plain juice as food, and anyone making barrels.
+
 ## The Sawyer makes the fruit press (0.213.10)
 
 The pack Default Test1 now has level 3 of the Cook's Hut, with shelves, a fruit press and a barrel rack.

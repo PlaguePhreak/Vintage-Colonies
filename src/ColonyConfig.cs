@@ -1570,6 +1570,20 @@ public class ColonyConfig
     public int CookBrewRadius = 8;
     /// <summary>Whether the Cook brews drinks in barrels near the Cook's Hut.</summary>
     public bool CookBrews = true;
+    /// <summary>Juice and cider at the Cook's Hut (ColonyManager.Juice.cs, 0.213.11): whether the cook presses fruit at a fruit press, ripens the juice and pours a cup for unhappy settlers.</summary>
+    public bool CookPresses = true;
+    /// <summary>The cook only takes fruit for pressing while the colony has this many days of food (0 = always press).</summary>
+    public double CookPressMinFoodDays = 1;
+    /// <summary>How many fruit the cook takes to the press in one go.</summary>
+    public int CookPressBatch = 64;
+    /// <summary>In-game hours juice stands in a barrel rack before it is cider (the game's sealed barrel takes 168).</summary>
+    public double CookRipenHours = 168;
+    /// <summary>A barrel rack takes more of the same juice for this many hours after the first went in.</summary>
+    public double CookRackTopUpHours = 24;
+    /// <summary>Litres a Food Shelves barrel rack holds.</summary>
+    public float BarrelRackLitres = 50f;
+    /// <summary>The cook pours a cup for settlers whose happiness is under this (0 = never).</summary>
+    public float CookDrinkMoodBelow = 45f;
 
     // Research (ColonyManager.Research.cs; the nodes are in config/research.json)
     /// <summary>The Town Hall level needed to place an Archive.</summary>

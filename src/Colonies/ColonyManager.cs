@@ -517,6 +517,7 @@ public partial class ColonyManager : ModSystem
             TickAutoTown(colony, now);
             TickNests(colony, now);
             TickRot(colony);
+            TickCider(colony);
             TickMayor(colony, now);
             TickMoney(colony);
             TickTraders(colony);

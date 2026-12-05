@@ -374,6 +374,19 @@ public class ColonyReportSystem : ModSystem
                         sb.AppendLine($"    Kitchen shelf, {shelf.Block.Code.Path} at {shelf.Pos.ToLocalPosition(api)}, {used} of {shelf.Inventory.Count} slots: "
                             + ColonyManager.StackList(shelf.Inventory.Where(s => !s.Empty).Select(s => s.Itemstack)));
                     }
+                    // Fruit press and barrel racks of a Cook's Hut (0.213.11).
+                    if (b.Type == BuildingTypes.Cook)
+                    {
+                        if (manager.FruitPressOf(b) is { } press) sb.AppendLine($"    Fruit press at {press.Pos.ToLocalPosition(api)}");
+                        foreach (var rack in manager.BarrelRacks(b))
+                        {
+                            var liquid = rack.Inventory[1].Itemstack;
+                            double since = liquid?.Attributes.GetDouble("caJuiceSince", -1) ?? -1;
+                            sb.AppendLine($"    Barrel rack at {rack.Pos.ToLocalPosition(api)}: " + (rack.Inventory[0].Empty ? "no barrel in it"
+                                : liquid == null ? "barrel, empty"
+                                : $"{liquid.StackSize / 100f:0.#} L of {liquid.Collectible.Code.Path}" + (since >= 0 && !manager.IsDrink(liquid) ? $", ripening for {api.World.Calendar.TotalHours - since:0} of {manager.Config.CookRipenHours:0} hours" : "")));
+                        }
+                    }
                     if (b.Type == BuildingTypes.Potter)
                     {
                         foreach (var kiln in manager.KilnsOf(b))

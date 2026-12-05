@@ -22,7 +22,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerCook : AiTaskSettlerWorker
 {
-    enum Work { Load, LoadMeal, Fuel, Empty, Shelve, OvenLoad, OvenFuel, OvenEmpty, Wash, Brew, Serve, Ladle, Clear, Water, Station, ClayFuel, ClayCold, TakeFat }
+    enum Work { Load, LoadMeal, Fuel, Empty, Shelve, OvenLoad, OvenFuel, OvenEmpty, Wash, Brew, Press, Rack, Pour, Serve, Ladle, Clear, Water, Station, ClayFuel, ClayCold, TakeFat }
 
     Work work;
     ColonyManager.KitchenKind? kind;
@@ -57,6 +57,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         || candleFetch && (ColonyManager.IsBeeswax(stack) || ColonyManager.IsFlaxFibers(stack))
         // Juice or honey and what goes with it, for the brewing barrels (ColonyManager.Brewing.cs).
         || brewing && (manager.HoldsBrewLiquid(stack) || manager.IsBrewSolid(stack))
+        // Fruit for the press, the juice from it and a barrel for the rack (ColonyManager.Juice.cs).
+        || juicing && (manager.IsLooseBrewLiquid(stack) || manager.IsJuiceable(stack) || ColonyManager.IsEmptyBarrel(stack))
         // Bowls to set out on the tables at meal times, and a bucket of water for the meal (ColonyManager.Serving.cs).
         || ColonyManager.IsBowl(stack) && (manager.IsFilledBowl(stack) || manager.MealTimeNow() >= 0)
         || meal?.Water > 0 && ColonyManager.IsWaterVessel(stack)
@@ -69,6 +71,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
 
     /// <summary>Whether the cook is brewing now, so it keeps what it fetched for the barrels.</summary>
     bool brewing;
+    /// <summary>Whether the cook is pressing fruit or carrying juice now, so it keeps the fruit, the juice and a barrel for the rack.</summary>
+    bool juicing;
 
     protected override string WorkAnimation(ItemSlot? hand) => "interactstatic";
 
@@ -259,6 +263,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
 
         if (CoolFood(colony, citizen, hut)) return true;
         if (PlanWash(colony, citizen, hut, storage)) return true;
+        if (PlanJuice(colony, citizen, hut)) return true;
         if (PlanBrew(colony, citizen, hut)) return true;
         SetStatus(wantedFood.Count > 0 ? "needs-raw-food" : "kitchen-stocked");
         return false;
@@ -737,9 +742,103 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         return false;
     }
 
+    /// <summary>
+    /// Juice and cider (ColonyManager.Juice.cs), when the kitchen has nothing else to do: a cup for unhappy settlers,
+    /// a barrel for an empty rack, juice it carries into a rack or barrel, fruit it carries to the press, else it
+    /// fetches fruit while a rack or barrel has room.
+    /// </summary>
+    bool PlanJuice(Colony colony, CitizenRecord citizen, Building hut)
+    {
+        var m = manager!;
+        juicing = false;
+        if (!m.Config.CookPresses) return false;
+        workRange = 2.5f;
+        if (m.SettlersWantingDrink(colony).Count > 0 && m.DrinkSource(hut, IsUnreachable) is { } source)
+        {
+            work = Work.Pour;
+            SetStatus("pouring-drinks");
+            return GoWork(source.Pos);
+        }
+        var racks = m.BarrelRacks(hut).Where(r => !IsUnreachable(r.Pos)).ToList();
+        var barrels = m.JuiceBarrels(colony, hut).Where(b => !IsUnreachable(b.Pos)).ToList();
+        if (racks.Count == 0 && barrels.Count == 0) return false;
+        var pack = m.PackItems(citizen);
+        juicing = true;
+
+        // A rack with no barrel in it.
+        if (racks.FirstOrDefault(r => r.Inventory[0].Empty) is { } bare)
+        {
+            if (pack.Any(ColonyManager.IsEmptyBarrel))
+            {
+                work = Work.Rack;
+                SetStatus("juice-barrel");
+                return GoWork(bare.Pos);
+            }
+            if (!m.PackFull(citizen) && m.BrewSupplyChest(colony, hut, ColonyManager.IsEmptyBarrel, IsUnreachable) is { } barrelChest)
+            {
+                SetStatus("juice-barrel");
+                return FetchSupplies(barrelChest.Pos, ColonyManager.IsEmptyBarrel, 1);
+            }
+            m.EnsureCookRequest(colony, hut, "game:barrel", 1);
+        }
+        // Carrying juice: into a rack or a barrel.
+        foreach (var juice in pack.Where(m.IsLooseBrewLiquid))
+        {
+            if (racks.FirstOrDefault(r => m.RackRoom(r, juice) > 0.01f) is { } rack)
+            {
+                work = Work.Rack;
+                SetStatus("juice-pouring");
+                return GoWork(rack.Pos);
+            }
+            if (m.BarrelForLiquid(barrels, juice) is { } barrel)
+            {
+                work = Work.Brew;
+                SetStatus("juice-pouring");
+                return GoWork(barrel.Pos);
+            }
+        }
+        // Fruit to the press, while its juice has somewhere to go.
+        if (m.FruitPressOf(hut) is { } press && !IsUnreachable(press.Pos))
+        {
+            ItemMatch pressable = s => m.JuiceOf(s) is { } kind && m.JuiceRoom(colony, hut, kind.Liquid) >= 1f;
+            if (pack.Any(s => pressable(s)))
+            {
+                work = Work.Press;
+                SetStatus("pressing");
+                return GoWork(press.Pos);
+            }
+            if (!m.PackFull(citizen) && m.MayPressFruit(colony) && m.BrewSupplyChest(colony, hut, pressable, IsUnreachable) is { } fruitChest)
+            {
+                SetStatus("press-fetching");
+                return FetchSupplies(fruitChest.Pos, pressable, System.Math.Max(1, m.Config.CookPressBatch));
+            }
+        }
+        // Juice put down in a chest (the cook was called away): fetch it again.
+        ItemMatch loose = s => m.IsLooseBrewLiquid(s) && (racks.Any(r => m.RackRoom(r, s) > 0.01f) || m.BarrelForLiquid(barrels, s) != null);
+        if (!m.PackFull(citizen) && m.BrewSupplyChest(colony, hut, loose, IsUnreachable) is { } juiceChest)
+        {
+            SetStatus("juice-pouring");
+            return FetchSupplies(juiceChest.Pos, loose, 10000);
+        }
+        juicing = false;
+        return false;
+    }
+
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
     {
         var m = manager!;
+        switch (work)
+        {
+            case Work.Press:
+                if (m.PressFruit(colony, citizen, hut, target) <= 0) MarkUnreachable(target);
+                return;
+            case Work.Rack:
+                if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityContainer rack || !m.TendRack(colony, citizen, hut, rack)) MarkUnreachable(target);
+                return;
+            case Work.Pour:
+                if (entity.World.BlockAccessor.GetBlockEntity(target) is not { } drinks || m.PourDrinks(colony, citizen, hut, drinks) == 0) MarkUnreachable(target);
+                return;
+        }
         switch (work)
         {
             case Work.Serve:
