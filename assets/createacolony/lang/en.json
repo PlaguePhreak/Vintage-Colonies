@@ -4782,6 +4782,7 @@
 	"workstatus-roots-collect": "taking roasted roots off the fire",
 	"workstatus-roots-fetch": "fetching roots and firewood to roast",
 	"workstatus-roots-roast": "roasting roots, food is low",
+	"workstatus-roots-watch": "watching the roots roast",
 	"workstatus-roots-no-firewood": "food is low, but no fuel (firewood, peat, sticks or coal) to roast roots",
 	"workstatus-cutting-grass": "cutting grass for dry grass",
 	"activity-explorer-look": "Looking around",

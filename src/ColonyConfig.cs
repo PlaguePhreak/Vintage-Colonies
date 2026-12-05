@@ -1055,6 +1055,14 @@ public class ColonyConfig
     public float GathererFireEveningHours = 2f;
     /// <summary>Roots the Gatherer puts on the fire at once (0.215.4): the whole stack roasts together while she is out.</summary>
     public int GathererRoastBatch = 32;
+    /// <summary>Bug 24 (0.215.6): the longest the Gatherer stands by a batch of roots on the fire, in real minutes.</summary>
+    public float GathererWatchMinutes = 20f;
+    /// <summary>Bug 26 (0.215.6): with at least this many days of food, requested reed tops come before food.</summary>
+    public double CattailUrgentFoodDays = 1;
+    /// <summary>Bug 26: reeds this close to the Gatherer's Hut with tops to cut keep the gatherer from far trips.</summary>
+    public int ReedsNearBlocks = 100;
+    /// <summary>Bug 26: the farthest a gatherer goes from its hut while near reeds still have tops (0 = no cap).</summary>
+    public int FarTripCapBlocks = 300;
     /// <summary>Firewood the cook puts on the fire for a pot meal (0.213.22): a stew cooks longer than a grilled piece.</summary>
     public int CookMealFirewood = 8;
     /// <summary>The Smelter takes unburnt fuel off the fire pit after the last pour, the Blacksmith out of the forge once the ingots are hot (0.213.22).</summary>

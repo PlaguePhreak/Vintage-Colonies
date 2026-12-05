@@ -60,6 +60,15 @@ public partial class ColonyManager
     /// <summary>A root a gatherer roasts: one of the reeds' roots (cattail, papyrus, tule) that cooks on a fire pit.</summary>
     public bool IsCookableRoot(ItemStack stack) => IsReedRoot(stack) && IsGrillable(stack);
 
+    /// <summary>True when the reed still has its tops and an open request asks for them (bug 26).</summary>
+    bool TopsWanted(Colony colony, Block block)
+    {
+        if (block is not BlockReeds || block.Variant["state"] != "normal") return false;
+        var wanted = OpenRequestMatchers(colony);
+        return wanted.Count > 0 && ToolDrops(block, null).Concat(RequestSamples(block))
+            .Any(s => s.Collectible.Code.Path.EndsWith("tops") && wanted.Any(m => m(s)));
+    }
+
     static bool IsReedRoot(ItemStack stack) => stack.Collectible is ItemCattailRoot || stack.Collectible.Code.Path.EndsWith("root");
 
     /// <summary>
@@ -69,6 +78,8 @@ public partial class ColonyManager
     bool DigsRoots(Colony colony, BlockPos pos)
     {
         if (!Config.GathererDigsRoots || !foodLow.TryGetValue(colony.ColonyId, out var food) || !food.Low) return false;
+        // Bug 26 (0.215.6, Aaron): a reed whose tops a hut is waiting for is cut for them, not dug up.
+        if (TopsWanted(colony, sapi.World.BlockAccessor.GetBlock(pos))) return false;
         // About half of every patch stays (0.209.0, Aaron): a dug reed gives no more tops, so every other one is left.
         if (Config.GathererRootsKeepHalf && ((pos.X + pos.Z) & 1) != 0) return false;
         var ba = sapi.World.BlockAccessor;

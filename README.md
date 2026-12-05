@@ -12,6 +12,15 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Patch 0.215.6 (during Test 6.1)
+
+- Bug 28, hunter stood still while swinging: hunters and farmers now keep walking after the animal and keep facing it during the swing. The blow lands if it is in reach when the swing ends; if it gets more than 2 blocks out of reach the swing stops and the chase goes on. A hunter drawing a bow turns to follow the animal (gives up beyond 4 blocks out of range).
+- Bug 29, hunter ran from her prey: a Hunter hurt by an animal that is not a predator fights it, whether it is on her hunting list or not. She runs only from wolves, bears, hyenas, drifters and other monsters, or once under half health. No "keep away" spot is set when her prey hurts her, so the kill is still skinned.
+- Bug 30, hunter's knife and weapons: with no knife she fetches one from her hut, any other hut (the Craftsman's too), the Town Hall or the Warehouse; with none anywhere her hut asks the Craftsman for one. A spear, blade or bow under a fifth of its durability is swapped the same way for a fresh one, and her hut asks for a new weapon when there is none.
+- Bug 24, charred roots: after putting roots on the fire the Gatherer stays by it until the batch is done, taking each roasted root off as it is done, and puts on only the fuel that batch needs (also when fetching fuel). Gives up after 20 real minutes (config GathererWatchMinutes).
+- Bug 26, few cattails: with a day or more of food, requested reed tops (for binding and so on) come before food. While reeds within 100 blocks of the Gatherer's Hut still have tops she may cut, she does not go further than 300 blocks (configs CattailUrgentFoodDays, ReedsNearBlocks, FarTripCapBlocks). A reed whose tops are asked for is cut, not dug up for its root.
+- Bug 27, request churn: a hut's request (sticks, pine logs) no longer closes and opens again every 10 seconds. It closes only when that many more have come into the hut since it opened, so the worker fetches what another hut holds.
+
 ## Patch 0.215.5 (during Test 6.1)
 
 - Bug 25, soil for packed dirt never dug: the Gatherer takes requested things in request order (most urgent, then oldest), then nearest. Grass is cut first only when the dry grass was asked for first. Before, grass always won, so soil waited forever.

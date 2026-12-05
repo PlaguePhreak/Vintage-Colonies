@@ -121,6 +121,56 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>True when the worker can work on the target from where it stands, without walking.</summary>
     protected virtual bool CloseEnough() => entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5)) <= workRange + 0.5;
 
+    /// <summary>
+    /// An animal the work is aimed at (0.215.6, bug 28): while the blow or the draw goes on, the worker keeps
+    /// facing it, walks after it, and gives the swing up once it is CancelBeyond blocks out of reach.
+    /// </summary>
+    protected virtual Vintagestory.API.Common.Entities.Entity? MovingTarget => null;
+    /// <summary>Walks after the moving target while working (a swing); false stands to aim (a bow).</summary>
+    protected virtual bool FollowWhileWorking => true;
+    protected virtual float CancelBeyond => 2f;
+    bool workFollowing;
+    long followSetMs;
+
+    /// <summary>
+    /// Face the moving target and keep up with it mid-swing. False: it got away, the swing is given up.
+    /// </summary>
+    bool TrackMovingTarget()
+    {
+        if (MovingTarget is not { Alive: true } e) return true;
+        double dx = e.Pos.X - entity.Pos.X, dz = e.Pos.Z - entity.Pos.Z;
+        float yaw = (float)System.Math.Atan2(dx, dz);
+        entity.Pos.Yaw = yaw;
+        if (entity is EntityAgent agent) agent.BodyYaw = yaw;
+        double dist = entity.Pos.DistanceTo(e.Pos.XYZ);
+        if (dist > workRange + CancelBeyond) return false;
+        if (FollowWhileWorking && dist > workRange - 0.3)
+        {
+            long now = entity.World.ElapsedMilliseconds;
+            // The animal keeps moving: aim the walk at where it is now, once a second.
+            if (!workFollowing || now - followSetMs > 1000)
+            {
+                WalkTo(e.Pos.XYZ, System.Math.Max(0.8f, workRange - 0.5f));
+                followSetMs = now;
+            }
+            workFollowing = true;
+            KeepWalking();
+        }
+        else if (workFollowing)
+        {
+            StopWalking();
+            workFollowing = false;
+        }
+        return true;
+    }
+
+    void EndWorkFollowing()
+    {
+        if (!workFollowing) return;
+        StopWalking();
+        workFollowing = false;
+    }
+
     /// <summary>What a player would play for the current work.</summary>
     protected virtual string WorkAnimation(ItemSlot? hand) =>
         hand?.Itemstack?.Collectible.GetHeldTpHitAnimation(hand, entity) ?? "breakhand";
@@ -546,6 +596,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     {
         workTime = 0;
         triedBeside = false;
+        workFollowing = false;
         if (step != Step.Work && Colony is { } colony && Citizen is { } citizen) PutAwayHand(colony, citizen);
         bool crafting = step == Step.Work && craftRecipe != null;
         if (crafting)
@@ -640,6 +691,15 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                     else if (!pickingLoose) PrepareHand(colony, citizen);
                     workAnim = PlayShapeAnimation(pickingLoose ? "breakhand" : craftRecipe != null && Hand?.Itemstack == null ? "interactstatic" : WorkAnimation(Hand), "build");
                 }
+                if (!TrackMovingTarget())
+                {
+                    // Bug 28: it ran out of reach mid-swing; chase it again instead of finishing a blow at nothing.
+                    StopWorkAnimation();
+                    EndWorkFollowing();
+                    if (!Plan()) return false;
+                    BeginStep();
+                    return true;
+                }
                 workTime += dt;
                 // A skilled worker gets the same work done in less time (ColonyManager.Skills.cs).
                 float seconds = craftRecipe != null ? manager!.Config.HutRecipeSecondsPerCraft : pickingLoose ? 1f : WorkSeconds;
@@ -648,6 +708,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 if (craftRecipe == null && !pickingLoose && StrikeWork && !colony.FastCrafting)
                     factor = System.Math.Max(factor, 1f / (1f + System.Math.Max(0f, manager.Config.StrikeMaxSpeedup)));
                 if (workTime < seconds * factor) return true;
+                EndWorkFollowing();
                 if (pickingLoose)
                 {
                     pickingLoose = false;

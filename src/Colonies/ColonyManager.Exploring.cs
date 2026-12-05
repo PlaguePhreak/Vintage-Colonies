@@ -375,16 +375,19 @@ public partial class ColonyManager
         if (SoilWanted(colony)) NoteSoilPatch(colony, hut);
         if (SticksWanted(colony)) NoteLeafPatch(colony, hut, from);
         var order = GatherOrderNow(colony, hut);
-        BlockPos? best = null;
-        double bestDist = double.MaxValue;
-        int bestRank = int.MaxValue, bestSub = int.MaxValue;
+        // Bug 26 (0.215.6, Aaron): with a day or more of food, the reed tops asked for (for binding and the like)
+        // come before food; and while reeds within ReedsNearBlocks of the hut still have tops it may take, nothing
+        // further out than FarTripCapBlocks is gone for.
+        bool topsUrgent = FoodDays(colony) >= Config.CattailUrgentFoodDays;
+        var candidates = new List<(BlockPos Pos, int Rank, int Sub, double Dist, double FromHut, bool NearTops)>();
         foreach (var (pos, ready) in scanner.Found.ToList())
         {
             // Out of loaded land, what it is cannot be told: after everything else.
             int spotRank = order.Count, sub = 0;
+            string? kind = null;
             if (ba.GetChunkAtBlockPos(pos) != null)
             {
-                string? kind = Forage(colony, pos);
+                kind = Forage(colony, pos);
                 if (kind == null && !IsFruitBearer(ba.GetBlockEntity(pos)) && !IsWildCrop(ba.GetBlock(pos), pos))
                 {
                     scanner.Found.Remove(pos); // picked, broken, or never worth it
@@ -404,17 +407,29 @@ public partial class ColonyManager
                 if (Config.GatherRequestedFirst && kind is "loose" or "ore" && IsRequested(colony, ba.GetBlock(pos))) spotRank = -1;
                 // 0.215.5 (bug 25): among requested things, the earliest request's first, then the nearest.
                 if (kind != "fruit" && IsRequested(colony, ba.GetBlock(pos))) sub = RequestOrderOf(colony, RequestSamples(ba.GetBlock(pos)));
+                if (kind == "reed" && topsUrgent && TopsWanted(colony, ba.GetBlock(pos))) spotRank = -1;
             }
             else if (!ready) continue;
-            if (spotRank > bestRank || skip(pos) || !CanWorkAt(colony, pos)) continue;
-            double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
-            if (spotRank == bestRank && (sub > bestSub || (sub == bestSub && dist >= bestDist))) continue;
+            if (skip(pos) || !CanWorkAt(colony, pos)) continue;
+            double dx = pos.X - hut.HutPos.X, dz = pos.Z - hut.HutPos.Z;
+            double fromHut = System.Math.Sqrt(dx * dx + dz * dz);
+            bool nearTops = fromHut <= Config.ReedsNearBlocks && kind == "reed";
+            candidates.Add((pos.Copy(), spotRank, sub, pos.DistanceSqTo(from.X, from.Y, from.Z), fromHut, nearTops));
+        }
+        bool capFar = Config.FarTripCapBlocks > 0 && candidates.Any(c => c.NearTops);
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        int bestRank = int.MaxValue, bestSub = int.MaxValue;
+        foreach (var c in candidates.OrderBy(c => c.Rank).ThenBy(c => c.Sub).ThenBy(c => c.Dist))
+        {
+            if (capFar && c.FromHut > Config.FarTripCapBlocks) continue;
             // Nothing to stand on beside it but water (0.200.0): reeds out in a lake are left alone.
-            if (walker != null && ba.GetChunkAtBlockPos(pos) != null && !DryStandNear(walker, pos)) continue;
-            best = pos;
-            bestDist = dist;
-            bestRank = spotRank;
-            bestSub = sub;
+            if (walker != null && ba.GetChunkAtBlockPos(c.Pos) != null && !DryStandNear(walker, c.Pos)) continue;
+            best = c.Pos;
+            bestDist = c.Dist;
+            bestRank = c.Rank;
+            bestSub = c.Sub;
+            break;
         }
         rank = bestRank;
         return best;

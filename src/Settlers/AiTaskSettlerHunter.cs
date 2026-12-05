@@ -93,7 +93,14 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
 
     bool HasProperMelee(CitizenRecord citizen) => Carried(citizen).Any(s => ColonyManager.IsWeapon(s) && !ColonyManager.IsKnife(s));
     static bool ProperMelee(ItemStack? s) => s != null && ColonyManager.IsWeapon(s) && !ColonyManager.IsKnife(s);
-    long nextWeaponAskMs;
+    long nextWeaponAskMs, nextWornCheckMs, nextKnifeLookMs;
+    /// <summary>A weapon with at least a fifth of its durability left (bug 30), or one that does not wear.</summary>
+    static bool Fresh(ItemStack? s)
+    {
+        if (s == null) return false;
+        int max = s.Collectible.GetMaxDurability(s);
+        return max <= 0 || s.Collectible.GetRemainingDurability(s) >= max * 0.2f;
+    }
     protected override bool WorkNeedsTool => deliverTo == 0 && trapMode == TrapMode.None;
     // With traps to look after, a hunter works without a weapon (0.208.0): it only hunts once it has one.
     protected override bool NeedsTool => !(Colony is { } c && Citizen is { } me && !HasWeapon(me) && manager!.TrapAtHand(c));
@@ -220,7 +227,7 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         // A trapper with no weapon yet (0.208.0) does not chase animals bare-handed; the hut asks for a weapon meanwhile.
         if (!HasWeapon(citizen))
         {
-            var weaponChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && IsToolStack(s.Itemstack))) ?? m.SpareToolChest(colony, s => IsToolStack(s));
+            var weaponChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && IsToolStack(s.Itemstack))) ?? m.SpareToolChest(colony, s => IsToolStack(s), hut);
             if (weaponChest != null) return FetchSupplies(weaponChest.Pos, s => IsToolStack(s), 1);
             RequestTool(colony, hut);
             SetStatus("hunter-traps");
@@ -231,13 +238,32 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (!HasProperMelee(citizen) && now >= nextWeaponAskMs)
         {
             nextWeaponAskMs = now + 60_000;
-            var spearChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ProperMelee(s.Itemstack))) ?? m.SpareToolChest(colony, s => ProperMelee(s));
+            var spearChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ProperMelee(s.Itemstack))) ?? m.SpareToolChest(colony, s => ProperMelee(s), hut);
             if (spearChest != null && !IsUnreachable(spearChest.Pos) && !m.PackFull(citizen))
             {
                 m.Diary(citizen, "went for a spear or blade: had only a knife to fight with");
                 return FetchSupplies(spearChest.Pos, s => ProperMelee(s), 1);
             }
             RequestTool(colony, hut);
+        }
+        // Bug 30 (0.215.6, Aaron): a weapon under a fifth of its durability is swapped for a fresh one from its own hut,
+        // the Craftsman's Hut, any other hut, the Town Hall or the Warehouse; the hut asks the Craftsman when there is none.
+        if (now >= nextWornCheckMs)
+        {
+            nextWornCheckMs = now + 60_000;
+            bool wornMelee = HasProperMelee(citizen) && !Carried(citizen).Any(s => ProperMelee(s) && Fresh(s));
+            bool wornBow = Carried(citizen).Any(ColonyManager.IsRangedWeapon) && !Carried(citizen).Any(s => ColonyManager.IsRangedWeapon(s) && Fresh(s));
+            if (wornMelee || wornBow)
+            {
+                ItemMatch fresh = wornMelee ? s => ProperMelee(s) && Fresh(s) : s => ColonyManager.IsRangedWeapon(s) && Fresh(s);
+                var freshChest = storage.FirstOrDefault(c => c.Inventory.Any(sl => !sl.Empty && fresh(sl.Itemstack))) ?? m.SpareToolChest(colony, fresh, hut);
+                if (freshChest != null && !IsUnreachable(freshChest.Pos) && !m.PackFull(citizen))
+                {
+                    m.Diary(citizen, "went for a new " + (wornMelee ? "spear or blade" : "bow") + ": the one it has is nearly worn out");
+                    return FetchSupplies(freshChest.Pos, fresh, 1);
+                }
+                if (wornMelee) RequestTool(colony, hut);
+            }
         }
         pickingUp = false;
         deliverTo = 0;
@@ -259,9 +285,19 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             SetStatus("hunter-to-butcher");
             return GoWork(reachable ? drop!.Value.Chest.Pos : storage[0].Pos);
         }
-        if (!knife && !forButcher && storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsKnife(s.Itemstack))) is { } knifeChest)
+        // A knife to skin with (bug 30, 0.215.6): from its own hut, else the Craftsman's Hut, any other hut, the Town
+        // Hall or the Warehouse; with none anywhere the hut asks the Craftsman for one.
+        if (!knife && !forButcher && now >= nextKnifeLookMs)
         {
-            return FetchSupplies(knifeChest.Pos, s => ColonyManager.IsKnife(s), 1);
+            nextKnifeLookMs = now + 30_000;
+            var knifeChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsKnife(s.Itemstack)))
+                ?? m.SpareToolChest(colony, s => ColonyManager.IsKnife(s), hut);
+            if (knifeChest != null && !IsUnreachable(knifeChest.Pos) && !m.PackFull(citizen))
+            {
+                if (!storage.Contains(knifeChest)) m.Diary(citizen, "went for a knife to skin with");
+                return FetchSupplies(knifeChest.Pos, s => ColonyManager.IsKnife(s), 1);
+            }
+            if (knifeChest == null) m.EnsureToolRequest(colony, hut, hut, new ColonyManager.ToolNeed(EnumTool.Knife, 0));
         }
         // An animal eating the crops first: the farmer called for it.
         bool onPest = preyId != 0 && entity.World.GetEntityById(preyId) is { } current && m.IsCropPest(colony, current) && !LetGo(preyId);
@@ -309,7 +345,8 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         if (m.FleeingFrom(entity) is { Alive: true } attacker && attacker.EntityId != preyId)
         {
             letGo.Remove(attacker.EntityId);
-            if (m.IsPrey(colony, hut, attacker))
+            // Bug 29 (0.215.6): any animal that is not a predator is fought back, on the hunt list or not.
+            if (m.IsPrey(colony, hut, attacker) || m.HunterStandsGround(citizen, entity, attacker))
             {
                 preyId = attacker.EntityId;
                 chaseStartMs = now;
@@ -366,7 +403,8 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
             chaseStartMs = now;
             group = true;
         }
-        if (!group && (prey == null || !(m.IsPrey(colony, hut, prey) || m.IsCropPest(colony, prey)) || LetGo(preyId)))
+        bool fightingBack = prey != null && m.FleeingFrom(entity) is { } hurtBy && hurtBy.EntityId == prey.EntityId && m.HunterStandsGround(citizen, entity, prey);
+        if (!group && !fightingBack && (prey == null || !(m.IsPrey(colony, hut, prey) || m.IsCropPest(colony, prey)) || LetGo(preyId)))
         {
             prey = m.FindPrey(colony, hut, entity.Pos.XYZ, LetGo, roam);
             if (prey == null && roam == 0 && m.Config.HunterFarTrips && m.PredatorLeftToGuards(hut, entity.Pos.XYZ) == null)
@@ -432,6 +470,12 @@ public class AiTaskSettlerHunter : AiTaskSettlerWorker
         // A shot needs a clear line too: with something in the way the hunter keeps walking closer.
         ? entity.Pos.DistanceTo(e.Pos.XYZ) <= workRange + 0.5 && (!Shooting || manager!.ClearShot(entity, e))
         : base.CloseEnough();
+
+    // Bug 28 (0.215.6): the hunter keeps after the animal while it swings, and faces it while drawing a bow.
+    protected override Vintagestory.API.Common.Entities.Entity? MovingTarget => trapMode == TrapMode.None && deliverTo == 0 && !travelling && !breaking
+        && !collecting && !pickingUp && !skinning && preyId != 0 ? entity.World.GetEntityById(preyId) : null;
+    protected override bool FollowWhileWorking => !Shooting;
+    protected override float CancelBeyond => Shooting ? 4f : 2f;
 
     protected override string WorkAnimation(ItemSlot? hand) => Shooting && hand?.Itemstack is { } aimed && ColonyManager.IsRangedWeapon(aimed) ? ColonyManager.AimAnimation(aimed)
         : breaking || collecting || trapMode != TrapMode.None || travelling || deliverTo != 0 || pickingUp ? "interactstatic" : skinning ? "knifecut" : base.WorkAnimation(hand);

@@ -477,13 +477,24 @@ public partial class ColonyManager
     /// the hut's storage already holds as many as it still asks for. Things the worker brought home himself or a
     /// player put in left the request open (5 sticks asked for with 35 in the hut).
     /// </summary>
+    /// <summary>What the hut held of a request's thing (and how many had been delivered) when the request was first seen (bug 27).</summary>
+    readonly Dictionary<(string Colony, int Request), (int Have, int Delivered)> tidyBaseline = new();
+
     void TidyHutRequests(Colony colony)
     {
+        if (tidyBaseline.Count > 5000) tidyBaseline.Clear();
         foreach (var request in colony.Requests.Where(r => r.RequestedBy.StartsWith("building:") && r.LeasedByCitizenId == 0 && r.Remaining > 0).ToList())
         {
             if (ParseToolCode(request.ItemCode) != null || RequestHut(colony, request) is not { } hut) continue;
             if (hut.Type == BuildingTypes.Builder || !IsWorkerHut(hut.Type) || RequestTag(hut) != request.RequestedBy) continue;
-            if (CountItems(HutStorage(colony, hut).ToList(), Matcher(request.ItemCode)) >= request.Remaining)
+            int have = CountItems(HutStorage(colony, hut).ToList(), Matcher(request.ItemCode));
+            // 0.215.6 (test 6.1, bug 27): a request is for what the hut lacks on top of what it already holds (the
+            // Craftsman asked for 5 more sticks with 25 in the hut for a 30-stick plan). It closes only once that much
+            // more has come in since it was opened, by hand or from the worker; before, it closed at once and opened
+            // again every 10 seconds, and the worker never fetched the sticks lying in the Gatherer's Hut.
+            var key = (colony.ColonyId, request.RequestId);
+            if (!tidyBaseline.TryGetValue(key, out var start)) tidyBaseline[key] = start = (have, request.Delivered);
+            if (have - start.Have >= request.Remaining + (request.Delivered - start.Delivered))
                 CancelRequest(colony, request, "the hut already has it in its storage");
             // 0.215.0 (test 6, bug 7): a hut never asks for what it makes itself (older saves have such requests).
             else if (request.Delivered == 0 && OwnMakeFor(colony, hut, Matcher(request.ItemCode)) is { } own && IsOwnRecipeInput(colony, hut, own))
