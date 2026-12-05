@@ -276,6 +276,33 @@ public partial class ColonyManager
         return best.Pos;
     }
 
+    /// <summary>
+    /// A free hive spot of the Apiary's own design (0.213.31, Aaron's "Beehive marker"): the block on top of a marker,
+    /// when it is open, stands on solid ground and holds no hive. The nearest to a place comes first; with a reach,
+    /// only spots that close to it sideways. Null when the design has none free.
+    /// </summary>
+    public BlockPos? DesignHiveSpot(Colony colony, Building hut, BlockPos? near = null, int reach = 0)
+    {
+        if (hut.Level < 1 || Blueprints.Get(hut, hut.Level)?.HiveSpots is not { Count: > 0 } spots) return null;
+        var ba = sapi.World.BlockAccessor;
+        var from = near ?? hut.HutPos;
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        foreach (var (dx, dy, dz) in spots)
+        {
+            var pos = StepPos(hut, new BuildStep(dx, dy, dz, 0)).UpCopy();
+            if (reach > 0 && Math.Max(Math.Abs(pos.X - from.X), Math.Abs(pos.Z - from.Z)) > reach) continue;
+            var here = ba.GetBlock(pos);
+            if (here.Id != 0 && (here.Replaceable < 6000 || here.IsLiquid())) continue;
+            var below = ba.GetBlock(pos.DownCopy());
+            if (below.Id == 0 || !below.SideSolid[BlockFacing.UP.Index]) continue;
+            if (HiveWithin(pos, 0)) continue;
+            double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
+            if (dist < bestDist) { best = pos; bestDist = dist; }
+        }
+        return best;
+    }
+
     /// <summary>True when a skep, wild hive or ceramic hive is within this many blocks of the spot.</summary>
     bool HiveWithin(BlockPos pos, int r)
     {

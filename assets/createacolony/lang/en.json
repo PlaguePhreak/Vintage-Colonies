@@ -1075,6 +1075,8 @@
 	"blockdesc-waypoint-mine": "For blueprints. Put it in a Miner's Hut blueprint on the ground where the middle of the mine shaft starts. The builder skips it.",
 	"block-waypoint-front": "Front of build marker",
 	"block-waypoint-ground": "Ground floor marker",
+	"block-waypoint-beehive": "Beehive marker",
+	"blockdesc-waypoint-beehive": "For blueprints. Yellow top. Put it in the ground of an Apiary build, in place of the ground block a hive should stand on. Use one for each hive. Leave the block above it empty. The builder leaves that ground alone, and the Beekeeper sets hives on top of these spots first.",
 	"block-waypoint-garden": "Garden marker",
 	"blockdesc-waypoint-garden": "For blueprints. Green top. Put it in the ground of a home's fenced garden, in place of each ground block of the garden. The builder leaves that ground alone. The family that lives there chooses what to do with it: crops, berry bushes, hens, a wood yard or herbs.",
 	"garden-line": "Garden: {0} ({1} plots)",

@@ -71,7 +71,8 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                 SetStatus("beekeeper-brood");
                 return GoWork(brood.Pos);
             }
-            if (m.SkepSpot(colony, hut.HutPos, 2, System.Math.Max(3, radius - 1), 4, 4) is { } spot && !IsUnreachable(spot))
+            // The hive spots of the design first (0.213.31, Beehive markers), then anywhere fitting near the hut.
+            if ((m.DesignHiveSpot(colony, hut) ?? m.SkepSpot(colony, hut.HutPos, 2, System.Math.Max(3, radius - 1), 4, 4)) is { } spot && !IsUnreachable(spot))
             {
                 work = Work.Place;
                 SetStatus("beekeeper-placing");
@@ -150,7 +151,7 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                     needsSkep = true;
                     break;
                 }
-                if (m.SkepSpot(colony, hive.Pos, 2, 5, 3, 2) is { } spot && !IsUnreachable(spot))
+                if ((m.DesignHiveSpot(colony, hut, hive.Pos, 7) ?? m.SkepSpot(colony, hive.Pos, 2, 5, 3, 2)) is { } spot && !IsUnreachable(spot))
                 {
                     work = Work.SetSwarm;
                     SetStatus("beekeeper-swarm");

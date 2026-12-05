@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Beehive marker (0.213.31)
+
+Not tested in game yet.
+
+- New block for blueprints: **Beehive marker** (yellow top), in the Vintage Colonies creative tab with the other markers.
+- Put it in the ground of an Apiary build, in place of the ground block a hive should stand on. One marker for each hive. Leave the block above it empty.
+- The builder leaves that ground alone. The Beekeeper sets its hives on top of these spots first, and only looks for other spots near the hut when all of them are taken.
+- It works in the Apiary's own design only.
+- Includes 0.213.30: the Blacksmith uses the forge and anvil of its design first.
+
 ## The Blacksmith uses the forge and anvil of the design (0.213.30)
 
 Not tested in game yet.
