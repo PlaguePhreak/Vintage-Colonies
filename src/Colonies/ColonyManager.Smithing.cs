@@ -327,6 +327,12 @@ public partial class ColonyManager
             made = kind.Assembly.Output!.ResolvedItemStack!.Clone();
             finished = true;
         }
+        // No handle in the pack: a stick from any storage will do (0.213.19), else heads piled up unfinished.
+        else if (kind.Assembly != null && OnAStick(colony, hut, smith, made) is { } onStick)
+        {
+            made = onStick;
+            finished = true;
+        }
         int count = made.StackSize;
         // A head without its handle stays with the smith as before; a finished thing goes to the hut storage (0.209.0, bug 182).
         if (!finished) AddToPack(colony, smith, made, toolBar: false);
@@ -335,6 +341,10 @@ public partial class ColonyManager
         ForgetCastWants(colony);
         return true;
     }
+
+    /// <summary>True for a piece off the anvil that still waits for its handle (a pickaxe head, a saw blade).</summary>
+    public bool IsUnfinishedPiece(Colony colony, Building hut, ItemStack s) =>
+        s.Item != null && SmithKindsFor(colony, hut.Type).Any(k => k.Assembly != null && k.Piece.Collectible.Code.Equals(s.Collectible.Code));
 
     /// <summary>
     /// At a Blacksmith's, Armourer's or Weaponsmith's hut ingots, handles and forge fuel stay, and at an
@@ -345,7 +355,7 @@ public partial class ColonyManager
         var kinds = SmithKindsFor(colony, hut.Type);
         var recipeInputs = HasHutRecipes(hut.Type) ? HutRecipeInputs(colony, hut) : _ => false;
         bool armourer = hut.Type == BuildingTypes.Armourer;
-        return s => !IsIngot(s) && !IsBloom(s) && !IsForgeFuel(s) && !IsBrokenToolPiece(s) && !(Config.RepairTools && s.Collectible.Code.Path.StartsWith("metalbit-")) && !kinds.Any(k => k.IsHandle(s)) && !recipeInputs(s)
+        return s => !IsIngot(s) && !IsBloom(s) && !IsForgeFuel(s) && !IsBrokenToolPiece(s) && !IsUnfinishedPiece(colony, hut, s) && !(Config.RepairTools && s.Collectible.Code.Path.StartsWith("metalbit-")) && !kinds.Any(k => k.IsHandle(s)) && !recipeInputs(s)
             && !(armourer && (ArmourerMendLeft(s) > 1 - Config.ArmourerMendBelow || IsArmourPart(s)));
     }
 

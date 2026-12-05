@@ -366,13 +366,14 @@ public partial class ColonyManager
     /// A cast head left in the Smelter's Hut or the smelter's pack (no stick at the time) goes on a stick now (0.212.9).
     /// Checked every 20 seconds; true when a tool was made.
     /// </summary>
-    public bool FinishHeads(Colony colony, Building hut, CitizenRecord smelter)
+    public bool FinishHeads(Colony colony, Building hut, CitizenRecord smelter, ItemMatch? pieces = null)
     {
         long now = sapi.World.ElapsedMilliseconds;
         if (headsChecked.TryGetValue(hut.BuildingId, out long last) && now - last < 20_000) return false;
         headsChecked[hut.BuildingId] = now;
         var stores = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
-        ItemMatch isHead = s => s.Item != null && s.Collectible.Tool == null && s.Collectible.FirstCodePart().EndsWith("head");
+        // A Blacksmith names its own pieces (0.213.19): a saw blade is no "head" by name but goes on a stick too.
+        ItemMatch isHead = pieces ?? (s => s.Item != null && s.Collectible.Tool == null && s.Collectible.FirstCodePart().EndsWith("head"));
         var head = TakeFromPack(colony, smelter, isHead, 1) ?? TakeItems(stores, isHead, 1);
         if (head == null) return false;
         var tool = OnAStick(colony, hut, smelter, head);
@@ -382,8 +383,12 @@ public partial class ColonyManager
             return false;
         }
         PutBack(stores, tool);
-        AddStat(hut, "cast:" + tool.Collectible.Code.Path);
-        LogEvent(colony, "event-smelter-cast", smelter.Name, tool.GetName());
+        if (pieces != null) ForgetCastWants(colony);
+        else
+        {
+            AddStat(hut, "cast:" + tool.Collectible.Code.Path);
+            LogEvent(colony, "event-smelter-cast", smelter.Name, tool.GetName());
+        }
         MarkDirty(colony);
         return true;
     }

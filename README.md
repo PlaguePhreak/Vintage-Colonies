@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Blacksmith finishes heads and blades that had no handle (0.213.19)
+
+Not tested in game yet. Found in a read-through of the code, not in game.
+
+- When the Blacksmith had no stick, a smithed head or blade (a pickaxe head, a saw blade) was left as it was and never became a tool. Now it takes a stick from any storage when it finishes the piece, and every 20 seconds it checks its pack and hut for unfinished pieces and puts them on a stick. It asks for sticks when there are none.
+- Unfinished heads and blades stay in the Blacksmith's Hut instead of being carried to the Warehouse.
+
 ## A repair with an ingot gives the spare bits back (0.213.18)
 
 Not tested in game yet.

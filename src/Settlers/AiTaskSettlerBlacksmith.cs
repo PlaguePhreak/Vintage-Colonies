@@ -95,6 +95,9 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         pending = null;
         strikes = 0;
 
+        // Heads and blades made earlier without a handle are finished once a stick is to be had (0.213.19).
+        m.FinishHeads(colony, hut, citizen, s => m.IsUnfinishedPiece(colony, hut, s));
+
         if (PlanRepair(colony, citizen, hut, storage, anvil) is { } repairing) return repairing;
 
         var wanted = m.WantedSmithing(colony, hut, citizen, anvil.OwnMetalTier);
