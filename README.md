@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Mash for the animals and a home with a garden (0.213.12)
+
+Not tested in game yet.
+
+- Herders and families with home hens put pressed mash in the troughs before grain or any other feed, so grain is kept for people (config FeedFirst).
+- Default Test1: Residence level 1 is Aaron's new export with 16 Garden markers in the fenced garden.
+
 ## Juice and cider at the Cook's Hut (0.213.11)
 
 Not tested in game yet.
