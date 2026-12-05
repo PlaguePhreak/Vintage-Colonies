@@ -86,6 +86,30 @@ public partial class ColonyManager
 
     readonly Dictionary<string, (long Ms, List<ItemMatch> Matchers)> requestMatchers = new();
 
+    /// <summary>
+    /// 0.215.5 (test 6.1, bug 25): the place on the request list (RequestsInOrder: most urgent, then oldest) of the
+    /// first open request one of these things fills; int.MaxValue when none does. Among requested things a gatherer
+    /// takes the earliest request's first, so soil asked for hours ago no longer waits behind grass asked for later.
+    /// </summary>
+    public int RequestOrderOf(Colony colony, IEnumerable<ItemStack> samples)
+    {
+        long now = sapi.World.ElapsedMilliseconds;
+        if (!requestOrder.TryGetValue(colony.ColonyId, out var cached) || now - cached.Ms >= 5000)
+        {
+            var list = RequestsInOrder(colony).Where(r => r.Remaining > 0).Select(r => Matcher(r.ItemCode)).ToList();
+            requestOrder[colony.ColonyId] = cached = (now, list);
+        }
+        var all = samples.ToList();
+        for (int i = 0; i < cached.Matchers.Count; i++)
+            if (all.Any(s => cached.Matchers[i](s))) return i;
+        return int.MaxValue;
+    }
+
+    /// <summary>RequestOrderOf for what the block at a spot is and drops.</summary>
+    public int RequestOrderAt(Colony colony, BlockPos pos) => RequestOrderOf(colony, RequestSamples(sapi.World.BlockAccessor.GetBlock(pos)));
+
+    readonly Dictionary<string, (long Ms, List<ItemMatch> Matchers)> requestOrder = new();
+
     /// <summary>The block and what it drops, by block id.</summary>
     List<ItemStack> RequestSamples(Block block)
     {

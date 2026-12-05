@@ -216,7 +216,11 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         bool knife = HasKnife(citizen);
         var spot = lookOnly ? null : manager!.NextForage(colony, hut, entity.Pos.XYZ, Skip, knife, out rank, entity);
         // Dry grass the colony is waiting for is one of its requests: it goes where requests are on the collecting order.
-        bool grassFirst = spot == null || manager.GatherOrderNow(colony, hut).IndexOf(ColonyManager.GatherRequests) <= rank;
+        // 0.215.5 (test 6.1, bug 25): with other requested things about too, grass only when the dry grass was asked for
+        // first. Before, grass always won, and the soil for the Builder's packed dirt was never dug.
+        int requestsAt = manager.GatherOrderNow(colony, hut).IndexOf(ColonyManager.GatherRequests);
+        bool grassFirst = spot == null || requestsAt < rank
+            || (requestsAt == rank && manager.GrassRequestOrder(colony) <= manager.RequestOrderAt(colony, spot));
         if (!lookOnly && grassFirst && manager!.GrassShort(colony) > 0 && !knife)
         {
             // Cutting grass takes a knife: the colony's starting kit has one (0.201.0), else ask for one, and pick other things meanwhile.

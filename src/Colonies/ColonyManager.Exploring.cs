@@ -377,11 +377,11 @@ public partial class ColonyManager
         var order = GatherOrderNow(colony, hut);
         BlockPos? best = null;
         double bestDist = double.MaxValue;
-        int bestRank = int.MaxValue;
+        int bestRank = int.MaxValue, bestSub = int.MaxValue;
         foreach (var (pos, ready) in scanner.Found.ToList())
         {
             // Out of loaded land, what it is cannot be told: after everything else.
-            int spotRank = order.Count;
+            int spotRank = order.Count, sub = 0;
             if (ba.GetChunkAtBlockPos(pos) != null)
             {
                 string? kind = Forage(colony, pos);
@@ -402,16 +402,19 @@ public partial class ColonyManager
                 // What a request asks for comes before the collecting order (0.214.0, test 5 bug 11: copper bits were
                 // marked but not fetched while the Smelter waited for copper).
                 if (Config.GatherRequestedFirst && kind is "loose" or "ore" && IsRequested(colony, ba.GetBlock(pos))) spotRank = -1;
+                // 0.215.5 (bug 25): among requested things, the earliest request's first, then the nearest.
+                if (kind != "fruit" && IsRequested(colony, ba.GetBlock(pos))) sub = RequestOrderOf(colony, RequestSamples(ba.GetBlock(pos)));
             }
             else if (!ready) continue;
             if (spotRank > bestRank || skip(pos) || !CanWorkAt(colony, pos)) continue;
             double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
-            if (spotRank == bestRank && dist >= bestDist) continue;
+            if (spotRank == bestRank && (sub > bestSub || (sub == bestSub && dist >= bestDist))) continue;
             // Nothing to stand on beside it but water (0.200.0): reeds out in a lake are left alone.
             if (walker != null && ba.GetChunkAtBlockPos(pos) != null && !DryStandNear(walker, pos)) continue;
             best = pos;
             bestDist = dist;
             bestRank = spotRank;
+            bestSub = sub;
         }
         rank = bestRank;
         return best;

@@ -360,9 +360,10 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             {
                 if (r.Station != null) continue;
                 var codes = r.Inputs.Select(i => (Code: m.CodeInWarehouse(colony, s => i.Part.SatisfiesAsIngredient(s, false)), i.Quantity,
-                    Own: m.HutMakesItself(colony, hut, s => i.Part.SatisfiesAsIngredient(s, false)))).ToList();
+                    Own: m.HutMakesItself(colony, hut, s => i.Part.SatisfiesAsIngredient(s, false)), i.Part)).ToList();
                 if (codes.Any(c => c.Code == null && !c.Own)) continue;
-                foreach (var (code, quantity, own) in codes) if (!own && code != null) m.EnsureCraftRequest(colony, hut, code, quantity * batches);
+                foreach (var (code, quantity, own, part) in codes)
+                    if (!own && code != null && !m.HutAlreadyAsks(colony, hut, part)) m.EnsureCraftRequest(colony, hut, code, quantity * batches);
                 asked = true;
                 break;
             }
@@ -378,7 +379,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                     // 0.215.2 (test 6.1, bug 23): a part of any type (the packed dirt recipe takes any soil, game:soil-*) is
                     // asked for by its wildcard; before, it was never asked for, so no soil came and no packed dirt was made.
                     string? code = m.CodeInWarehouse(colony, fits) ?? part.Code?.ToString();
-                    if (code != null && !m.HutMakesItself(colony, hut, fits, code)) m.EnsureCraftRequest(colony, hut, code, need);
+                    if (code != null && !m.HutMakesItself(colony, hut, fits, code) && !m.HutAlreadyAsks(colony, hut, part)) m.EnsureCraftRequest(colony, hut, code, need);
                 }
             }
         }

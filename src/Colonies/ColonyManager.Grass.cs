@@ -21,6 +21,10 @@ public partial class ColonyManager
     static readonly AssetLocation DryGrassCode = new("game:drygrass");
 
     /// <summary>How much more dry grass the colony needs than it has, 0 when none; worked out at most every 5 seconds.</summary>
+    /// <summary>RequestOrderOf for dry grass (0.215.5): int.MaxValue when no open request asks for it.</summary>
+    public int GrassRequestOrder(Colony colony) =>
+        sapi.World.GetItem(DryGrassCode) is { } dry ? RequestOrderOf(colony, new[] { new ItemStack(dry) }) : int.MaxValue;
+
     public int GrassShort(Colony colony)
     {
         if (!Config.GathererCutsGrass) return 0;

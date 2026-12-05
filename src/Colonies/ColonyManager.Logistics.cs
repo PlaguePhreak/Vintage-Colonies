@@ -417,7 +417,8 @@ public partial class ColonyManager
                 if (SoonestToSpoil(warehouse, match) is { } chest && TakeableFor(colony, request, warehouse, match) > 0) return (request, chest, match, false);
             }
             if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare
-                && TakeableFor(colony, request, new[] { spare.Chest }, spare.Spare) > 0) return (request, spare.Chest, spare.Spare, true);
+                && TakeableFor(colony, request, new[] { spare.Chest }, spare.Spare) >= Math.Max(1, Math.Min(request.Remaining, Config.WorkerFetchFromHutMin)))
+                return (request, spare.Chest, spare.Spare, true);
             if (now - since >= 2) LogWhyWaiting(colony, request, hut);
         }
         return null;

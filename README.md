@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Patch 0.215.5 (during Test 6.1)
+
+- Bug 25, soil for packed dirt never dug: the Gatherer takes requested things in request order (most urgent, then oldest), then nearest. Grass is cut first only when the dry grass was asked for first. Before, grass always won, so soil waited forever.
+- A hut no longer asks twice for one recipe part (30 soil by game:soil-* and 30 more by game:soil-low-none).
+- A worker walks to another hut for its request only when that hut can spare 8 or all it still needs (config WorkerFetchFromHutMin). Before, the Craftsman walked over for 1 soil at a time.
+
 ## Patch 0.215.4 (during Test 6.1)
 
 - Craftsman knapping no longer stops with chips left: chips shut in by the head's shape (6 in the middle of the flint arrowhead) are knocked off last. A stone left half done on the ground is finished after the restart.

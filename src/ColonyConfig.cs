@@ -2060,6 +2060,11 @@ public class ColonyConfig
     /// (0.209.0, Aaron): straight away while the colony has no Courier.
     /// </summary>
     public bool WorkersFetchFromHuts = true;
+    /// <summary>
+    /// 0.215.5 (test 6.1, bug 25): a worker walks to another hut for its request only when that hut can spare this
+    /// many, or all the request still needs. Before, the Craftsman walked to the Gatherer's Hut for 1 soil at a time.
+    /// </summary>
+    public int WorkerFetchFromHutMin = 8;
     /// <summary>With a Courier in the colony, a worker still goes to another hut himself after waiting this many game hours (0.209.0).</summary>
     public double WorkerFetchesFromHutsHours = 24;
     /// <summary>
