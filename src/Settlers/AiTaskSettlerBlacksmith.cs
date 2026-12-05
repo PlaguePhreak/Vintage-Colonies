@@ -84,7 +84,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
 
         // The piece being made, if the ingots for it are on hand.
         if (kind != null && m.PackCount(citizen, kind.IsIngot) >= kind.Ingots && kind.Tier <= anvil.OwnMetalTier
-            && m.CraftWant(colony, hut, kind.Key) > m.SmithStock(colony, hut, kind, citizen))
+            && m.SmithStillWanted(colony, hut, kind, citizen, anvil.OwnMetalTier))
         {
             var hot = m.PackItems(citizen).FirstOrDefault(kind.IsIngot);
             if (hot != null && ColonyManager.IsWorkable(hot)) return Go(Work.Smith, anvil.Pos, "smith-hammering");
@@ -144,7 +144,8 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                 return FetchSupplies(chest.Pos, want.IsIngot, want.Ingots - have);
             }
             // Blooms are asked for even when the warehouse has none: the smelter makes them in the bloomery.
-            if (want.FromBloom || m.CodeInWarehouse(colony, want.IsIngot) != null)
+            // The ingots for a tool the colony needs are asked for too (0.213.16): the Smelter pours them.
+            if (want.FromBloom || m.CodeInWarehouse(colony, want.IsIngot) != null || m.BlacksmithWorks(colony) && want.Sample.Collectible.Tool != null)
             {
                 m.EnsureCraftRequest(colony, hut, want.Ingot.ToString(), want.Ingots - have);
                 pending = want;

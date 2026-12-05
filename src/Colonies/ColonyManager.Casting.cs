@@ -43,7 +43,47 @@ public partial class ColonyManager
     /// True when the colony should cast this tool: it is on config SmelterCasts and the colony has no metal one (nor a
     /// head waiting for its stick). An anvil is wanted while no Blacksmith's Hut has one by it and none is stored.
     /// </summary>
-    public bool CastWanted(Colony colony, string type)
+    public bool CastWanted(Colony colony, string type) =>
+        // Once a Blacksmith works (hut with a worker, a forge and an anvil) tools are smithed, not cast (0.213.16,
+        // Aaron): the Smelter still casts the hammer and the anvil, and goes back to molds when the Blacksmith stops.
+        ToolWanted(colony, type) && (type is "hammer" or "anvil" || !BlacksmithWorks(colony));
+
+    /// <summary>True when a Blacksmith's Hut has a living worker, a forge and an anvil (config SmithReplacesCasting).</summary>
+    public bool BlacksmithWorks(Colony colony) => Config.SmithReplacesCasting && WorkingSmithy(colony) != null;
+
+    Building? WorkingSmithy(Colony colony) => colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Blacksmith && !b.Removing
+        && colony.Citizens.Any(c => c.Alive && !c.Visitor && c.JobCode == Jobs.Blacksmith && c.WorkplacePos != null && c.WorkplacePos.Equals(b.HutPos))
+        && SmithForge(b) != null && AllNear<BlockEntityAnvil>(b.HutPos, Config.BlacksmithRadius).Count > 0);
+
+    /// <summary>A tool was made: what the colony wants is worked out afresh.</summary>
+    public void ForgetCastWants(Colony colony)
+    {
+        foreach (var key in castWanted.Keys.Where(k => k.Colony == colony.ColonyId).ToList()) castWanted.Remove(key);
+    }
+
+    /// <summary>
+    /// The tools a working Blacksmith makes without being told (0.213.16): one of every tool the Smelter would have
+    /// cast, in the best metal the colony has the ingots for that the anvil can work, copper when it has none.
+    /// </summary>
+    public List<SmithKind> AutoSmithing(Colony colony, Building hut, int anvilTier)
+    {
+        var made = new List<SmithKind>();
+        if (hut.Type != BuildingTypes.Blacksmith || !BlacksmithWorks(colony)) return made;
+        var stores = ColonyStores(colony).ToList();
+        var kinds = SmithKindsFor(colony, hut.Type).Where(k => !k.FromBloom && k.Tier <= anvilTier && k.Sample.Collectible.Tool != null).ToList();
+        var listed = (Config.SmelterCasts ?? Array.Empty<string>()).ToList();
+        foreach (string type in listed.Concat(MoldTypes().Where(t => !listed.Contains(t))))
+        {
+            if (type is "hammer" or "anvil" || MoldTool(type) is not { } tool || !ToolWanted(colony, type)) continue;
+            var fits = kinds.Where(k => k.Sample.Collectible.Tool == tool && (type == "prospectingpick") == IsProspectingPick(k.Sample)).ToList();
+            var best = fits.Where(k => CountItems(stores, k.IsIngot) >= k.Ingots).OrderByDescending(k => k.Tier).ThenByDescending(k => k.Sample.Collectible.ToolTier).FirstOrDefault()
+                ?? fits.FirstOrDefault(k => k.Ingot.Path == "ingot-copper");
+            if (best != null && !made.Contains(best)) made.Add(best);
+        }
+        return made;
+    }
+
+    bool ToolWanted(Colony colony, string type)
     {
         bool listed = (Config.SmelterCasts ?? Array.Empty<string>()).Contains(type);
         if (!Config.SmelterCastsTools || !listed && !Config.SmelterKeepsAllMolds) return false;

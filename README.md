@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Blacksmith takes over tool making (0.213.16)
+
+Not tested in game yet.
+
+- Once a Blacksmith's Hut has a worker, a forge and an anvil, the Smelter stops casting tools in moulds. It pours ingots, and still casts the hammer and the anvil.
+- The Blacksmith then smiths the tools the colony needs (the same list the Smelter used: tools the colony has none of in metal, tools a hut asks for, flint tools to replace). It asks for the ingots, and the Smelter pours them.
+- The tool moulds stay on the racks. If the Blacksmith stops (no worker, no forge or no anvil), the Smelter goes back to casting.
+- Tools that were already cast stay in use. Config: SmithReplacesCasting.
+- Not in yet: bronze or iron anvils (the Smelter only casts in copper today).
+
 ## Blacksmith no longer puts its ingots back (0.213.15)
 
 Not tested in game yet.

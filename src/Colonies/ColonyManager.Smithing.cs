@@ -227,13 +227,23 @@ public partial class ColonyManager
     }
 
     /// <summary>The things there are too few of that the anvil by the hut can make, most wanted first.</summary>
-    public List<SmithKind> WantedSmithing(Colony colony, Building hut, CitizenRecord? smith, int anvilTier) => ByPriority(hut, SmithKindsFor(colony, hut.Type)
-        .Where(k => k.Tier <= anvilTier)
-        .Select(k => (Kind: k, Want: CraftWant(colony, hut, k.Key)))
-        .Where(k => k.Want > 0)
-        .Select(k => (k.Kind, k.Kind.Key, Short: k.Want - SmithStock(colony, hut, k.Kind, smith)))
-        .Where(k => k.Short > 0))
-        .ToList();
+    public List<SmithKind> WantedSmithing(Colony colony, Building hut, CitizenRecord? smith, int anvilTier)
+    {
+        var kept = ByPriority(hut, SmithKindsFor(colony, hut.Type)
+            .Where(k => k.Tier <= anvilTier)
+            .Select(k => (Kind: k, Want: CraftWant(colony, hut, k.Key)))
+            .Where(k => k.Want > 0)
+            .Select(k => (k.Kind, k.Kind.Key, Short: k.Want - SmithStock(colony, hut, k.Kind, smith)))
+            .Where(k => k.Short > 0))
+            .ToList();
+        // The tools the colony needs come first (0.213.16): the Blacksmith makes them in place of the Smelter's molds.
+        var auto = AutoSmithing(colony, hut, anvilTier);
+        return auto.Concat(kept.Where(k => !auto.Contains(k))).ToList();
+    }
+
+    /// <summary>True while a piece is still to be made: the tab or an order wants more, or the colony needs the tool.</summary>
+    public bool SmithStillWanted(Colony colony, Building hut, SmithKind kind, CitizenRecord? smith, int anvilTier) =>
+        CraftWant(colony, hut, kind.Key) > SmithStock(colony, hut, kind, smith) || AutoSmithing(colony, hut, anvilTier).Contains(kind);
 
     /// <summary>
     /// The rows of the Smithing tab: everything kept in stock, and everything that can be made from the
@@ -322,6 +332,7 @@ public partial class ColonyManager
         if (!finished) AddToPack(colony, smith, made, toolBar: false);
         if (made.StackSize > 0) StoreMade(colony, hut, smith, made, hut.HutPos);
         AddStat(hut, kind.FromBloom ? "blooms-hammered" : "smithed", count);
+        ForgetCastWants(colony);
         return true;
     }
 

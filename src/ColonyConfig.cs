@@ -1018,6 +1018,8 @@ public class ColonyConfig
     public string[] SmelterReplaceTools = { "axe", "shovel", "hoe", "scythe" };
     /// <summary>The hammer and the anvil are cast even with no Blacksmith's Hut, after every other tool (0.213.0).</summary>
     public bool SmelterEarlySmithTools = true;
+    /// <summary>Once a Blacksmith's Hut has a worker, a forge and an anvil, the Blacksmith smiths the colony's tools and the Smelter casts only ingots, the hammer and the anvil (0.213.16).</summary>
+    public bool SmithReplacesCasting = true;
     /// <summary>The Smelter breaks ore chunks into nuggets with a hammer, as the game's crafting grid does (0.213.1).</summary>
     public bool SmelterCrushesOre = true;
     /// <summary>How many ore chunks she breaks in one go (every 20 seconds).</summary>
