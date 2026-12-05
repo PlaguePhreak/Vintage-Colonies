@@ -12,6 +12,55 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Patch after test 5 (0.214.0)
+
+Not tested in game yet. One patch with every fix from test 5 and the designs Aaron approved on 3 and 5 December. Config version 32.
+
+**Fixes from test 5**
+- Settlers no longer "sit, stand and snap" after you come back from far away: their position is sent again near players.
+- A stray second copy of a settler is removed when the world loads ("duplicate entityid").
+- Raiders who stand still for a minute walk on, or are taken away when no player is near.
+- A Farmer who cannot get out of the farm opens a gap in the fence.
+- Roaming workers far from home head back early, and skip a spot they could not reach for 2 days.
+- The Gatherer goes for the ore the colony asks for first, and keeps her list of finds over a restart.
+- The Cook washes rotten crocks anywhere in her hut, also while a pot cooks.
+- The Smelter swings the hammer to break ore, and the hammer wears.
+- Requests say why nobody makes a thing (no hut, no worker, hut being built). The Charcoal Burner says when it cannot reach a pit.
+- Torches placed by hand on colony land are looked after.
+- The Primitive Craftsman makes the forge. The Blacksmith smiths its own tongs and takes back a forge or anvil it set down.
+- The Prospector looks 500 blocks out by default.
+
+**The Mayor steps in less**
+- Moves a spare worker into an empty hut the colony needs, once a game day.
+- Adds a farm field, a second Builder's Hut or Forester's Hut when they are short, and the Prospector, Miner and Mineshaft for copper.
+- Keeps one spare home; grown children move into it.
+
+**Fresh start** (approved 3 Dec)
+- A settler runs while the attacker is near, and the place it was hit is off limits for the rest of the day.
+- Armed settlers fight beside guards. The Hunter runs below half health. A hurt settler rests at half health.
+- After fleeing, resting, eating, sleeping or a recall, settlers work near home first.
+
+**Charcoal pits sized to need** (approved 3 Dec)
+- One pit, as big as the charcoal the colony needs and the firewood allows. Dug, stacked and covered block by block, and gaps in a burning pit are filled.
+
+**Militia in raids** (approved 5 Dec)
+- Healthy settlers with a weapon gather at the Town Hall and fight raiders beside the guards. Unarmed ones fetch a spare weapon. A switch on the Militia tab.
+
+**Langstroth hives** (approved 5 Dec, needs From Golden Combs)
+- With the Apiary set to Langstroth, the Beekeeper sets the hives up itself: base, a super, a brood box with the bees of a skep (never the last colony), and more supers as the hive fills. It also sets down a Frame Rack and cuts frame liners from waxed linen.
+- The Sawyer hammers the base, supers, brood top, frames and Frame Rack.
+- The Tanner soaks planks with beeswax into hive sides, and linen into waxed linen, in a barrel by the Tannery.
+- Beeswax goes to the hives before candles.
+- If stacking fails, the Beekeeper sets the part down beside the hive for you to stack by hand.
+
+**Smelter molds**
+- A Molds tab on the Smelter's Hut: tick the tool molds it keeps.
+
+**Report**
+- Molds by the Smelter's fire, every fire pit, forge and anvil per hut with what is in it, rotten food per hut, beeswax soaks, what the Gatherer is picking, and "Cannot reach home" in plain words.
+- Raid lines (start, once a minute, kills, end) and recall lines in the log and diaries.
+
+
 ## Any flower, and the Apiary design (0.213.35)
 
 Not tested in game yet.
