@@ -387,6 +387,26 @@ public class ColonyReportSystem : ModSystem
                                 : $"{liquid.StackSize / 100f:0.#} L of {liquid.Collectible.Code.Path}" + (since >= 0 && !manager.IsDrink(liquid) ? $", ripening for {api.World.Calendar.TotalHours - since:0} of {manager.Config.CookRipenHours:0} hours" : "")));
                         }
                     }
+                    // Forges and anvils of a smith's hut, the one in use first (0.213.30).
+                    if (b.Type is BuildingTypes.Blacksmith or BuildingTypes.Armourer or BuildingTypes.Weaponsmith)
+                    {
+                        bool first = true;
+                        foreach (var forge in manager.SmithForges(b))
+                        {
+                            var w = forge.WorkItemStack;
+                            sb.AppendLine($"    Forge at {forge.Pos.ToLocalPosition(api)}" + (first ? " (in use)" : "") + (manager.InDesign(b, forge.Pos) ? ", in the design" : ", NOT in the design")
+                                + ": " + (w == null ? "empty" : $"{w.StackSize}x {w.GetName()} at {w.Collectible.GetTemperature(api.World, w):0} degrees")
+                                + $", fuel {forge.FuelLevel:0.#}" + (forge.FuelSlot.Empty ? "" : " " + forge.FuelSlot.Itemstack.GetName()) + (forge.IsBurning ? ", burning" : ", not burning"));
+                            first = false;
+                        }
+                        var used = manager.SmithAnvil(b);
+                        foreach (var anvil in manager.AllNear<Vintagestory.GameContent.BlockEntityAnvil>(b.HutPos, manager.Config.BlacksmithRadius))
+                        {
+                            var w = anvil.WorkItemStack;
+                            sb.AppendLine($"    Anvil ({anvil.Block.Code.Path}) at {anvil.Pos.ToLocalPosition(api)}" + (anvil == used ? " (in use)" : "") + (manager.InDesign(b, anvil.Pos) ? ", in the design" : ", NOT in the design")
+                                + ": " + (w == null ? "nothing on it" : w.GetName() + (manager.AnvilShowsOurs(anvil) ? " (the smith's piece, for show)" : " (a player's work)")));
+                        }
+                    }
                     if (b.Type == BuildingTypes.Smelter)
                     {
                         foreach (var rack in manager.MoldRacks(b))

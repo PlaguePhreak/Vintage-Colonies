@@ -1,3 +1,4 @@
+using Vintagestory.API.MathTools;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -209,11 +210,37 @@ public partial class ColonyManager
         _ => 4
     };
 
-    public BlockEntityForge? SmithForge(Building hut) => NearHut<BlockEntityForge>(hut, Config.BlacksmithRadius);
+/// <summary>True for a spot inside the hut's built design (0.213.30).</summary>
+    public bool InDesign(Building hut, BlockPos p)
+    {
+        if (hut.Level < 1) return false;
+        var (min, max) = BuildingBox(hut);
+        if (max.X - min.X < 3 || max.Z - min.Z < 3) return false;
+        return p.X >= min.X - 1 && p.X <= max.X + 1 && p.Z >= min.Z - 1 && p.Z <= max.Z + 1 && p.Y >= min.Y - 1 && p.Y <= max.Y + 1;
+    }
 
-    /// <summary>The best anvil by the hut that is free (no player's work on it). The piece a smith laid there for show (0.213.27) does not count as work on it (0.213.29).</summary>
+    /// <summary>Every forge within reach of the hut, the one the smith should use first.</summary>
+    public List<BlockEntityForge> SmithForges(Building hut)
+    {
+        var h = hut.HutPos;
+        int r = Config.BlacksmithRadius;
+        var area = new Cuboidi(h.X - r, h.Y - 4, h.Z - r, h.X + r, h.Y + 4, h.Z + r);
+        // 0.213.30 (Aaron): the forge inside the design comes before one set down beside the hut block before the hut
+        // was built. A forge that still holds ingots or a bloom comes first of all, so they are taken out.
+        return FindBlockEntities<BlockEntityForge>(area)
+            .OrderBy(f => f.WorkItemStack is { } w && (IsIngot(w) || IsBloom(w)) ? 0 : InDesign(hut, f.Pos) ? 1 : 2)
+            .ThenBy(f => f.Pos.DistanceSqTo(h.X, h.Y, h.Z)).ToList();
+    }
+
+    public BlockEntityForge? SmithForge(Building hut) => SmithForges(hut).FirstOrDefault();
+
+    /// <summary>
+    /// The best anvil by the hut that is free (no player's work on it). The piece a smith laid there for show
+    /// (0.213.27) does not count as work on it (0.213.29). An anvil inside the design comes first (0.213.30).
+    /// </summary>
     public BlockEntityAnvil? SmithAnvil(Building hut) =>
-        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => a.WorkItemStack == null || AnvilShowsOurs(a)).OrderByDescending(a => a.OwnMetalTier).FirstOrDefault();
+        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => a.WorkItemStack == null || AnvilShowsOurs(a))
+            .OrderBy(a => AnvilShowsOurs(a) ? 0 : InDesign(hut, a.Pos) ? 1 : 2).ThenByDescending(a => a.OwnMetalTier).FirstOrDefault();
 
     /// <summary>How many of a thing are ready: at the hut, in the warehouse and with the blacksmith.</summary>
     public int SmithStock(Colony colony, Building hut, SmithKind kind, CitizenRecord? smith)

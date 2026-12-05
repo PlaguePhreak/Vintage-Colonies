@@ -12,6 +12,15 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Blacksmith uses the forge and anvil of the design (0.213.30)
+
+Not tested in game yet.
+
+- A Blacksmith uses the forge and the anvil inside its built hut before any other within reach. Before, it used the nearest forge, which was the one it had set down beside the hut block before the hut was built.
+- Ingots still lying in the other forge are taken out first.
+- The forge and anvil it set down earlier stay where they are; pick them up by hand.
+- The colony report lists every forge and anvil by a smith's hut: where it is, whether it is in the design, what is in it, how hot, the fuel, and which one is in use.
+
 ## Fix: the Blacksmith lost its anvil after the first strike (0.213.29)
 
 Not tested in game yet.
