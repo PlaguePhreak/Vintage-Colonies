@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Any flower, and the Apiary design (0.213.35)
+
+Not tested in game yet.
+
+- A flower in a design can be any flower. The builder asks for "any flower", and the Gatherer picks flowers away from the colony while a build is waiting for them.
+- Default Test1 has an Apiary (level 1) by Aaron, with three raised Beehive spots.
+
 ## Beehive markers as raised blocks (0.213.34)
 
 Not tested in game yet.

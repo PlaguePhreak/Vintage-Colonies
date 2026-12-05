@@ -83,6 +83,8 @@ public partial class ColonyManager
         // Ground in a blueprint is any soil: grass comes and goes, and how fertile it is depends on the spot. Natural
         // ground of another kind (rock, gravel, sand) will do too, so builders do not dig out stone to put dirt there.
         if (IsSoil(target) && (IsSoil(current) || IsFarmland(current) || IsNaturalGround(current))) return true;
+        // A flower is a flower (0.213.35, Aaron: "make it so its ANY flower"): any kind will do where a design has one.
+        if (IsFlower(target) && IsFlower(current)) return true;
         // Farmland is farmland however wet or fertile it is (Aaron, 0.97.0): it dries out and wears down by itself.
         if (IsFarmland(target) && IsFarmland(current)) return true;
         // A VS Roofing roof block turns bare or filled by itself as its materials load; either one is the roof.
@@ -134,6 +136,9 @@ public partial class ColonyManager
 
     /// <summary>Plain soil blocks (soil-medium-normal and the like), not farmland, packed dirt or rammed earth.</summary>
     static bool IsSoil(Block block) => block.Code?.Domain == "game" && block.Code.Path.StartsWith("soil-");
+
+    /// <summary>A vanilla flower block (game flower.json), with or without snow on it.</summary>
+    public static bool IsFlower(Block block) => block.Code?.Domain == "game" && block.Code.Path.StartsWith("flower-");
 
     /// <summary>Tilled farmland, wet or dry, of any fertility.</summary>
     static bool IsFarmland(Block block) => block.Code?.Domain == "game" && block.Code.Path.StartsWith("farmland-");
@@ -226,6 +231,9 @@ public partial class ColonyManager
     {
         // Any soil will do, so the soil goes down as the kind the builder brought (and farmland tilled from it is as fertile).
         if (IsSoil(place) && used?.Block is { } broughtSoil && IsSoil(broughtSoil)) return broughtSoil;
+        // Any flower will do (0.213.35), so it goes down as the one the builder brought.
+        if (IsFlower(place) && used?.Block is { } broughtFlower && IsFlower(broughtFlower))
+            return sapi.World.GetBlock(broughtFlower.CodeWithVariant("cover", "free")) ?? broughtFlower;
         if (!colony.AnyWoodOrStone || used == null) return place;
         if (SwapDaubColor(place, used) is { } recoloured) return recoloured;
         foreach (string v in Swappable(place))
@@ -271,6 +279,14 @@ public partial class ColonyManager
             var soil = new MaterialCost("game:soil-*", new ItemStack(bare), 1);
             pickCostCache[key] = soil;
             return soil;
+        }
+
+        // Any flower will do (0.213.35, Aaron): the Gatherer picks whichever grow near the colony.
+        if (IsFlower(block))
+        {
+            var flower = new MaterialCost("game:flower-*", new ItemStack(sapi.World.GetBlock(block.CodeWithVariant("cover", "free")) ?? block), 1);
+            pickCostCache[key] = flower;
+            return flower;
         }
 
         ItemStack? stack = OvenItemStack(block);

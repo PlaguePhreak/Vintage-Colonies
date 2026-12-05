@@ -161,6 +161,8 @@ public partial class ColonyManager
         if (wild == null && path.StartsWith("soil-") && SoilWanted(colony) && SoilSpotAllowed(colony, pos)) wild = "dig";
         // Sticks asked for and none lying about (0.209.0, Aaron): low leaves are broken for them, as a player does.
         if (wild == null && IsLowLeaves(block, pos) && SticksWanted(colony)) wild = "leaf";
+        // Flowers only while a build asks for them (0.213.35, Aaron: any flower will do in a design).
+        if (wild == null && IsFlower(block) && block.Variant["cover"] != "snow" && FlowersWanted(colony)) wild = "loose";
         if (wild == null && block is not BlockReeds) return null;
         // On open land or the colony's own, but not in or beside a building, so things placed on purpose stay.
         if (!CanWorkAt(colony, pos) || NearBuilding(colony, pos)) return null;
@@ -417,12 +419,18 @@ public partial class ColonyManager
     /// worked out again every 5 seconds). Since 0.209.0 (bug 176) the soil in the warehouse, in the Gatherers' Huts and
     /// in the gatherers' packs counts: once it covers what is asked for, the digging stops.
     /// </summary>
-    bool SoilWanted(Colony colony)
+    bool SoilWanted(Colony colony) => Wanted(colony, "game:soil-medium-none");
+
+    /// <summary>True while a request for flowers is open and the Gatherers do not already hold enough (0.213.35).</summary>
+    bool FlowersWanted(Colony colony) => Wanted(colony, "game:flower-wilddaisy-free");
+
+    bool Wanted(Colony colony, string sampleCode)
     {
         long now = sapi.World.ElapsedMilliseconds;
-        if (soilWanted.TryGetValue(colony.ColonyId, out var cached) && now - cached.Ms < 5000) return cached.Wanted;
+        string cacheKey = colony.ColonyId + "|" + sampleCode;
+        if (soilWanted.TryGetValue(cacheKey, out var cached) && now - cached.Ms < 5000) return cached.Wanted;
         bool wanted = false;
-        var soil = sapi.World.GetBlock(new AssetLocation("game:soil-medium-none"));
+        var soil = sapi.World.GetBlock(new AssetLocation(sampleCode));
         if (soil != null)
         {
             var sample = new ItemStack(soil);
@@ -437,7 +445,7 @@ public partial class ColonyManager
                 wanted = have < asking.Sum(r => r.Remaining);
             }
         }
-        soilWanted[colony.ColonyId] = (now, wanted);
+        soilWanted[cacheKey] = (now, wanted);
         return wanted;
     }
 
