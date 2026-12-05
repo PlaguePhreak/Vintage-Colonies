@@ -29,7 +29,9 @@ public class AiTaskSettlerChores : SettlerTaskBase
     const float PlotReach = 2f;
     const float WaterReach = 4.5f;
 
-    enum Step { Fetch, Work, Store, Skin, Cook, Collect, Feed, Eggs }
+    enum Step { Fetch, Work, Store, Skin, Cook, Collect, Feed, Eggs, Garden }
+
+    string gardenWhat = "";
 
     Step step;
     FieldWork work;
@@ -60,20 +62,43 @@ public class AiTaskSettlerChores : SettlerTaskBase
 
     bool Plan()
     {
-        if (Colony is not { } colony || Citizen is not { } citizen || !ColonyManager.IsJobless(citizen)) return false;
+        if (Colony is not { } colony || Citizen is not { } citizen) return false;
+        // A settler with a job, or a child, tends the home garden after work (0.211.0, ColonyManager.Gardens.cs).
+        bool jobless = ColonyManager.IsJobless(citizen);
+        if (!jobless)
+        {
+            if (!manager!.GardenTime(colony, citizen) || manager.IsBrokenDown(citizen) || manager.HomeOf(colony, citizen) is not { } gardenHome) return false;
+            homeId = gardenHome.BuildingId;
+            if (citizen.IsChild) return PlanGarden(colony, citizen, gardenHome);
+            if (manager.PackFull(citizen) && PlanStore(colony, citizen, gardenHome)) return true;
+            return PlanPlot(colony, citizen, gardenHome) || PlanHens(colony, citizen, gardenHome) || PlanGarden(colony, citizen, gardenHome) || PlanStore(colony, citizen, gardenHome);
+        }
         if (!manager!.Config.JoblessTendHome || manager.IsBrokenDown(citizen)) return false;
         // Halfway through a delivery it is helping with: that comes first.
         if (colony.Requests.Exists(r => r.LeasedByCitizenId == citizen.CitizenId)) return false;
-        if (manager.HomeOf(colony, citizen) is not { } home) return false;
+        if (manager.HomeOf(colony, citizen) is not { } home)
+        {
+            // No home yet (0.202.0): a dead animal on the colony's land is still skinned, and what comes off it goes to the Warehouse.
+            homeId = 0;
+            return PlanSkin(colony, citizen, null);
+        }
         homeId = home.BuildingId;
         // Hands full: put the harvest away first.
         if (manager.PackFull(citizen) && PlanStore(colony, citizen, home)) return true;
         // A carcass rots, so it comes before the plot; the meat is cooked once the plot needs nothing.
-        return PlanSkin(colony, citizen, home) || PlanPlot(colony, citizen, home) || PlanHens(colony, citizen, home) || PlanCook(colony, citizen, home) || PlanStore(colony, citizen, home);
+        return PlanSkin(colony, citizen, home) || PlanPlot(colony, citizen, home) || PlanHens(colony, citizen, home) || PlanGarden(colony, citizen, home) || PlanCook(colony, citizen, home) || PlanStore(colony, citizen, home);
+    }
+
+    /// <summary>The home garden's other work (0.211.0): bushes, herbs, the wood yard, setting up for hens.</summary>
+    bool PlanGarden(Colony colony, CitizenRecord citizen, Building home)
+    {
+        if (manager!.GardenWork(colony, home, IsUnreachable) is not { } job) return false;
+        gardenWhat = job.What;
+        return At(Step.Garden, job.Plot);
     }
 
     /// <summary>A dead animal on the colony's land to skin, or a knife to fetch for it first.</summary>
-    bool PlanSkin(Colony colony, CitizenRecord citizen, Building home)
+    bool PlanSkin(Colony colony, CitizenRecord citizen, Building? home)
     {
         var m = manager!;
         if (!m.Config.JoblessSkinAnimals || m.CarcassToSkin(colony, entity, IsUnreachable) is not { } carcass) return false;
@@ -81,8 +106,18 @@ public class AiTaskSettlerChores : SettlerTaskBase
         bool hasKnife = ColonyManager.IsKnife(Hand?.Itemstack) || m.PackCount(citizen, s => ColonyManager.IsKnife(s)) > 0;
         if (!skinned && !hasKnife)
         {
-            return m.HomeSupply(colony, home, s => ColonyManager.IsKnife(s)) is { } knife && Fetch(knife.Pos, s => ColonyManager.IsKnife(s), 1);
+            // A knife from home, else from the Town Hall's storage or the Warehouse (0.202.0), else the colony's
+            // starting knife. With none anywhere the settler asks for one and says so.
+            var knife = (home == null ? null : m.HomeSupply(colony, home, s => ColonyManager.IsKnife(s))) ?? m.SpareToolChest(colony, s => ColonyManager.IsKnife(s));
+            if (knife != null && !IsUnreachable(knife.Pos)) return Fetch(knife.Pos, s => ColonyManager.IsKnife(s), 1);
+            if (!m.GiveStarterTool(colony, citizen, EnumTool.Knife, 0))
+            {
+                m.EnsureSkinningKnifeRequest(colony);
+                m.SetNote(citizen, Lang.Get("createacolony:note-needs-skinning-knife"));
+                return false;
+            }
         }
+        m.ClearNote(citizen);
         m.ClaimCarcass(carcass, entity);
         carcassId = carcass.EntityId;
         step = Step.Skin;
@@ -104,9 +139,10 @@ public class AiTaskSettlerChores : SettlerTaskBase
         foreach (var trough in m.HomeTroughs(home).Where(t => !IsUnreachable(t.Pos) && m.TroughWantsFeed(t)))
         {
             if (m.PackItems(citizen).Any(s => m.FeedFits(trough, s, kinds))) return At(Step.Feed, trough.Pos);
-            if (!m.PackFull(citizen) && m.HomeSupply(colony, home, s => m.FeedFits(trough, s, kinds)) is { } chest)
+            var feed = m.FeedMatch(m.HomeChests(home).Concat(m.WarehouseContainers(colony)), trough, kinds);
+            if (!m.PackFull(citizen) && m.HomeSupply(colony, home, feed) is { } chest)
             {
-                return Fetch(chest.Pos, s => m.FeedFits(trough, s, kinds), m.Config.JoblessSeedTake * 2);
+                return Fetch(chest.Pos, feed, m.Config.JoblessSeedTake * 2);
             }
         }
         if (m.PackFull(citizen)) return false;
@@ -244,7 +280,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
     float Reach => step switch
     {
         Step.Work => work == FieldWork.Refill ? WaterReach : PlotReach,
-        Step.Skin or Step.Cook or Step.Collect or Step.Feed or Step.Eggs => PlotReach,
+        Step.Skin or Step.Cook or Step.Collect or Step.Feed or Step.Eggs or Step.Garden => PlotReach,
         _ => 1.5f
     };
 
@@ -281,7 +317,8 @@ public class AiTaskSettlerChores : SettlerTaskBase
 
         if (Colony is not { } colony || Citizen is not { } citizen) return false;
         var home = colony.Buildings.Find(b => b.BuildingId == homeId);
-        if (home == null) return false;
+        // Without a home only skinning goes on, and fetching the knife for it.
+        if (home == null && step is not (Step.Skin or Step.Fetch)) return false;
 
         switch (step)
         {
@@ -294,7 +331,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
                 }
                 break;
             case Step.Store:
-                manager!.UnloadPack(colony, citizen, manager.HomeChests(home), Gathered);
+                manager!.UnloadPack(colony, citizen, manager.HomeChests(home!), Gathered);
                 gathered.Clear();
                 break;
             case Step.Work:
@@ -303,6 +340,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
             case Step.Collect:
             case Step.Feed:
             case Step.Eggs:
+            case Step.Garden:
                 if (workAnim == null)
                 {
                     PrepareHand(colony, citizen);
@@ -311,7 +349,11 @@ public class AiTaskSettlerChores : SettlerTaskBase
                 }
                 workTime += dt;
                 if (workTime < stepSeconds) return true;
-                if (step == Step.Work) DoWork(colony, citizen, home);
+                if (step == Step.Work) DoWork(colony, citizen, home!);
+                else if (step == Step.Garden)
+                {
+                    if (!manager!.DoGardenWork(colony, home!, citizen, target, gardenWhat)) unreachable[target.Copy()] = entity.World.ElapsedMilliseconds + UnreachableForgetMs;
+                }
                 else DoHomeWork(colony, citizen);
                 StopWorkAnimation();
                 break;
@@ -357,10 +399,17 @@ public class AiTaskSettlerChores : SettlerTaskBase
         switch (step)
         {
             case Step.Skin:
-                if (entity.World.GetEntityById(carcassId) is not { } carcass || !ColonyManager.Skinnable(carcass) || Hand is not { } hand) return;
+                if (entity.World.GetEntityById(carcassId) is not { } carcass || !ColonyManager.Skinnable(carcass)) return;
                 bool skinned = carcass.GetBehavior<EntityBehaviorHarvestable>()?.IsHarvested == true;
-                if (!skinned && !ColonyManager.IsKnife(hand.Itemstack)) return;
-                foreach (var code in m.Skin(colony, citizen, entity, carcass, hand)) gathered.Add(code);
+                if (Hand is not { } hand || !skinned && !ColonyManager.IsKnife(hand.Itemstack))
+                {
+                    // No knife in hand after all: leave this one for a while instead of standing over it (0.205.0, note 109).
+                    unreachable[carcass.Pos.AsBlockPos] = entity.World.ElapsedMilliseconds + 120_000;
+                    return;
+                }
+                // Meat, hide and the rest go to the Warehouse when the colony has one (0.202.0); else home, as before.
+                var skinnedOff = m.Skin(colony, citizen, entity, carcass, hand);
+                if (colony.WarehousePos == null && homeId != 0) foreach (var code in skinnedOff) gathered.Add(code);
                 SyncHand(); // a knife that just broke must vanish from the model too
                 m.GainWorkXp(colony, citizen, Jobs.Hunter);
                 break;
@@ -454,7 +503,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
     {
         var hand = Hand;
         if (step == Step.Skin) return "knifecut";
-        if (step is Step.Cook or Step.Collect or Step.Feed or Step.Eggs) return SettlerAnimations.PlayerAnimations.Contains("placeblock") ? "placeblock" : "interactstatic";
+        if (step is Step.Cook or Step.Collect or Step.Feed or Step.Eggs or Step.Garden) return SettlerAnimations.PlayerAnimations.Contains("placeblock") ? "placeblock" : "interactstatic";
         return work switch
         {
             FieldWork.Till => hand?.Itemstack?.Collectible.GetHeldTpUseAnimation(hand, entity) ?? "interactstatic",
@@ -485,6 +534,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
         Step.Collect => Lang.Get("createacolony:activity-chores-collect"),
         Step.Feed => Lang.Get("createacolony:activity-chores-feed"),
         Step.Eggs => Lang.Get("createacolony:activity-chores-eggs"),
+        Step.Garden => Lang.Get("createacolony:activity-chores-garden"),
         _ => Lang.Get("createacolony:activity-chores-" + work.ToString().ToLowerInvariant())
     };
 }

@@ -74,7 +74,13 @@ public partial class ColonyManager
         {
             if (sapi.World.GetEntityById(worker.EntityId) is not EntityAgent { Alive: true } entity) continue;
             var spot = FreeSpotNear(entity, hut.HutPos.UpCopy(), 3) ?? Beside(hut.HutPos);
-            entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+            entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.StopTasks(); // drop the old walk, as RecallCitizen does
+            var from = entity.Pos.AsBlockPos;
+            FarJump(entity, spot);
+            ForgetWalkTrouble(worker.CitizenId);
+            MarkFreshStart(worker, "called back to the hut");
+            Mod.Logger.Notification("[createacolony] [recall] {0} called back to {1} from {2}", worker.Name, BuildingName(hut), from.ToLocalPosition(sapi));
+            Diary(worker, "called back to " + BuildingName(hut) + " from " + from.ToLocalPosition(sapi));
             came++;
         }
         return came;

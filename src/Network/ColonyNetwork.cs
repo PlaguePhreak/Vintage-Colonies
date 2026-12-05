@@ -188,11 +188,17 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.SetMarkerGroup or ColonyAction.RemoveMarkers or ColonyAction.MarkRemovedAgain => MarkerAction(colony, role, packet),
             ColonyAction.RemoveMarker => RemoveMapMarker(colony, role, packet),
             ColonyAction.SetGatherMode => SetGatherMode(colony, role, packet),
+            ColonyAction.SendNestParty => NestParty(colony, role, packet, send: true),
+            ColonyAction.RecallNestParty => NestParty(colony, role, packet, send: false),
+            ColonyAction.SetGardenUse or ColonyAction.SetGardenMix => role < ColonyRole.Officer ? "createacolony:denied-officer"
+                : colony.Buildings.Find(b => b.BuildingId == packet.BuildingId) is { } gardenHome ? Manager.SetGardenUse(colony, gardenHome, packet.Text, packet.Action == ColonyAction.SetGardenMix) : "createacolony:bad-building",
+            ColonyAction.SetExploreMode => role < ColonyRole.Officer ? "createacolony:denied-officer"
+                : colony.Buildings.Find(b => b.BuildingId == packet.BuildingId) is { } explorerHut ? Manager.SetExploreMode(colony, explorerHut, packet.Text) : "createacolony:bad-building",
             ColonyAction.WelcomeVisitor or ColonyAction.TurnAwayVisitor => VisitorAction(colony, role, packet),
             ColonyAction.RecallCitizen => RecallCitizen(colony, role, packet.CitizenId),
             ColonyAction.SetColonyBanner or ColonyAction.ReplaceBanners or ColonyAction.SetBannerOnNew => BannerAction(player, colony, role, packet),
             ColonyAction.SetPermadeath => SetPermadeath(colony, role, packet.Text == "1"),
-            ColonyAction.SetSelfDefence or ColonyAction.SetSupportAllies => SetMilitia(colony, role, packet),
+            ColonyAction.SetSelfDefence or ColonyAction.SetSupportAllies or ColonyAction.SetMilitiaRaids => SetMilitia(colony, role, packet),
             ColonyAction.SetGuardRanged => SetGuardRanged(colony, role, packet),
             ColonyAction.SetRaidMode or ColonyAction.SetRaidSize or ColonyAction.StartRaid or ColonyAction.SetRaidRace => RaidAction(colony, role, packet),
             ColonyAction.SetBailiffRule => SetBailiffRule(player, colony, role, packet.Text),
@@ -206,6 +212,8 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.LinkMineHut or ColonyAction.UnlinkMineHut => LinkMineAction(colony, role, packet),
             ColonyAction.SetCollect or >= ColonyAction.RenameBuilding and <= ColonyAction.SetMinStock => HutAction(player, colony, role, packet),
             ColonyAction.SetAutoHiring or ColonyAction.SetAutoHousing or ColonyAction.SetEnterMessages or ColonyAction.SetWinterPrep => AutoTownAction(colony, role, packet),
+            ColonyAction.SetTestSafety => role < ColonyRole.Officer ? "createacolony:denied-officer" : Manager.SetTestSafety(colony, packet.Text),
+            ColonyAction.MayorAction => MayorAction(player, colony, role, packet.Text),
             ColonyAction.SetHutAutoFlag => HutAutoFlag(colony, role, packet),
             ColonyAction.RankChange => role < ColonyRole.Owner ? "createacolony:denied-owner" : Manager.RankChange(colony, packet.Text),
             _ => null
@@ -278,6 +286,14 @@ public partial class ColonyNetwork : ModSystem
         bool on = parts[1] == "1";
         if (parts[0] == "hire") building.TakesAutoHires = on;
         else if (parts[0] == "home") building.TakesAutoResidents = on;
+        else if (parts[0] == "fuel") building.KeepSpareFuel = on;
+        else if (parts[0] == "fuelper") building.FuelPerUse = int.TryParse(parts[1], out int per) ? System.Math.Clamp(per, 0, 64) : 0;
+        else if (parts[0] == "hivetype")
+        {
+            building.HiveType = Manager.HiveTypes().Contains(parts[1]) ? parts[1] : "";
+            Manager.ForgetApiaryScan(building);
+        }
+        else if (parts[0] == "fuelkind") building.FuelKind = ColonyManager.FuelKindsFor(building.Type).Contains(parts[1]) ? parts[1] : "";
         else return "createacolony:bad-request";
         return null;
     }
@@ -387,6 +403,7 @@ public partial class ColonyNetwork : ModSystem
     {
         if (role < ColonyRole.Officer) return "createacolony:denied-officer";
         if (packet.Action == ColonyAction.SetSelfDefence) colony.SelfDefence = packet.Text == "1";
+        else if (packet.Action == ColonyAction.SetMilitiaRaids) colony.MilitiaFightsRaids = packet.Text == "1";
         else colony.SupportAllies = packet.Text == "1";
         return null;
     }
@@ -419,6 +436,9 @@ public partial class ColonyNetwork : ModSystem
                 break;
             case "lend":
                 colony.BailiffLendsWorkers = parts[1] == "1";
+                break;
+            case "wait":
+                if (int.TryParse(parts[1], out int waitDays) && waitDays >= 1 && waitDays <= 30) colony.BailiffWaitDays = waitDays;
                 break;
             case "wages":
                 colony.BailiffPaysWages = parts[1] == "1";
@@ -468,8 +488,13 @@ public partial class ColonyNetwork : ModSystem
         if (citizen.IsChild && job.Length > 0) return "createacolony:child-no-job";
         if (job.Length > 0 && Manager.IncapableOfJob(citizen, job) != null) return "createacolony:job-incapable";
         if (job == Jobs.Bailiff && Manager.BailiffOf(colony) is { } other && other != citizen) return "createacolony:bailiff-taken";
+        // A Mayor who also works a job (0.209.0) gives way when a player names someone Mayor by hand.
+        if (job == Jobs.Mayor && colony.WorkingMayorId != 0 && !colony.Citizens.Exists(c => c.Alive && c.JobCode == Jobs.Mayor)) colony.WorkingMayorId = 0;
+        if (job == Jobs.Mayor && Manager.MayorOf(colony) is { } mayor && mayor != citizen) return "createacolony:mayor-taken";
         if (citizen.JobCode != (job.Length == 0 ? null : job)) citizen.WorkplacePos = null;
         citizen.JobCode = job.Length == 0 ? null : job;
+        // A job given by hand stays: the Bailiff does not move this settler until a player changes the job (0.201.0).
+        citizen.JobSetByPlayer = job.Length > 0;
         ColonyManager.EndLoan(citizen);
         return null;
     }
@@ -611,6 +636,19 @@ public partial class ColonyNetwork : ModSystem
         building.MarkersOff.Remove(group);
         if (packet.Text[(sep + 1)..] == "0") building.MarkersOff.Add(group);
         return null;
+    }
+
+    /// <summary>The Barracks' Military plan: send guards to a locust nest site ("siteId:guards"), or call them back ("siteId").</summary>
+    string? NestParty(Colony colony, ColonyRole role, ColonyActionPacket packet, bool send)
+    {
+        if (role < ColonyRole.Officer) return "createacolony:denied-officer";
+        var building = colony.Buildings.Find(b => b.BuildingId == packet.BuildingId);
+        if (building == null || building.Type != BuildingTypes.Barracks) return "createacolony:bad-building";
+        var parts = packet.Text.Split(':');
+        if (!int.TryParse(parts[0], out int siteId)) return "createacolony:nest-gone";
+        if (!send) return Manager.RecallNestParty(colony, siteId);
+        int guards = parts.Length > 1 && int.TryParse(parts[1], out int g) ? g : 0;
+        return Manager.SendNestParty(colony, building, siteId, guards);
     }
 
     /// <summary>The Gatherer's Hut's choice of picking, looking around, or both.</summary>
@@ -785,7 +823,8 @@ public partial class ColonyNetwork : ModSystem
                 Have = Manager.RecipeStock(colony, building, kind, worker),
                 Clay = recipe.InputCount,
                 Name = Lang.Get("createacolony:recipes-row", recipe.Output.StackSize, kind.Sample.GetName()),
-                Detail = Lang.Get(recipe.CustomId != 0 ? "createacolony:recipes-from-taught" : "createacolony:recipes-from", Manager.RecipeInputsText(recipe))
+                Detail = Lang.Get(recipe.CustomId != 0 ? "createacolony:recipes-from-taught" : "createacolony:recipes-from",
+                    recipe.CustomId != 0 ? Manager.RecipeInputsText(recipe) : Manager.RecipeWaysText(kind))
             });
         }
         foreach (var taught in Manager.TaughtRecipes(colony, building.Type))
@@ -841,12 +880,21 @@ public partial class ColonyNetwork : ModSystem
         return null;
     }
 
+    const double StorageReach = 6;
+
     /// <summary>Opens a hut's own storage for a member, as sneak + right-click on the hut does.</summary>
     void OpenStorage(IServerPlayer player, Colony colony, ColonyRole role, int buildingId)
     {
         var building = colony.Buildings.Find(b => b.BuildingId == buildingId);
         if (role < ColonyRole.Member || building == null) return;
         Manager.HutStorage(colony, building).FirstOrDefault(); // creates the storage of an older hut
+        // Bug 143: from far off the window opened but the server refused every move, so items bounced back.
+        // The game only lets a player use a container within reach.
+        if (player.Entity.Pos.SquareDistanceTo(building.HutPos.X + 0.5, building.HutPos.Y + 0.5, building.HutPos.Z + 0.5) > StorageReach * StorageReach)
+        {
+            player.SendIngameError("createacolony-storage-far", Lang.GetL(player.LanguageCode, "createacolony:storage-too-far"));
+            return;
+        }
         if (sapi!.World.BlockAccessor.GetBlockEntity(building.HutPos) is BlockEntityColonyHut storage)
         {
             storage.OnPlayerRightClick(player, new BlockSelection { Position = building.HutPos.Copy(), Face = BlockFacing.UP, HitPosition = new Vec3d(0.5, 0.5, 0.5) });
@@ -931,6 +979,7 @@ public partial class ColonyNetwork : ModSystem
             RaidRaces = ColonyManager.RaidRaces.Where(r => Manager.Config.RaidFactions.Contains(r)).ToList(),
             RaidRacesOff = colony.RaidRacesOff.ToList(),
             SupportAllies = Manager.SupportAllies(colony),
+            MilitiaFightsRaids = Manager.MilitiaFightsRaids(colony),
             FreeBeds = Manager.FreeBeds(colony),
             WandererDays = config.Wanderers ? Manager.WandererEveryDays(colony) : 0,
             WanderersNeedFreeBed = config.WanderersNeedFreeBed,
@@ -949,6 +998,7 @@ public partial class ColonyNetwork : ModSystem
             Quests = sapi!.World.PlayerByUid(viewerUid) is IServerPlayer viewer ? QuestStates(viewer, colony) : new()
         };
 
+        FillMayor(snapshot, colony);
         var bailiff = Manager.BailiffOf(colony);
         snapshot.BailiffName = bailiff?.Name ?? "";
         snapshot.BailiffState = bailiff == null ? BailiffState.None : bailiff.IsDowned ? BailiffState.Downed
@@ -957,6 +1007,7 @@ public partial class ColonyNetwork : ModSystem
         snapshot.BailiffGivesJobs = colony.BailiffGivesJobs;
         snapshot.BailiffCollectsRent = colony.BailiffCollectsRent;
         snapshot.BailiffLendsWorkers = colony.BailiffLendsWorkers;
+        snapshot.BailiffWaitDays = Manager.BailiffWaitDaysOf(colony);
         snapshot.BailiffPaysWages = colony.BailiffPaysWages;
         snapshot.TaxPercent = colony.TaxPercent;
         snapshot.HasMint = Manager.HasMint(colony);
@@ -977,6 +1028,13 @@ public partial class ColonyNetwork : ModSystem
             snapshot.Ores.Add(new OreView { Code = ore.Code, Best = ore.Best, Sites = ore.Sites, MinedOut = ore.MinedOut, Where = ColonyManager.DirectionFrom(colony.TownHallPos, ore.BestPos) });
         }
 
+        // The job panel: which skill each job uses, and below, how each settler stands in every job skill.
+        var jobSkills = config.Skills ? Manager.Skills().Where(s => s.Job.Length > 0).ToList() : new List<SkillDef>();
+        foreach (string job in Jobs.All.Where(j => j.Length > 0))
+        {
+            snapshot.JobSkillJobs.Add(job);
+            snapshot.JobSkillCodes.Add(config.Skills ? Manager.SkillForJob(job)?.Code ?? "" : "");
+        }
         foreach (var c in colony.Citizens)
         {
             string state = !c.Alive ? "dead"
@@ -1004,8 +1062,19 @@ public partial class ColonyNetwork : ModSystem
                 VisitorHoursLeft = c.Visitor ? (int)System.Math.Ceiling(System.Math.Max(0, c.VisitorUntilTotalDays - sapi!.World.Calendar.TotalDays) * sapi.World.Calendar.HoursPerDay) : 0,
                 TraitsText = Manager.TraitsText(c),
                 Weapon = c.Alive && !c.IsChild && !c.Visitor ? Manager.WeaponText(c) : "",
-                GuardRanged = c.GuardRanged
+                GuardRanged = c.GuardRanged,
+                HomeJob = c.HomeJob ?? ""
             });
+            if (!c.Alive || c.IsChild || c.Visitor) continue;
+            var view = snapshot.Citizens[^1];
+            foreach (var skill in jobSkills)
+            {
+                view.SkillCodes.Add(skill.Code);
+                view.SkillLevels.Add(Manager.SkillLevel(c, skill.Code));
+                view.SkillPassions.Add(Manager.Passion(c, skill.Code));
+                view.SkillBlocks.Add(Manager.IncapableOfJob(c, skill.Job) ?? "");
+            }
+            view.JobTraits = Jobs.All.Where(j => j.Length > 0 && Manager.JobTraitFor(c, j).Length > 0).ToList();
         }
 
         // The Town Hall's own upgrade sits on the Actions tab; every other building has its own hut window.
@@ -1029,9 +1098,17 @@ public partial class ColonyNetwork : ModSystem
         snapshot.WinterPeople = winter.People;
         snapshot.WinterPrep = colony.WinterPrep;
         snapshot.WinterPrepping = Manager.WinterPrepping(colony);
+        snapshot.WinterFoodWorkers = winter.FoodWorkers;
+        snapshot.WinterFoodDays = winter.FoodDays;
+        snapshot.WinterHasForester = winter.HasForester;
+        snapshot.WinterFoodWorkerFeeds = Manager.Config.WinterFoodWorkerFeeds;
+        snapshot.WinterFirewoodDays = winter.HasForester && Manager.Config.WinterFirewoodReserveDays > 0 ? System.Math.Min(winter.WinterDays, Manager.Config.WinterFirewoodReserveDays) : winter.WinterDays;
         snapshot.AutoHousing = colony.AutoHousing;
         snapshot.EnterMessages = colony.EnterMessages;
         snapshot.TellOutsiders = colony.TellOutsiders;
+        snapshot.SettlersUnhurt = colony.SettlersUnhurt;
+        snapshot.NoEnemies = colony.NoEnemies;
+        snapshot.AutoReport = colony.AutoReport;
         snapshot.EnterText = colony.EnterText;
         snapshot.LeaveText = colony.LeaveText;
         snapshot.MaxRanks = Manager.Config.MaxRanks;
@@ -1109,7 +1186,7 @@ public partial class ColonyNetwork : ModSystem
             Style = BlueprintStyles.Normalize(b.Style),
             Variant = Manager.Blueprints.Variants(Manager.Blueprints.StyleFor(b), b.Type).Count > 1 ? Manager.Blueprints.VariantFor(Manager.Blueprints.StyleFor(b), b.Type, b.Variant) : "",
             Name = ColonyManager.BuildingName(b),
-            Status = b.HasWorkOrder || b.Removing ? Manager.BuildStatus.GetValueOrDefault(b.BuildingId, "queued") : "",
+            Status = Manager.BuildStatusText(colony, b),
             Removing = b.Removing,
             Repairing = b.Repairing
         };
@@ -1177,10 +1254,21 @@ public partial class ColonyNetwork : ModSystem
             var task = entity?.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager.ActiveTasksBySlot.OfType<Settlers.SettlerTaskBase>().FirstOrDefault();
             activity = task?.Describe(colony, citizen)
                 ?? Lang.Get(citizen.Visitor ? "createacolony:activity-visitor-waiting" : "createacolony:activity-idle");
+            // Why it is idle (0.203.0), and what it lacks or waits for (0.202.0), such as a knife to skin with.
+            activity = Manager.ActivityText(colony, citizen, entity, activity);
             // A settler building Willpower says so, so players can see it is stuck and help before it relocates itself.
             if (config.Willpower && entity?.GetBehavior<Settlers.EntityBehaviorColonyCitizen>()?.Willpower is { Reason: not Settlers.StuckReason.None } will)
             {
                 activity += " " + Lang.Get("createacolony:activity-stuck", (int)(will.Fraction * 100));
+            }
+            // Why it is not going somewhere (0.200.0): a place it gave up on, or one it keeps away from.
+            if (Manager.GivenUpGoals(citizen.CitizenId).FirstOrDefault() is { Goal: { } gaveUp })
+            {
+                activity += " " + Lang.Get("createacolony:activity-gave-up", Manager.PlaceLabelLang(colony, gaveUp));
+            }
+            else if (Manager.OffLimitsZone(citizen.CitizenId) is { } zone)
+            {
+                activity += " " + Lang.Get("createacolony:activity-off-limits", Manager.PlaceLabelLang(colony, zone.At));
             }
         }
 
@@ -1243,7 +1331,7 @@ public partial class ColonyNetwork : ModSystem
             Faith = citizen.Faith < 0 || !Manager.HasChurch(colony) ? -1 : (int)System.Math.Round(citizen.Faith),
             FaithWord = citizen.Faith < 0 || !Manager.HasChurch(colony) ? "" : Manager.FaithWord(citizen.Faith)
         };
-        if (Manager.Config.Happiness && citizen.Alive && !citizen.IsChild && !citizen.Visitor)
+        if (Manager.Config.Happiness && citizen.Alive && !citizen.Visitor)
         {
             snapshot.Happiness = (int)System.Math.Round(Manager.HappinessOf(citizen));
             snapshot.Mood = Manager.MoodOf(Manager.HappinessOf(citizen));
@@ -1279,6 +1367,13 @@ public partial class ColonyNetwork : ModSystem
             ViewerRole = (int)ColonyManager.RoleFor(colony, viewerUid, (RankPerm)~0),
             TakesAutoHires = building.TakesAutoHires,
             TakesAutoResidents = building.TakesAutoResidents,
+            BurnsFuel = ColonyManager.BurnsFuel(building.Type),
+            KeepSpareFuel = building.KeepSpareFuel,
+            FuelPer = Manager.FuelPer(building, Manager.DefaultFuelPer(building.Type)),
+            FuelKind = building.FuelKind ?? "",
+            FuelKinds = ColonyManager.FuelKindsFor(building.Type).ToList(),
+            HiveType = building.HiveType ?? "",
+            HiveTypes = building.Type == BuildingTypes.Apiary ? Manager.HiveTypes().ToList() : new List<string>(),
             IsBuilderHut = building.Type == BuildingTypes.Builder,
             AnyWoodOrStone = colony.AnyWoodOrStone,
             HasStorage = ColonyManager.HasOwnStorage(building.Type),
@@ -1292,8 +1387,20 @@ public partial class ColonyNetwork : ModSystem
             snapshot.MarkerCount = Manager.MarkerCount(colony, building);
             snapshot.RemovedMarkerCount = Manager.RemovedMarkerCount(colony, building);
             if (building.Type == BuildingTypes.Gatherer) snapshot.GatherMode = building.GatherMode;
+            if (building.Type == BuildingTypes.Explorer)
+            {
+                snapshot.ExploreMode = building.ExploreMode;
+                snapshot.CavesKnown = building.CaveSpots.Count;
+                snapshot.CavesDone = building.CavesDone.Count;
+            }
         }
         if (ColonyManager.IsHome(building.Type)) AddResidence(snapshot, colony, building);
+        snapshot.GardenPlots = Manager.GardenPlotCount(building);
+        if (snapshot.GardenPlots > 0)
+        {
+            snapshot.GardenUse = building.GardenUse;
+            snapshot.GardenUse2 = building.GardenUse2;
+        }
 
         if (ColonyManager.IsGatherHut(building.Type))
         {

@@ -127,6 +127,27 @@ public partial class ColonyManager
     public readonly Dictionary<int, string> WorkStatus = new();
     /// <summary>The same for each worker, by citizen id, for huts with more than one (a Prospector's Hut).</summary>
     public readonly Dictionary<int, string> WorkerStatus = new();
+    /// <summary>The job each WorkerStatus was set under. A status left from an old job is dropped (bug 136).</summary>
+    public readonly Dictionary<int, string?> WorkerStatusJob = new();
+
+    /// <summary>Notes a worker's status along with the job it belongs to.</summary>
+    public void SetWorkerStatus(CitizenRecord citizen, string status)
+    {
+        if (!WorkerStatus.TryGetValue(citizen.CitizenId, out var before) || before != status) Diary(citizen, "status: " + status);
+        WorkerStatus[citizen.CitizenId] = status;
+        WorkerStatusJob[citizen.CitizenId] = citizen.JobCode;
+    }
+
+    /// <summary>Drops statuses set under a job the settler no longer has (bug 136: "needs-handle" stayed after a move to Courier).</summary>
+    void DropStaleStatuses(Colony colony)
+    {
+        foreach (var c in colony.Citizens)
+        {
+            if (!WorkerStatusJob.TryGetValue(c.CitizenId, out var job) || job == c.JobCode) continue;
+            WorkerStatus.Remove(c.CitizenId);
+            WorkerStatusJob.Remove(c.CitizenId);
+        }
+    }
 
     /// <summary>How many seeds a job keeps on hand.</summary>
     public int SeedReserve(string job) => job switch
@@ -170,6 +191,8 @@ public partial class ColonyManager
         // Every hut keeps what its Crafting recipes tab needs, the crafter huts too.
         var junk = OwnHutJunk(colony, hut);
         var recipeInputs = HasHutRecipes(hut.Type) ? HutRecipeInputs(colony, hut) : _ => false;
+        // A Hunter's Hut keeps its traps and their bait (0.208.0).
+        if (hut.Type == BuildingTypes.Hunter && TrapsWanted(hut) > 0) return s => junk(s) && !recipeInputs(s) && !IsTrapItem(s) && !IsTrapBait(s);
         return s => junk(s) && !recipeInputs(s);
     }
 
@@ -296,7 +319,7 @@ public partial class ColonyManager
         foreach (var drop in drops)
         {
             if (drop == null || drop.StackSize <= 0) continue;
-            AddToPack(colony, worker, drop);
+            AddToPack(colony, worker, drop, toolBar: false); // a harvest is never the worker's own tool (0.209.0)
             foreach (var chest in storage)
             {
                 if (drop.StackSize <= 0) break;
@@ -304,6 +327,50 @@ public partial class ColonyManager
             }
             if (drop.StackSize > 0) sapi.World.SpawnItemEntity(drop, at.ToVec3d().Add(0.5, 0.5, 0.5));
         }
+    }
+
+    /// <summary>
+    /// Puts away something a worker made at its hut (0.209.0, Aaron, bug 182): straight into the hut storage. Only when
+    /// that is full does it go into the maker's inventory (never on its tool bar), and last on the ground. Made tools
+    /// used to land on the maker's own tool bar, where nobody could get them.
+    /// </summary>
+    public void StoreMade(Colony colony, Building hut, CitizenRecord worker, ItemStack made, BlockPos at)
+    {
+        foreach (var chest in HutStorage(colony, hut).ToList())
+        {
+            if (made.StackSize <= 0) return;
+            PutItems(chest, made);
+        }
+        if (made.StackSize > 0) AddToPack(colony, worker, made, toolBar: false);
+        if (made.StackSize > 0) sapi.World.SpawnItemEntity(made, at.ToVec3d().Add(0.5, 0.5, 0.5));
+    }
+
+    /// <summary>The work tools a maker may have left on its tool bar from before 0.209.0.</summary>
+    static readonly HashSet<EnumTool> WorkTools = new()
+    {
+        EnumTool.Axe, EnumTool.Hoe, EnumTool.Shovel, EnumTool.Pickaxe, EnumTool.Saw, EnumTool.Hammer, EnumTool.Chisel,
+        EnumTool.Scythe, EnumTool.Shears, EnumTool.Sickle
+    };
+
+    /// <summary>
+    /// Moves work tools the settler's job does not use from its tool bar into its inventory, as far as there is room,
+    /// so the next trip to the hut storage puts them away (0.209.0, bug 182: two axes and a hoe sat on the Craftsman's
+    /// tool bar while the Forester waited for an axe). True when something moved.
+    /// </summary>
+    public bool ClearUnusedTools(Colony colony, CitizenRecord citizen, System.Func<ItemStack, bool> uses)
+    {
+        var bar = ToolBarItems(citizen);
+        bool moved = false;
+        for (int i = FirstToolSlot; i < FirstToolSlot + ToolSlots; i++)
+        {
+            if (bar[i] is not { } tool || tool.Collectible.Tool is not { } kind || !WorkTools.Contains(kind) || uses(tool)) continue;
+            if (PackFull(citizen)) break;
+            bar[i] = null;
+            SaveToolBar(colony, citizen, bar);
+            AddToPack(colony, citizen, tool, toolBar: false);
+            moved = true;
+        }
+        return moved;
     }
 
     /// <summary>Wears the tool in the worker's hand down by one use; a tool that breaks leaves the hand empty.</summary>
@@ -316,9 +383,18 @@ public partial class ColonyManager
             ? TraitMult(c, "toolWear") * (GetById(s.ColonyId) is { } home ? SkillPerk(home, c, "toolWear") : 1f) : 1f;
         double roll = sapi.World.Rand.NextDouble();
         if (wear < 1f && roll < 1f - wear) return;
+        string toolName = hand.Itemstack.GetName();
         hand.Itemstack.Collectible.DamageItem(worker.World, worker, hand);
         if (wear > 1f && roll < wear - 1f && hand.Itemstack != null) hand.Itemstack.Collectible.DamageItem(worker.World, worker, hand);
         hand.MarkDirty();
+        // A tool used up says so in the event log, so a player can tell broken from lost (bug 152).
+        if (hand.Itemstack == null && worker is EntitySettler settler && GetById(settler.ColonyId) is { } colony
+            && FindCitizen(settler.ColonyId, settler.CitizenId) is { } owner)
+        {
+            LogEvent(colony, "event-tool-broke", owner.Name, toolName);
+            // Smithing Plus leaves a broken piece at the settler's feet: it goes home in the pack (ColonyManager.ToolRepair.cs).
+            PickUpBrokenPiece(colony, owner, worker);
+        }
     }
 
     /// <summary>Lines for a Forester's or Farmer's Hut window: who works here, what they are up to, and how the job works.</summary>
@@ -386,6 +462,7 @@ public partial class ColonyManager
         if (hut.Type == BuildingTypes.Butcher) lines.AddRange(ButcherInfo(colony, hut));
         if (IsHerderHut(hut.Type)) lines.Add(HerderInfo(hut));
         if (hut.Type == BuildingTypes.Tannery) lines.Add(TannerInfo(hut));
+        if (hut.Type == BuildingTypes.Tannery && WaxSoakInfo(hut) is { } waxLine) lines.Add(waxLine);
         if (hut.Type == BuildingTypes.Apiary) lines.AddRange(ApiaryInfo(colony, hut));
         if (hut.Type == BuildingTypes.Graveyard) lines.AddRange(GraveyardInfo(colony, hut));
         if (hut.Type == BuildingTypes.Market) lines.AddRange(MarketInfo(colony, hut));
@@ -393,6 +470,7 @@ public partial class ColonyManager
         if (hut.Type is BuildingTypes.Stonemason or BuildingTypes.Fletcher) lines.Add(MakerInfo(colony, hut));
         if (hut.Type == BuildingTypes.Bakery) lines.AddRange(BakeryInfo(colony, hut));
         if (hut.Type == BuildingTypes.Fisher) lines.AddRange(FisherInfo(colony, hut));
+        if (hut.Type == BuildingTypes.Hunter) lines.AddRange(HunterTrapInfo(colony, hut));
         if (hut.Type == BuildingTypes.Composter) lines.AddRange(ComposterInfo(hut));
         if (hut.Type == BuildingTypes.School) lines.AddRange(SchoolInfo(colony, hut));
         lines.Add("");

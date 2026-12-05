@@ -86,7 +86,7 @@ public class GuiDialogPlacement : GuiDialog
         if (snapshot.Variants.Count > 1)
         {
             int at = System.Math.Max(0, snapshot.Variants.IndexOf(snapshot.Variant));
-            y = composer.Text(Lang.Get("createacolony:placement-variant", GuiKit.VariantName(snapshot.Variant), at + 1, snapshot.Variants.Count), GuiKit.Body(), 0, y, Width, 4);
+            y = composer.Text(Lang.Get("createacolony:placement-variant", GuiKit.VariantName(snapshot.Variant, snapshot.Style), at + 1, snapshot.Variants.Count), GuiKit.Body(), 0, y, Width, 4);
             if (snapshot.CanAdjust)
             {
                 AddPair(composer, "variant-prev", ColonyAction.PlacementVariant, "-1", "variant-next", ColonyAction.PlacementVariant, "1", y);
@@ -121,8 +121,11 @@ public class GuiDialogPlacement : GuiDialog
 
         if (snapshot.Planned)
         {
-            y = composer.Text(snapshot.Have > 0 ? Lang.Get("createacolony:wand-have", snapshot.Have, name) : Lang.Get("createacolony:wand-need-block", name),
-                GuiKit.Detail().WithColor(snapshot.Have > 0 ? GuiKit.GoodColor : GuiKit.WarnColor), 0, y, Width, 8);
+            // In creative no block is needed, and the window says so (0.201.0).
+            bool creative = capi.World.Player?.WorldData?.CurrentGameMode == Vintagestory.API.Common.EnumGameMode.Creative;
+            y = composer.Text(snapshot.Have > 0 ? Lang.Get("createacolony:wand-have", snapshot.Have, name)
+                : creative ? Lang.Get("createacolony:wand-free-creative", name) : Lang.Get("createacolony:wand-need-block", name),
+                GuiKit.Detail().WithColor(snapshot.Have > 0 || creative ? GuiKit.GoodColor : GuiKit.WarnColor), 0, y, Width, 8);
             composer
                 .AddSmallButton(Lang.Get("createacolony:placement-accept"), () => Finish(ColonyAction.PlacementConfirm), ElementBounds.Fixed(0, y, 160, 28))
                 .AddSmallButton(Lang.Get("createacolony:placement-discard"), () => Finish(ColonyAction.PlacementCancel), ElementBounds.Fixed(170, y, 160, 28));

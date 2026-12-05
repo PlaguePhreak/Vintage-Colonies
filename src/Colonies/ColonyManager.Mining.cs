@@ -161,7 +161,21 @@ public partial class ColonyManager
         var ba = sapi.World.BlockAccessor;
         var boxes = DigProtected(colony);
         int depth = Math.Max(1, Config.MinerFillDepth), reach = depth * 2 + 2;
-        bool Open(BlockPos p) => ba.GetChunkAtBlockPos(p) != null && IsClear(p) && ba.GetBlock(p, BlockLayersAccess.Fluid).Id == 0 && !Inside(p, boxes);
+        // Open air beside a mine dug into a hillside is not part of the mine (0.213.8, Aaron: a prospector filled in the
+        // air along a cliff). A space under the open sky counts only when it is a hole: walled in within 3 blocks on
+        // all four sides.
+        bool OpenAir(BlockPos p)
+        {
+            if (p.Y <= ba.GetTerrainMapheightAt(p)) return false;
+            foreach (var face in BlockFacing.HORIZONTALS)
+            {
+                bool wall = false;
+                for (int i = 1; i <= 3 && !wall; i++) wall = !IsClear(p.AddCopy(face.Normali.X * i, 0, face.Normali.Z * i));
+                if (!wall) return true;
+            }
+            return false;
+        }
+        bool Open(BlockPos p) => ba.GetChunkAtBlockPos(p) != null && IsClear(p) && ba.GetBlock(p, BlockLayersAccess.Fluid).Id == 0 && !Inside(p, boxes) && !OpenAir(p);
 
         // From the first steps down beside the entrance; never along the surface, so other holes nearby are left alone.
         var seen = new HashSet<BlockPos>();
@@ -363,6 +377,7 @@ public partial class ColonyManager
             }
         }
         // Ore a gatherer found that no prospector has read yet: the miner goes and digs for it all the same.
+        SeenOreToHints(colony);
         foreach (var hint in colony.OreHints)
         {
             double dx = hint.Pos.X - hut.HutPos.X, dz = hint.Pos.Z - hut.HutPos.Z;
@@ -746,6 +761,7 @@ public partial class ColonyManager
     /// </summary>
     BlockPos? SpotBeside(Colony colony, Building hut, int half)
     {
+        var excluded = badShaftSpots.GetValueOrDefault(hut.BuildingId);
         var ba = sapi.World.BlockAccessor;
         // The hut at its highest level, so what is dug stays clear of it when it is upgraded.
         var hutBox = Footprint(hut);
@@ -757,6 +773,7 @@ public partial class ColonyManager
         }.OrderByDescending(c => (double)(c.X - colony.TownHallPos.X) * (c.X - colony.TownHallPos.X) + (double)(c.Z - colony.TownHallPos.Z) * (c.Z - colony.TownHallPos.Z));
         foreach (var (cx, cz) in sides)
         {
+            if (excluded != null && excluded.Contains((cx, cz))) continue;
             bool ok = true;
             var pos = new BlockPos(0);
             for (int x = cx - half; x <= cx + half && ok; x++)
@@ -774,6 +791,42 @@ public partial class ColonyManager
             return new BlockPos(cx, ba.GetTerrainMapheightAt(pos) + 1, cz);
         }
         return null;
+    }
+
+    // ---- A shaft that stays blocked (0.198.0) ----------------------------------------------
+    // Aaron's miner said "mine shaft blocked" for 19 game days and never dug. The block in the way is now kept for the
+    // status and the /colony report, and a shaft spot the miner chose himself is moved to another side of the hut
+    // once it has been blocked for a while. A spot from the blueprint's Mine waypoint stays where it is.
+
+    /// <summary>What blocks each Miner's Hut's shaft (by building id): where, which block, and since when (game hours).</summary>
+    public readonly Dictionary<int, (BlockPos Pos, string Block, double SinceHours)> ShaftBlockedAt = new();
+    /// <summary>Shaft spots (x, z) given up per Miner's Hut, so the next one is on another side.</summary>
+    readonly Dictionary<int, HashSet<(int X, int Z)>> badShaftSpots = new();
+
+    void ShaftBlocked(Colony colony, Building hut, BlockPos centre, BlockPos dig, bool marked)
+    {
+        double hours = sapi.World.Calendar.TotalHours;
+        string code = sapi.World.BlockAccessor.GetBlock(dig).Code?.ToString() ?? "?";
+        if (!ShaftBlockedAt.TryGetValue(hut.BuildingId, out var was) || !was.Pos.Equals(dig))
+        {
+            ShaftBlockedAt[hut.BuildingId] = (dig.Copy(), code, hours);
+            return;
+        }
+        if (marked || hours - was.SinceHours < Config.MinerShaftMoveHours) return;
+        if (!badShaftSpots.TryGetValue(hut.BuildingId, out var bad)) badShaftSpots[hut.BuildingId] = bad = new();
+        bad.Add((centre.X, centre.Z));
+        var old = hut.ShaftPos;
+        hut.ShaftPos = SpotBeside(colony, hut, 1);
+        if (hut.ShaftPos == null)
+        {
+            // No other side will do: keep the old spot and wait for the way to be cleared.
+            hut.ShaftPos = old;
+            ShaftBlockedAt[hut.BuildingId] = (dig.Copy(), code, hours);
+            return;
+        }
+        ShaftBlockedAt.Remove(hut.BuildingId);
+        Mod.Logger.Notification("[createacolony] Miner's shaft at {0} was blocked by {1} at {2}; moved to {3}", old, code, dig, hut.ShaftPos);
+        MarkDirty(colony);
     }
 
     /// <summary>
@@ -838,12 +891,14 @@ public partial class ColonyManager
                     if (spot.Tunnel < 0)
                     {
                         status = "mine-shaft-blocked";
+                        ShaftBlocked(colony, hut, centre, dig, marked);
                         return null;
                     }
                     stoppedTunnel = spot.Tunnel;
                     break;
                 }
                 status = spot.Tunnel >= 0 ? "mine-shaft-tunnel" : "mine-shaft";
+                ShaftBlockedAt.Remove(hut.BuildingId);
                 return new MineJob(MineWork.Dig, dig, spot.Stand.Copy(), IsOre(ba.GetBlock(dig)));
             }
         }

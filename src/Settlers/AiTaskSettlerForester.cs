@@ -29,6 +29,7 @@ public class AiTaskSettlerForester : AiTaskSettlerWorker
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
+        manager!.EnsureTreeSeedRequest(colony, hut, citizen);
         var tree = manager!.FindTree(colony, hut, IsUnreachable);
         var bush = manager.FindBush(colony, hut, IsUnreachable);
         // Whichever is nearer the hut, so the bushes around it get cleared as the forest is worked.
@@ -37,6 +38,12 @@ public class AiTaskSettlerForester : AiTaskSettlerWorker
             clearingBush = true;
             SetStatus("clearing-bushes");
             return GoWork(bush);
+        }
+        if (tree == null && !manager.StillSearching(hut, "trees") && manager.ForesterGoFurther(hut))
+        {
+            // The trees near the hut are gone: it looks further out (note 114).
+            SetStatus("forester-further");
+            return false;
         }
         if (tree == null)
         {
@@ -61,6 +68,7 @@ public class AiTaskSettlerForester : AiTaskSettlerWorker
         string? wood = manager!.FellTree(colony, hut, citizen, entity, target, axe);
         SyncHand(); // an axe that broke on the last log must vanish from the model too
         if (wood != null || entity.World.BlockAccessor.GetBlock(target).Id == 0) manager.Replant(colony, citizen, target, wood);
+        if (wood != null) manager.PlantSpareSeed(colony, citizen, target, wood);
     }
 
     protected override string DescribeWork() => Lang.Get(clearingBush ? "createacolony:activity-forester-bush" : "createacolony:activity-forester-fell");

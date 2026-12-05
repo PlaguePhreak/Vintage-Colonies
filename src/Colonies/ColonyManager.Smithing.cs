@@ -1,3 +1,4 @@
+using Vintagestory.API.MathTools;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,6 +75,8 @@ public partial class ColonyManager
             {
                 var piece = recipe.Output?.ResolvedItemstack;
                 if (piece == null || recipe.Voxels == null) continue;
+                // Smithing Plus adds an "ingot into itself" recipe (its ingot.json): never a thing to make (0.213.14).
+                if (piece.Collectible.FirstCodePart() == "ingot") continue;
                 int voxels = recipe.Voxels.Cast<bool>().Count(v => v);
                 int ingots = (int)Math.Ceiling(voxels / (double)perIngot);
                 if (ingots <= 0 || ingots > Config.BlacksmithMaxIngots) continue;
@@ -207,29 +210,67 @@ public partial class ColonyManager
         _ => 4
     };
 
-    public BlockEntityForge? SmithForge(Building hut) => NearHut<BlockEntityForge>(hut, Config.BlacksmithRadius);
+/// <summary>True for a spot inside the hut's built design (0.213.30).</summary>
+    public bool InDesign(Building hut, BlockPos p)
+    {
+        if (hut.Level < 1) return false;
+        var (min, max) = BuildingBox(hut);
+        if (max.X - min.X < 3 || max.Z - min.Z < 3) return false;
+        return p.X >= min.X - 1 && p.X <= max.X + 1 && p.Z >= min.Z - 1 && p.Z <= max.Z + 1 && p.Y >= min.Y - 1 && p.Y <= max.Y + 1;
+    }
 
-    /// <summary>The best anvil by the hut that is free (no player's work on it).</summary>
-    public BlockEntityAnvil? SmithAnvil(Building hut) =>
-        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => a.WorkItemStack == null).OrderByDescending(a => a.OwnMetalTier).FirstOrDefault();
+    /// <summary>Every forge within reach of the hut, the one the smith should use first.</summary>
+    public List<BlockEntityForge> SmithForges(Building hut)
+    {
+        var h = hut.HutPos;
+        int r = Config.BlacksmithRadius;
+        var area = new Cuboidi(h.X - r, h.Y - 4, h.Z - r, h.X + r, h.Y + 4, h.Z + r);
+        // 0.213.30 (Aaron): the forge inside the design comes before one set down beside the hut block before the hut
+        // was built. A forge that still holds ingots or a bloom comes first of all, so they are taken out.
+        return FindBlockEntities<BlockEntityForge>(area)
+            .OrderBy(f => f.WorkItemStack is { } w && (IsIngot(w) || IsBloom(w)) ? 0 : InDesign(hut, f.Pos) ? 1 : 2)
+            .ThenBy(f => f.Pos.DistanceSqTo(h.X, h.Y, h.Z)).ToList();
+    }
+
+    public BlockEntityForge? SmithForge(Building hut) => SmithForges(hut).FirstOrDefault();
+
+    /// <summary>
+    /// The best anvil by the hut that is free (no player's work on it). The piece a smith laid there for show
+    /// (0.213.27) does not count as work on it (0.213.29). An anvil inside the design comes first (0.213.30).
+    /// </summary>
+    public BlockEntityAnvil? SmithAnvil(Building hut, CitizenRecord? smith = null) =>
+        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => AnvilFreeFor(a, smith))
+            .OrderBy(a => AnvilShowsOurs(a) ? 0 : InDesign(hut, a.Pos) ? 1 : 2).ThenByDescending(a => a.OwnMetalTier).FirstOrDefault();
 
     /// <summary>How many of a thing are ready: at the hut, in the warehouse and with the blacksmith.</summary>
     public int SmithStock(Colony colony, Building hut, SmithKind kind, CitizenRecord? smith)
     {
         ItemMatch mine = kind.IsMine;
         int count = CountItems(WarehouseContainers(colony), mine) + CountItems(HutStorage(colony, hut), mine);
-        if (smith != null) count += PackCount(smith, mine);
+        // Storage, and what the maker made and still carries in its inventory because the hut was full (0.209.1,
+        // bug 188: a full hut meant endless making). Never its tool bar, nor what other settlers carry (bug 182).
+        if (smith != null) count += PackItems(smith).Where(s => mine(s)).Sum(s => s.StackSize);
         return count;
     }
 
     /// <summary>The things there are too few of that the anvil by the hut can make, most wanted first.</summary>
-    public List<SmithKind> WantedSmithing(Colony colony, Building hut, CitizenRecord? smith, int anvilTier) => ByPriority(hut, SmithKindsFor(colony, hut.Type)
-        .Where(k => k.Tier <= anvilTier)
-        .Select(k => (Kind: k, Want: CraftWant(colony, hut, k.Key)))
-        .Where(k => k.Want > 0)
-        .Select(k => (k.Kind, k.Kind.Key, Short: k.Want - SmithStock(colony, hut, k.Kind, smith)))
-        .Where(k => k.Short > 0))
-        .ToList();
+    public List<SmithKind> WantedSmithing(Colony colony, Building hut, CitizenRecord? smith, int anvilTier)
+    {
+        var kept = ByPriority(hut, SmithKindsFor(colony, hut.Type)
+            .Where(k => k.Tier <= anvilTier)
+            .Select(k => (Kind: k, Want: CraftWant(colony, hut, k.Key)))
+            .Where(k => k.Want > 0)
+            .Select(k => (k.Kind, k.Kind.Key, Short: k.Want - SmithStock(colony, hut, k.Kind, smith)))
+            .Where(k => k.Short > 0))
+            .ToList();
+        // The tools the colony needs come first (0.213.16): the Blacksmith makes them in place of the Smelter's molds.
+        var auto = AutoSmithing(colony, hut, anvilTier);
+        return auto.Concat(kept.Where(k => !auto.Contains(k))).ToList();
+    }
+
+    /// <summary>True while a piece is still to be made: the tab or an order wants more, or the colony needs the tool.</summary>
+    public bool SmithStillWanted(Colony colony, Building hut, SmithKind kind, CitizenRecord? smith, int anvilTier) =>
+        CraftWant(colony, hut, kind.Key) > SmithStock(colony, hut, kind, smith) || AutoSmithing(colony, hut, anvilTier).Contains(kind);
 
     /// <summary>
     /// The rows of the Smithing tab: everything kept in stock, and everything that can be made from the
@@ -266,9 +307,10 @@ public partial class ColonyManager
     /// <summary>Tops the forge up with charcoal and lights it.</summary>
     public void FuelForge(Colony colony, CitizenRecord smith, BlockEntityForge forge)
     {
-        int want = Config.BlacksmithFuel - forge.FuelSlot.StackSize;
+        var workHut = WorkHutOf(colony, smith);
+        int want = FuelPer(workHut, Config.BlacksmithFuel) - forge.FuelSlot.StackSize;
         // The best fuel the smith carries that the forge can take (it holds one kind at a time).
-        var pick = PackItems(smith).Where(s => IsForgeFuel(s) && (forge.FuelSlot.Empty || s.Collectible.Code.Equals(forge.FuelSlot.Itemstack.Collectible.Code)))
+        var pick = PackItems(smith).Where(s => IsForgeFuel(s) && FuelChoiceOk(workHut, s) && (forge.FuelSlot.Empty || s.Collectible.Code.Equals(forge.FuelSlot.Itemstack.Collectible.Code)))
             .OrderBy(ForgeFuelRank).FirstOrDefault();
         if (want > 0 && pick != null && TakeFromPack(colony, smith, s => s.Collectible.Code.Equals(pick.Collectible.Code), want) is { } fuel)
         {
@@ -286,6 +328,7 @@ public partial class ColonyManager
     {
         var stack = forge.WorkItemSlot.Itemstack;
         if (stack == null) return;
+        WearTongs(colony, smith);
         forge.WorkItemSlot.Itemstack = null;
         forge.WorkItemSlot.MarkDirty();
         AddToPack(colony, smith, stack);
@@ -293,6 +336,25 @@ public partial class ColonyManager
         {
             forge.WorkItemSlot.Itemstack = stack;
             forge.WorkItemSlot.MarkDirty();
+        }
+        // The ingots are hot and out (0.213.22, Aaron): whole pieces of fuel not yet burnt come back out. The piece
+        // that is burning stays and the forge goes out when it is gone.
+        if (Config.TakeSpareFuelBack && forge.WorkItemSlot.Empty && !forge.FuelSlot.Empty)
+        {
+            int whole = (int)Math.Floor(forge.FuelLevel);
+            if (whole >= forge.FuelSlot.StackSize) whole = forge.FuelSlot.StackSize - (forge.IsBurning ? 1 : 0);
+            if (whole > 0)
+            {
+                var spare = forge.FuelSlot.TakeOut(whole);
+                AddToPack(colony, smith, spare, toolBar: false);
+                // 0.214.2 (review C5): the slot is empty when all of it came out of a cold forge, so put the rest back whole.
+                if (spare.StackSize > 0)
+                {
+                    if (forge.FuelSlot.Empty) forge.FuelSlot.Itemstack = spare;
+                    else forge.FuelSlot.Itemstack.StackSize += spare.StackSize;
+                }
+                forge.FuelSlot.MarkDirty();
+            }
         }
         forge.MarkDirty(true);
         sapi.World.PlaySoundAt(new AssetLocation("sounds/block/ingot"), forge.Pos, 0);
@@ -307,16 +369,30 @@ public partial class ColonyManager
         if (PackCount(smith, kind.IsIngot) < kind.Ingots) return false;
         TakeFromPack(colony, smith, kind.IsIngot, kind.Ingots);
         var made = kind.Piece.Clone();
+        bool finished = kind.Assembly == null;
         if (kind.Assembly != null && kind.Handle != null && TakeFromPack(colony, smith, kind.IsHandle, Math.Max(1, kind.Handle.Quantity)) != null)
         {
             made = kind.Assembly.Output!.ResolvedItemStack!.Clone();
+            finished = true;
+        }
+        // No handle in the pack: a stick from any storage will do (0.213.19), else heads piled up unfinished.
+        else if (kind.Assembly != null && OnAStick(colony, hut, smith, made) is { } onStick)
+        {
+            made = onStick;
+            finished = true;
         }
         int count = made.StackSize;
-        AddToPack(colony, smith, made);
-        if (made.StackSize > 0) StoreHarvest(colony, hut, smith, new[] { made }, hut.HutPos);
+        // A head without its handle stays with the smith as before; a finished thing goes to the hut storage (0.209.0, bug 182).
+        if (!finished) AddToPack(colony, smith, made, toolBar: false);
+        if (made.StackSize > 0) StoreMade(colony, hut, smith, made, hut.HutPos);
         AddStat(hut, kind.FromBloom ? "blooms-hammered" : "smithed", count);
+        ForgetCastWants(colony);
         return true;
     }
+
+    /// <summary>True for a piece off the anvil that still waits for its handle (a pickaxe head, a saw blade).</summary>
+    public bool IsUnfinishedPiece(Colony colony, Building hut, ItemStack s) =>
+        s.Item != null && SmithKindsFor(colony, hut.Type).Any(k => k.Assembly != null && k.Piece.Collectible.Code.Equals(s.Collectible.Code));
 
     /// <summary>
     /// At a Blacksmith's, Armourer's or Weaponsmith's hut ingots, handles and forge fuel stay, and at an
@@ -327,7 +403,7 @@ public partial class ColonyManager
         var kinds = SmithKindsFor(colony, hut.Type);
         var recipeInputs = HasHutRecipes(hut.Type) ? HutRecipeInputs(colony, hut) : _ => false;
         bool armourer = hut.Type == BuildingTypes.Armourer;
-        return s => !IsIngot(s) && !IsBloom(s) && !IsForgeFuel(s) && !kinds.Any(k => k.IsHandle(s)) && !recipeInputs(s)
+        return s => !IsIngot(s) && !IsBloom(s) && !IsForgeFuel(s) && !IsBrokenToolPiece(s) && !IsUnfinishedPiece(colony, hut, s) && !(Config.RepairTools && s.Collectible.Code.Path.StartsWith("metalbit-")) && !kinds.Any(k => k.IsHandle(s)) && !recipeInputs(s)
             && !(armourer && (ArmourerMendLeft(s) > 1 - Config.ArmourerMendBelow || IsArmourPart(s)));
     }
 

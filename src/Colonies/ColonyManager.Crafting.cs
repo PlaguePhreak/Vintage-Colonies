@@ -84,6 +84,26 @@ public partial class ColonyManager
                 if (!slot.Empty && match(slot.Itemstack)) return slot.Itemstack.Collectible.Code.ToString();
             }
         }
+        // 0.210.0 (bug 208): not in the warehouse, but another hut has it to spare (harvest in the Farmer's Hut, sticks in
+        // the Gatherer's Hut). A request for it is then met from that hut, by a courier or by the worker himself.
+        return SpareInHuts(colony, match)?.Collectible.Code.ToString();
+    }
+
+    /// <summary>Something another worker hut has in its storage and can spare that passes the test, or null (0.210.0).</summary>
+    public ItemStack? SpareInHuts(Colony colony, ItemMatch match, Building? notHut = null)
+    {
+        if (!Config.HutsMakeForOthers) return null;
+        foreach (var hut in colony.Buildings.Where(b => b != notHut && IsWorkerHut(b.Type) && HasOwnStorage(b.Type) && !b.IsStation))
+        {
+            var storage = HutStorage(colony, hut).ToList();
+            if (!storage.Any(c => c.Inventory.Any(sl => !sl.Empty && match(sl.Itemstack)))) continue;
+            var spare = SpareForOthers(colony, hut);
+            foreach (var c in storage)
+            foreach (var slot in c.Inventory)
+            {
+                if (!slot.Empty && match(slot.Itemstack) && spare(slot.Itemstack)) return slot.Itemstack;
+            }
+        }
         return null;
     }
 

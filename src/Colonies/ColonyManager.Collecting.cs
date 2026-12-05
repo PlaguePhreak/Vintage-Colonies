@@ -21,14 +21,39 @@ public partial class ColonyManager
 
     /// <summary>Huts whose window has the Allowed to collect tab.</summary>
     public static bool HasCollectTab(string type) => type is BuildingTypes.Forester or BuildingTypes.Gatherer or BuildingTypes.Farmer
-        or BuildingTypes.Miner or BuildingTypes.Prospector or BuildingTypes.Quarry or BuildingTypes.Hunter;
+        or BuildingTypes.Miner or BuildingTypes.Prospector or BuildingTypes.Quarry or BuildingTypes.Hunter
+        // The Smelter's tool molds (0.214.0, Aaron): which molds its hut keeps, as a tick list.
+        or BuildingTypes.Smelter;
 
     /// <summary>
     /// False when the hut is set not to collect this; a thing with no key is always allowed. Things that start
     /// off (fruit trees) are only allowed once turned on.
     /// </summary>
     public static bool MayCollect(Building hut, string? key) =>
-        key == null || (OffByDefault(key) ? hut.CollectOn.Contains(key) : !hut.CollectOff.Contains(key));
+        key == null || (OffByDefault(key) ? hut.CollectOn.Contains(key)
+            : !hut.CollectOff.Contains(key) && !(key.StartsWith(LooseOrePrefix) && hut.CollectOff.Contains(LegacyLooseOres)));
+
+    /// <summary>Loose ore bits have one key per ore since 0.212.5 ("looseore-nativecopper"); before, all were "looseores".</summary>
+    public const string LooseOrePrefix = "looseore-";
+    const string LegacyLooseOres = "looseores";
+
+    /// <summary>A hut that had all ore bits off keeps every ore off, now as one entry per ore, so each can be turned on by itself.</summary>
+    void ExpandLegacyOres(Building hut)
+    {
+        if (!hut.CollectOff.Remove(LegacyLooseOres)) return;
+        foreach (var kind in CollectKinds(hut.Type).Where(k => k.Key.StartsWith(LooseOrePrefix) && !hut.CollectOff.Contains(k.Key))) hut.CollectOff.Add(kind.Key);
+    }
+
+    /// <summary>
+    /// What a gatherer may take at a spot (0.212.5, Aaron): what the tab allows, and besides that any ore bit a hut
+    /// is waiting on a delivery of, even when that ore is turned off, for as long as the request is open.
+    /// </summary>
+    public bool MayForage(Colony colony, Building hut, BlockPos pos)
+    {
+        string? key = ForageKey(pos);
+        if (MayCollect(hut, key)) return true;
+        return key != null && key.StartsWith(LooseOrePrefix) && IsRequested(colony, sapi.World.BlockAccessor.GetBlock(pos));
+    }
 
     /// <summary>Fruit trees: a forester would cut down the fruit, so they are left standing until turned on.</summary>
     public static bool OffByDefault(string key) => key.StartsWith("fruittree");
@@ -47,6 +72,7 @@ public partial class ColonyManager
             BuildingTypes.Gatherer => FruitKinds().Concat(MushroomKinds()).Concat(LooseKinds()).Concat(GrassKinds()).ToList(),
             BuildingTypes.Farmer => FruitKinds(),
             BuildingTypes.Hunter => AnimalKinds(),
+            BuildingTypes.Smelter => MoldKinds(),
             BuildingTypes.Miner or BuildingTypes.Prospector or BuildingTypes.Quarry => DigKinds(),
             _ => new List<CollectKind>()
         };
@@ -58,6 +84,7 @@ public partial class ColonyManager
     public void SetCollect(Colony colony, Building hut, string key, bool on)
     {
         var keys = CollectKinds(hut.Type).Select(k => k.Key).ToList();
+        ExpandLegacyOres(hut);
         if (key == "*")
         {
             hut.CollectOff.Clear();
@@ -148,7 +175,7 @@ public partial class ColonyManager
         if (path.StartsWith("loosestones-")) return "loosestones";
         if (path.StartsWith("looseflints-")) return "looseflints";
         if (path.StartsWith("loosestick")) return "loosestick";
-        if (path.StartsWith("looseores-")) return "looseores";
+        if (path.StartsWith("looseores-")) return LooseOrePrefix + (CreateAColony.Map.MarkerSubjects.OreKey(block) ?? block.FirstCodePart(1));
         if (block is BlockSeashell) return "seashell";
         if (block is BlockReeds) return "reed-" + block.FirstCodePart(1);
         if (path.StartsWith("rawclay-")) return "clay-" + (block.Variant["type"] ?? block.FirstCodePart(1));
@@ -233,7 +260,7 @@ public partial class ColonyManager
     {
         var all = ByKey(sapi.World.Blocks.Where(b => b?.Code != null && WildKind(b) != null).Select(b => (WildKey(b), new ItemStack(b))));
         string[] loose = { "loosestones", "looseflints", "loosestick", "looseores", "seashell" };
-        int Order(CollectKind k) => System.Array.IndexOf(loose, k.Key) is int i and >= 0 ? i : k.Key.StartsWith("reed-") ? 10 : k.Key.StartsWith("herb-") ? 11 : 12;
+        int Order(CollectKind k) => k.Key.StartsWith(LooseOrePrefix) ? 3 : System.Array.IndexOf(loose, k.Key) is int i and >= 0 ? i : k.Key.StartsWith("reed-") ? 10 : k.Key.StartsWith("herb-") ? 11 : 12;
         return all.OrderBy(Order).ThenBy(k => k.Key).ToList();
     }
 

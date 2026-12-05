@@ -1,3 +1,4 @@
+using System.Linq;
 using CreateAColony.Colonies;
 using CreateAColony.Network;
 using Vintagestory.API.Common;
@@ -45,6 +46,8 @@ public class BlockColonyHut : Block, IWandPlaceable
         if (BuildingType == BuildingTypes.Archive && !manager.ArchiveAllowed(colony)) return "createacolony:archive-needs-townhall";
         // The Royal Mint strikes the Coinage mod's coins; without it the colony's money is rusty gears (ColonyManager.Economy.cs).
         if (BuildingType == BuildingTypes.Mint && !manager.CoinageLoaded) return "createacolony:mint-needs-coinage";
+        // Only the Town Hall and the Mint are one per colony (Aaron, 4 Dec; 0.210.0).
+        if (BuildingType == BuildingTypes.Mint && colony.Buildings.Any(b => b.Type == BuildingTypes.Mint)) return "createacolony:mint-only-one";
 
         world.BlockAccessor.SetBlock(BlockId, pos);
         manager.AddBuilding(colony, BuildingType, pos, rotation);

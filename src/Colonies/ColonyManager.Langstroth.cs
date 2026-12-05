@@ -140,9 +140,11 @@ public partial class ColonyManager
             }
             hive.Room += Math.Max(0, FramesPerSuper - frames);
         }
+        hive.Supers = Supers(stacks).Count();
         // The brood box sits on top of the hive.
         var top = stacks[stacks.Count - 1].Inventory.LastOrDefault(s => !s.Empty)?.Itemstack?.Block;
         hive.EmptyBrood = top?.FirstCodePart() == "langstrothbrood" && top.Variant["populated"] == "empty";
+        hive.NoBrood = top?.FirstCodePart() != "langstrothbrood";
         hive.Full = hive.FullFrames > 0;
     }
 

@@ -21,7 +21,10 @@ public class BlockTownHall : Block, IWandPlaceable
         if (WandOnly.HandPlacing(world))
         {
             if (!base.DoPlaceBlock(world, byPlayer, blockSel, byItemStack)) return false;
-            if (world.BlockAccessor.GetBlockEntity(blockSel.Position) is BlockEntityTownHall be) be.SetRotation(WandOnly.HandRotation(byPlayer));
+            // The desk's front (its low edge) faces the player placing it (0.207.0, Aaron). The Town Hall's model is
+            // turned a quarter more than a hut's (BlockEntityTownHall.OnTesselation), so a block put down by hand
+            // showed its side to the player; a quarter less here puts the front towards them.
+            if (world.BlockAccessor.GetBlockEntity(blockSel.Position) is BlockEntityTownHall be) be.SetRotation((WandOnly.HandRotation(byPlayer) + 270) % 360);
             return true;
         }
         WandOnly.Tell(world, byPlayer);

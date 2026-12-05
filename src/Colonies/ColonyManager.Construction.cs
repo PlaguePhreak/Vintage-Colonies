@@ -27,6 +27,139 @@ public partial class ColonyManager
     /// <summary>What each work order is waiting on, for the Town Hall window. Not saved: builders refresh it.</summary>
     public readonly Dictionary<int, string> BuildStatus = new();
 
+    /// <summary>
+    /// A work order's status as shown (0.201.0): "stuck" when a block failed twice over, "queued" (waiting for a
+    /// builder) while no living builder has it, else what its builder last said. Before, an order nobody was working
+    /// on kept whatever was last stamped on it, such as "no Builder's Hut".
+    /// </summary>
+    public string BuildStatusText(Colony colony, Building b)
+    {
+        if (!b.HasWorkOrder && !b.Removing) return "";
+        if (IsBuildStuck(b) && !b.Removing) return "stuck";
+        bool taken = b.BuilderCitizenId != 0 && colony.Citizens.Any(c => c.Alive && c.CitizenId == b.BuilderCitizenId && c.JobCode == Jobs.Builder);
+        return taken ? BuildStatus.GetValueOrDefault(b.BuildingId, "queued") : "queued";
+    }
+
+    /// <summary>Why a building's stuck block failed: "reach" (no way to it) or "work" (it would not change).</summary>
+    public readonly Dictionary<int, string> StuckWhy = new();
+
+    /// <summary>
+    /// Where a build is stuck, in words (0.201.0): the spot, the block the blueprint wants there, the block that is
+    /// there, and whether the builder could not get to it or could not change it. Null when it is not stuck.
+    /// </summary>
+    public string? StuckText(Building b)
+    {
+        if (!StuckStep.TryGetValue(b.BuildingId, out var at)) return null;
+        var blueprint = Blueprints.Get(b, b.TargetLevel);
+        var steps = blueprint == null ? new List<BuildStep>() : blueprint.Steps.Where(s => StepPos(b, s).Equals(at)).Take(1).ToList();
+        string wanted = steps.Count == 0 ? "a foundation block" : steps[0].BlockId == 0 ? "nothing (to be cleared)" : sapi.World.GetBlock(steps[0].BlockId)?.Code?.ToString() ?? "?";
+        string why = StuckWhy.GetValueOrDefault(b.BuildingId) == "reach" ? "the builder found no way to it" : "the builder tried and it did not change";
+        return $"at {at.ToLocalPosition(sapi)}: wanted {wanted}, there is {sapi.World.BlockAccessor.GetBlock(at).Code}, {why}";
+    }
+
+    // ---- Steps a builder keeps failing (0.198.0) --------------------------------------------
+    // Aaron's play test: the only builder stood at one block of the Cook's Hut for six game days. A block the builder
+    // tries and fails too often is set aside, the rest of the build goes on, and set-aside blocks get another go at the
+    // end. Kept in memory only: a restart simply gives every block a fresh try.
+
+    /// <summary>Failed tries per building and block.</summary>
+    readonly Dictionary<int, Dictionary<BlockPos, int>> stepFailures = new();
+    /// <summary>Blocks set aside per building, until everything else is done.</summary>
+    readonly Dictionary<int, HashSet<BlockPos>> skippedSteps = new();
+    /// <summary>Where a building's build is stuck after its set-aside blocks failed again, for the status and report.</summary>
+    public readonly Dictionary<int, BlockPos> StuckStep = new();
+    /// <summary>Buildings whose set-aside blocks are having their second go.</summary>
+    readonly HashSet<int> retryingSteps = new();
+
+    /// <summary>Blocks set aside because the builder found no way to them (0.205.0, note 98).</summary>
+    readonly Dictionary<int, HashSet<BlockPos>> farSteps = new();
+
+    /// <summary>
+    /// True for a block the builder found no way to, on its second go: the builder may then put it in from further
+    /// off (twice its reach, as with a ladder), so one awkward log does not hold the whole build up.
+    /// </summary>
+    public bool LongReachStep(Building building, BlockPos pos) =>
+        retryingSteps.Contains(building.BuildingId) && farSteps.TryGetValue(building.BuildingId, out var far) && far.Contains(pos);
+
+    /// <summary>Counts a failed try at a block of a work order; enough of them set it aside for later.</summary>
+    public void StepFailed(Building building, BlockPos pos, int weight = 1, string why = "work")
+    {
+        if (!stepFailures.TryGetValue(building.BuildingId, out var tries)) stepFailures[building.BuildingId] = tries = new();
+        int n = tries.GetValueOrDefault(pos) + weight;
+        if (n < Config.BuilderStepTries)
+        {
+            tries[pos.Copy()] = n;
+            return;
+        }
+        tries.Remove(pos);
+        if (why == "reach")
+        {
+            if (!farSteps.TryGetValue(building.BuildingId, out var far)) farSteps[building.BuildingId] = far = new();
+            far.Add(pos.Copy());
+        }
+        if (!skippedSteps.TryGetValue(building.BuildingId, out var skipped)) skippedSteps[building.BuildingId] = skipped = new();
+        skipped.Add(pos.Copy());
+        if (retryingSteps.Contains(building.BuildingId))
+        {
+            StuckStep[building.BuildingId] = pos.Copy();
+            StuckWhy[building.BuildingId] = why;
+        }
+        Mod.Logger.Notification("[createacolony] Builder set aside block {0} of {1} {2} after failing at it ({3}, there: {4}); it gets another try at the end.", pos, building.Type, building.BuildingId,
+            why == "reach" ? "no way to it" : "it did not change", sapi.World.BlockAccessor.GetBlock(pos).Code);
+    }
+
+    /// <summary>A block was built: forget its failures.</summary>
+    public void StepDone(Building building, BlockPos pos)
+    {
+        if (stepFailures.TryGetValue(building.BuildingId, out var tries)) tries.Remove(pos);
+        if (StuckStep.TryGetValue(building.BuildingId, out var stuck) && stuck.Equals(pos)) StuckStep.Remove(building.BuildingId);
+    }
+
+    /// <summary>Forgets every set-aside block of a building, when its work order ends or starts over.</summary>
+    public void ForgetStepFailures(int buildingId)
+    {
+        stepFailures.Remove(buildingId);
+        skippedSteps.Remove(buildingId);
+        farSteps.Remove(buildingId);
+        retryingSteps.Remove(buildingId);
+        StuckStep.Remove(buildingId);
+        StuckWhy.Remove(buildingId);
+    }
+
+    /// <summary>True when a building's build failed at a block twice over, so builders try other work orders first.</summary>
+    public bool IsBuildStuck(Building building) => StuckStep.ContainsKey(building.BuildingId);
+
+    /// <summary>Since when (total hours) each build has been waiting for materials. Not saved.</summary>
+    readonly Dictionary<(string Colony, int Building), double> buildWaitSince = new();
+
+    /// <summary>Part of the colony tick: notes which builds wait for materials, and since when.</summary>
+    void TrackBuildWaits(Colony colony)
+    {
+        double hours = sapi.World.Calendar.TotalHours;
+        foreach (var b in colony.Buildings)
+        {
+            var key = (colony.ColonyId, b.BuildingId);
+            string status = b.HasWorkOrder ? BuildStatus.GetValueOrDefault(b.BuildingId, "") : "";
+            if (status == "waiting-materials")
+            {
+                if (!buildWaitSince.ContainsKey(key)) buildWaitSince[key] = hours;
+            }
+            else if (!b.HasWorkOrder || status is "building" or "clearing") buildWaitSince.Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// True when a build has waited BuildWaitsBeforeNextHours for materials that still have not come (0.201.0). Its
+    /// builder goes to a build that has its materials, and comes back when these arrive.
+    /// </summary>
+    public bool IsBuildStarved(Colony colony, Building b)
+    {
+        if (!b.HasWorkOrder || !buildWaitSince.TryGetValue((colony.ColonyId, b.BuildingId), out double since)) return false;
+        if (sapi.World.Calendar.TotalHours - since < Math.Max(0, Config.BuildWaitsBeforeNextHours)) return false;
+        string tag = RequestTag(b);
+        return colony.Requests.Any(r => r.RequestedBy == tag && r.Remaining > 0);
+    }
+
     // ---- Buildings ------------------------------------------------------------------------
 
     public Building? GetBuilding(Colony colony, BlockPos hutPos) => colony.Buildings.Find(b => b.HutPos.Equals(hutPos));
@@ -65,10 +198,62 @@ public partial class ColonyManager
     /// <summary>Colonies saved before buildings existed get their Town Hall and Warehouse as buildings.</summary>
     void EnsureCoreBuildings(Colony colony)
     {
+        RepairTownHallBlock(colony);
+        RepairHutBlocks(colony);
         if (GetBuilding(colony, colony.TownHallPos) == null) AddBuilding(colony, BuildingTypes.TownHall, colony.TownHallPos, 0);
         if (colony.WarehousePos != null && GetBuilding(colony, colony.WarehousePos) == null)
         {
             AddBuilding(colony, BuildingTypes.Warehouse, colony.WarehousePos, 0);
+        }
+    }
+
+    /// <summary>
+    /// 0.209.21: a world opened once without the mod loses the Town Hall block's own data (the game discards block
+    /// data it does not know), so the block no longer opened its window. Puts the link to the colony back, and the
+    /// block itself when the spot is empty.
+    /// </summary>
+    void RepairTownHallBlock(Colony colony)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var pos = colony.TownHallPos;
+        if (pos == null || ba.GetChunkAtBlockPos(pos) == null) return;
+        var block = ba.GetBlock(pos);
+        if (block is not Blocks.BlockTownHall)
+        {
+            if (block.Id != 0 && !block.IsMissing) return;
+            var townHall = sapi.World.GetBlock(new AssetLocation("createacolony", "townhall"));
+            if (townHall == null || townHall.IsMissing) return;
+            ba.SetBlock(townHall.BlockId, pos);
+            Mod.Logger.Notification("Town Hall block of {0} was missing, put back at {1}", colony.Name, pos);
+        }
+        if (ba.GetBlockEntity(pos) is not Blocks.BlockEntityTownHall)
+        {
+            ba.SpawnBlockEntity("TownHall", pos);
+        }
+        if (ba.GetBlockEntity(pos) is Blocks.BlockEntityTownHall be && be.ColonyId != colony.ColonyId)
+        {
+            be.ColonyId = colony.ColonyId;
+            if (GetBuilding(colony, pos) is { } building) be.Rotation = building.Rotation;
+            be.MarkDirty(true);
+            Mod.Logger.Notification("Town Hall block of {0} had lost its link to the colony, repaired at {1}", colony.Name, pos);
+        }
+    }
+
+    /// <summary>
+    /// 0.210.0: the same for every hut block: one that lost its own data (a world opened once without the mod) gets
+    /// it back, empty. What was stored inside the block itself is gone; chests are not touched.
+    /// </summary>
+    void RepairHutBlocks(Colony colony)
+    {
+        var ba = sapi.World.BlockAccessor;
+        foreach (var building in colony.Buildings)
+        {
+            var pos = building.HutPos;
+            if (pos == null || pos.Equals(colony.TownHallPos) || ba.GetChunkAtBlockPos(pos) == null) continue;
+            var block = ba.GetBlock(pos);
+            if (block is not Blocks.BlockColonyHut || string.IsNullOrEmpty(block.EntityClass) || ba.GetBlockEntity(pos) != null) continue;
+            ba.SpawnBlockEntity(block.EntityClass, pos);
+            Mod.Logger.Notification("Hut block of {0} at {1} had lost its data, repaired", building.Type, pos);
         }
     }
 
@@ -181,6 +366,7 @@ public partial class ColonyManager
         building.Cursor = 0;
         building.BuilderCitizenId = 0;
         BuildStatus.Remove(building.BuildingId);
+        ForgetStepFailures(building.BuildingId);
         MarkDirty(colony);
         return null;
     }
@@ -193,6 +379,7 @@ public partial class ColonyManager
         building.Cursor = 0;
         building.BuilderCitizenId = 0;
         BuildStatus.Remove(building.BuildingId);
+        ForgetStepFailures(building.BuildingId);
         CancelBuildRequests(colony, building);
         MarkDirty(colony);
     }
@@ -215,6 +402,7 @@ public partial class ColonyManager
             building.Cursor = 0;
             building.BuilderCitizenId = 0;
             BuildStatus.Remove(building.BuildingId);
+        ForgetStepFailures(building.BuildingId);
             CancelBuildRequests(colony, building);
             MarkDirty(colony);
             return;
@@ -224,6 +412,7 @@ public partial class ColonyManager
         building.Cursor = 0;
         building.BuilderCitizenId = 0;
         BuildStatus.Remove(building.BuildingId);
+        ForgetStepFailures(building.BuildingId);
         CancelBuildRequests(colony, building);
         MarkDirty(colony);
         RefreshClaim(colony);
@@ -272,6 +461,10 @@ public partial class ColonyManager
     public bool IsStepDone(Colony colony, BuildStep step, BlockPos pos, Building? building = null)
     {
         if (!CanWorkAt(colony, pos)) return true;
+        // A potter's pit kiln is never built over or filled in, whatever a design says is there (0.209.14).
+        if (colony.Buildings.Any(b => b.Type == BuildingTypes.Potter && KilnsOf(b).Any(k => k.Equals(pos)))) return true;
+        // A home's garden is the family's (0.211.0): its ground and what grows or stands on it are never cleared or built over.
+        if (InGarden(colony, pos)) return true;
         // A repair leaves furniture and decorations alone (ColonyManager.Repair.cs).
         if (building is { Repairing: true } && IsKeptInRepair(step, pos)) return true;
         var ba = sapi.World.BlockAccessor;
@@ -281,7 +474,7 @@ public partial class ColonyManager
         // A half-built fire pit already has its container (the fuel slot), but the firewood still has to go on.
         // A wattle fence or a first coat of daub waits for more daub the same way.
         if (InProgress(colony, current, step.BlockId, pos)) return false;
-        if (ba.GetBlockEntity(pos) is BlockEntityContainer) return true;
+        if (ba.GetBlockEntity(pos) is BlockEntityContainer) return !SwapsStorage(building, current, step);
         // The top half of a door belongs to the door below it; clearing it would break the door. The same goes
         // for the other cells of a furniture shelf.
         if (step.BlockId == 0 && (current is BlockMultiblock || IsFurnitureCell(pos))) return true;
@@ -290,13 +483,36 @@ public partial class ColonyManager
         return false;
     }
 
+    /// <summary>
+    /// True when an upgrade's design wants another kind of storage where an old one stands (0.212.4, Aaron: builders
+    /// upgrading a Warehouse left the old reed chests). Only inside a building with a work order, only storage for
+    /// storage, and never for the same kind turned another way or in another colour. Anything else that holds
+    /// things stays untouched, as before.
+    /// </summary>
+    public bool SwapsStorage(Building? building, Block current, BuildStep step)
+    {
+        if (!Config.BuildersSwapOldStorage || building is not { HasWorkOrder: true } || building.Upkeep || building.Repairing || step.BlockId == 0) return false;
+        var wanted = sapi.World.GetBlock(step.BlockId);
+        if (wanted?.EntityClass == null || wanted.Code == null || current.Code == null) return false;
+        if (wanted.FirstCodePart() == current.FirstCodePart()) return false;
+        var type = sapi.ClassRegistry.GetBlockEntity(wanted.EntityClass);
+        return type != null && typeof(BlockEntityContainer).IsAssignableFrom(type);
+    }
+
     /// <summary>Finds the next step that still needs doing, starting at the cursor and wrapping round once.</summary>
     public bool FindNextStep(Colony colony, Building building, Blueprint blueprint, out BuildStep step, out BlockPos pos)
     {
         // Gaps under the floor are filled first, from the ground up (ColonyManager.Foundations.cs).
+        var skipped = skippedSteps.GetValueOrDefault(building.BuildingId);
+        (BuildStep Step, BlockPos Pos)? setAside = null;
         foreach (var gap in FoundationGaps(colony, building, blueprint))
         {
             if (IsStepDone(colony, gap.Step, gap.Pos)) continue;
+            if (skipped != null && skipped.Contains(gap.Pos))
+            {
+                setAside ??= (gap.Step, gap.Pos);
+                continue;
+            }
             step = gap.Step;
             pos = gap.Pos;
             return true;
@@ -310,6 +526,18 @@ public partial class ColonyManager
             if (IsStepDone(colony, step, pos, building)) continue;
             // Upkeep only digs out ground that got in; everything else in the building stays as it is.
             if (building.Upkeep && !IsUpkeepStep(step, pos)) continue;
+            // Fill in later (0.205.0): a block the colony can't get yet is left out, and put in once it can.
+            if (!building.Upkeep && IsLaterStep(colony, step, pos))
+            {
+                MarkLater(colony, building);
+                continue;
+            }
+            // A block the builder kept failing at waits until the rest is done.
+            if (skipped != null && skipped.Contains(pos))
+            {
+                setAside ??= (step, pos);
+                continue;
+            }
             if (building.Cursor != i)
             {
                 building.Cursor = i;
@@ -317,9 +545,49 @@ public partial class ColonyManager
             }
             return true;
         }
+        if (setAside is { } last)
+        {
+            // Only set-aside blocks are left: give them all another go. One that fails again shows as stuck.
+            retryingSteps.Add(building.BuildingId);
+            skipped!.Clear();
+            step = last.Step;
+            pos = last.Pos;
+            return true;
+        }
         step = default;
         pos = building.HutPos;
         return false;
+    }
+
+    /// <summary>
+    /// The next block of the order the builder can put in with what it carries or what its hut holds, for when the
+    /// block it is on waits for something nobody brought yet (0.205.0, notes 96 and 113: builders stood idle with boards
+    /// in their packs). Null when nothing can go in.
+    /// </summary>
+    public (BuildStep Step, BlockPos Pos)? StepWithMaterials(Colony colony, Building building, Blueprint blueprint, CitizenRecord builder, List<BlockEntityContainer> storage)
+    {
+        if (building.Upkeep) return null;
+        var skipped = skippedSteps.GetValueOrDefault(building.BuildingId);
+        var have = new Dictionary<string, bool>();
+        bool Has(MaterialCost cost)
+        {
+            string key = cost.Code + "#" + cost.Count;
+            if (have.TryGetValue(key, out bool known)) return known;
+            var match = Matcher(cost.Code);
+            return have[key] = PackCount(builder, match) + CountItems(storage, match) >= cost.Count;
+        }
+        int count = blueprint.Steps.Count;
+        for (int n = 1; n < count; n++)
+        {
+            var step = blueprint.Steps[(building.Cursor + n) % count];
+            if (step.BlockId == 0) continue;
+            var pos = StepPos(building, step);
+            if (skipped != null && skipped.Contains(pos)) continue;
+            if (IsStepDone(colony, step, pos, building) || IsLaterStep(colony, step, pos)) continue;
+            var costs = NextPlacement(colony, step, pos).Costs;
+            if (costs.Count > 0 && costs.All(Has)) return (step, pos);
+        }
+        return null;
     }
 
     /// <summary>Materials still needed for the rest of the work order, by item code (a pattern when any wood or stone will do).</summary>
@@ -332,12 +600,28 @@ public partial class ColonyManager
         {
             if (step.BlockId == 0) continue;
             if (IsStepDone(colony, step, pos, building)) continue;
+            if (!building.Upkeep && IsLaterStep(colony, step, pos)) continue;
             foreach (var cost in RemainingCost(colony, step, pos))
             {
                 needs[cost.Code] = needs.TryGetValue(cost.Code, out var n) ? (n.Item1, n.Item2 + cost.Count) : (cost.Sample, cost.Count);
             }
         }
         return needs;
+    }
+
+    /// <summary>
+    /// Requests follow the builder's hut (0.207.0, bug 166): when the hut was moved or put down again, open requests
+    /// of the build still pointed at the old chest, and nothing arrived. They are pointed at the hut's chest of today.
+    /// </summary>
+    void FollowBuilderHut(Colony colony, string tag, BlockPos chest)
+    {
+        bool moved = false;
+        foreach (var request in colony.Requests.Where(r => r.RequestedBy == tag && !r.DestPos.Equals(chest)))
+        {
+            request.DestPos = chest.Copy();
+            moved = true;
+        }
+        if (moved) MarkDirty(colony);
     }
 
     /// <summary>
@@ -350,13 +634,33 @@ public partial class ColonyManager
         if (storage.Count == 0) return false;
 
         string tag = RequestTag(order);
-        foreach (var (code, (sample, count)) in MaterialsNeeded(colony, order, blueprint))
+        FollowBuilderHut(colony, tag, storage[0].Pos);
+        var needed = MaterialsNeeded(colony, order, blueprint);
+        // Bug 177 (0.209.0): a request for something the build no longer needs is closed. Requests were only looked at
+        // for materials still needed, so one whose need dropped to 0 stayed open for ever (the Gatherer dug soil for it).
+        foreach (var stale in colony.Requests.Where(r => r.RequestedBy == tag && r.LeasedByCitizenId == 0 && !needed.ContainsKey(r.ItemCode)
+            && ParseToolCode(r.ItemCode) == null).ToList())
+        {
+            CancelRequest(colony, stale, "the build no longer needs it");
+        }
+        foreach (var (code, (sample, count)) in needed)
         {
             var match = Matcher(code);
             int have = CountItems(storage, match) + PackCount(builder, match);
-            int coming = colony.Requests.Where(r => r.RequestedBy == tag && r.ItemCode == code).Sum(r => r.Remaining);
+            var open = colony.Requests.Where(r => r.RequestedBy == tag && r.ItemCode == code).ToList();
+            int coming = open.Sum(r => r.Remaining);
             int shortfall = count - have - coming;
             if (shortfall > 0) AddRequest(colony, code, shortfall, storage[0].Pos, tag);
+            // Things a player put into the storage by hand count too (0.200.0): requests nobody is carrying for
+            // shrink by what is already there, so couriers don't bring it a second time.
+            int surplus = have + coming - open.Sum(r => System.Math.Min(r.Extra, r.Remaining)) - count;
+            foreach (var request in open.Where(r => r.LeasedByCitizenId == 0))
+            {
+                if (surplus <= 0) break;
+                int part = System.Math.Min(surplus, request.Remaining);
+                RecordDelivery(colony, request, part);
+                surplus -= part;
+            }
         }
         return true;
     }
@@ -372,6 +676,12 @@ public partial class ColonyManager
         {
             // Request pickup now: everything goes, until the hut's storage is empty.
             System.Func<ItemStack, bool> isJunk = hut.PickupNow ? _ => true : SpareAt(colony, hut);
+            // Bug 138: the warehouse takes at most WarehouseUnaskedStacks stacks of a thing nobody asked for; the rest stays at the hut.
+            if (!hut.PickupNow && Config.WarehouseUnaskedStacks > 0)
+            {
+                var spare = isJunk;
+                isJunk = st => spare(st) && !WarehouseHasEnough(colony, st);
+            }
             var chest = HutStorage(colony, hut).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && isJunk(s.Itemstack)));
             if (chest != null) return (chest, isJunk);
             if (hut.PickupNow)
@@ -381,6 +691,21 @@ public partial class ColonyManager
             }
         }
         return null;
+    }
+
+    readonly Dictionary<(string Colony, string Code), (long Ms, bool Full)> warehouseEnough = new();
+
+    /// <summary>True when the warehouse already has WarehouseUnaskedStacks full stacks of this thing and no open request asks for it (bug 138).</summary>
+    bool WarehouseHasEnough(Colony colony, ItemStack stack)
+    {
+        string code = stack.Collectible.Code.ToString();
+        long now = sapi.World.ElapsedMilliseconds;
+        if (warehouseEnough.TryGetValue((colony.ColonyId, code), out var known) && now - known.Ms < 10_000) return known.Full;
+        bool asked = OpenRequestMatchers(colony).Any(m => m(stack));
+        System.Func<ItemStack, bool> same = st => st.Collectible.Code.ToString() == code;
+        bool full = !asked && CountItems(WarehouseContainers(colony), same) >= Config.WarehouseUnaskedStacks * Math.Max(1, stack.Collectible.MaxStackSize);
+        warehouseEnough[(colony.ColonyId, code)] = (now, full);
+        return full;
     }
 
     /// <summary>What a hut's storage can give away: what its worker does not need and its Minimum stock tab does not keep.</summary>
@@ -411,10 +736,40 @@ public partial class ColonyManager
         var old = ba.GetBlock(pos);
         if (old.Id == 0) return;
 
+        // A chest, basket or vessel that still holds things (0.209.15): breaking it spilled everything on the ground, so an
+        // upgrade that swaps a Warehouse's reed chests for storage vessels would have thrown the colony's stock on the
+        // floor. Its contents go to the Warehouse's other storage first, then the Builder's Hut; only what fits
+        // nowhere drops.
+        if (ba.GetBlockEntity(pos) is BlockEntityContainer holder && GetBuilding(colony, pos) == null && !holder.Inventory.Empty)
+        {
+            var targets = WarehouseContainers(colony).Cast<BlockEntityContainer>().Concat(HutStorage(colony, builderHut))
+                .Where(c => !c.Pos.Equals(pos)).ToList();
+            int moved = 0, left = 0;
+            foreach (var slot in holder.Inventory)
+            {
+                if (slot.Empty) continue;
+                var stack = slot.Itemstack!;
+                int had = stack.StackSize;
+                foreach (var to in targets)
+                {
+                    if (stack.StackSize <= 0) break;
+                    PutItems(to, stack);
+                }
+                moved += had - Math.Max(0, stack.StackSize);
+                left += Math.Max(0, stack.StackSize);
+                if (stack.StackSize <= 0) slot.Itemstack = null;
+                slot.MarkDirty();
+            }
+            sapi.Logger.Notification("[createacolony] [build] emptied {0} at {1} before replacing it: {2} items moved to storage, {3} had no room and dropped", old.Code, pos, moved, left);
+        }
+
         var drops = DropsOf(old, pos); // some blocks expect a player when dropping: those drop nothing
         BreakQuietly(pos);
 
+        // Into the chests beside the hut first and the hut block last (0.200.0): dug-up soil filled the hut block's
+        // own slots within minutes, and then nothing could be given or delivered to the hut.
         var storage = HutStorage(colony, builderHut).ToList();
+        if (storage.Count > 1 && storage[0].Pos.Equals(builderHut.HutPos)) storage = storage.Skip(1).Append(storage[0]).ToList();
         foreach (var drop in drops)
         {
             foreach (var container in storage)
@@ -437,7 +792,7 @@ public partial class ColonyManager
             blockId = joined.Id;
         }
         // Furniture and banner poles go down from their item, which gives them their wood and puts down their other parts.
-        if (fromItem != null) ba.SetBlock(blockId, pos, fromItem);
+        if (fromItem != null) ba.SetBlock(blockId, pos, WithLanternParts(fromItem));
         else ba.SetBlock(blockId, pos);
         ba.TriggerNeighbourBlockUpdate(pos);
         if (block.Sounds?.Place != null) sapi.World.PlaySoundAt(block.Sounds.Place, pos, 0);
@@ -449,8 +804,12 @@ public partial class ColonyManager
     public (int Done, int Total) Progress(Colony colony, Building building, Blueprint blueprint) =>
         ForWindow(colony, building, blueprint, "progress", () =>
         {
-            int done = blueprint.Steps.Count(s => IsStepDone(colony, s, StepPos(building, s), building));
-            return (done, blueprint.Steps.Count);
+            // Blocks to place only (0.201.0): clearing is two thirds of the steps, so a build read "70% done" before
+            // a single wall stood. A build that only clears counts its clearing.
+            var placed = blueprint.Steps.Where(s => s.BlockId != 0).ToList();
+            if (placed.Count == 0) placed = blueprint.Steps;
+            int done = placed.Count(s => IsStepDone(colony, s, StepPos(building, s), building));
+            return (done, placed.Count);
         });
 
     /// <summary>What is still needed for an open window: the same as MaterialsNeeded, cached briefly.</summary>

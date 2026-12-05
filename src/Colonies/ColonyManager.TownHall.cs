@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Config;
+using Vintagestory.GameContent;
 
 namespace CreateAColony.Colonies;
 
@@ -21,13 +24,32 @@ public partial class ColonyManager
         MarkDirty(colony);
     }
 
+    /// <summary>
+    /// A creature's plain name, also once it is dead: the game's own GetName says "Dead deep shiver" by then (bug 151).
+    /// </summary>
+    public static string CreatureName(Entity creature)
+    {
+        string key = creature.Code.Domain + ":item-creature-" + creature.Code.Path;
+        return Lang.HasTranslation(key) ? Lang.Get(key) : creature.GetName();
+    }
+
     /// <summary>Brings a stuck settler to the Town Hall at once, as MineColonies' Recall does. Returns a lang key on failure.</summary>
     public string? RecallCitizen(Colony colony, CitizenRecord citizen)
     {
         if (!citizen.Alive || citizen.IsDowned) return "createacolony:bad-citizen";
         if (sapi.World.GetEntityById(citizen.EntityId) is not EntityAgent { Alive: true } entity) return "createacolony:recall-not-loaded";
         var spot = FreeSpotNear(entity, colony.TownHallPos.UpCopy(), 3) ?? Beside(colony.TownHallPos);
-        entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+        // The walk it was on is dropped first (0.207.0): a recalled settler kept its old far-away goal and set
+        // straight off back to it (Aaron, test 4). The rescue of lost settlers already does this.
+        entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.StopTasks();
+        var from = entity.Pos.AsBlockPos;
+        FarJump(entity, spot);
+        // A fresh start: nothing is off limits or given up any more (0.200.0).
+        ForgetWalkTrouble(citizen.CitizenId);
+        MarkFreshStart(citizen, "recalled to the Town Hall");
+        // Log and diary line (0.214.0, test 5 report lines): who was called back, from where.
+        Mod.Logger.Notification("[createacolony] [recall] {0} called back to the Town Hall from {1}", citizen.Name, from.ToLocalPosition(sapi));
+        Diary(citizen, "called back to the Town Hall from " + from.ToLocalPosition(sapi));
         return null;
     }
 
@@ -58,7 +80,7 @@ public partial class ColonyManager
         {
             int workers = settlers.Count(c => (c.JobCode ?? "") == job);
             var huts = colony.Buildings.Where(b => JobOf(b.Type) == job).ToList();
-            int places = job == Jobs.Bailiff ? 1
+            int places = job is Jobs.Bailiff or Jobs.Mayor ? 1
                 : job.Length == 0 || job == Jobs.Courier || job == Jobs.Guard && huts.Count == 0 ? -1 : huts.Sum(WorkerSlots);
             rows.Add((job, workers, places));
         }

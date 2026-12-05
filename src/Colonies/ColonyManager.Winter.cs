@@ -58,6 +58,12 @@ public partial class ColonyManager
         public int FoodMeals, FoodNeeded;
         public int Firewood, FirewoodNeeded;
         public int Dressed, People;
+        /// <summary>Hunters and fishers at work (0.210.3): each feeds WinterFoodWorkerFeeds settlers through the winter.</summary>
+        public int FoodWorkers;
+        /// <summary>Winter days the stored food lasts for the settlers the food workers do not feed.</summary>
+        public int FoodDays;
+        /// <summary>True with a forester at work: firewood is then a reserve of WinterFirewoodReserveDays, not the whole winter.</summary>
+        public bool HasForester;
         public long Ms;
         public bool FoodShort => FoodMeals < FoodNeeded;
         public bool WoodShort => Firewood < FirewoodNeeded;
@@ -165,7 +171,10 @@ public partial class ColonyManager
         {
             int days = f.WinterDays;
             float mealSize = Math.Max(1f, Config.HungerPerDay / 2f);
-            r.FoodNeeded = (int)Math.Ceiling(people.Count * days * 2.0);
+            // Hunters and fishers bring food all winter (Aaron, 4 Dec): only the settlers they do not feed need stored meals.
+            r.FoodWorkers = people.Count(c => c.JobCode is Jobs.Hunter or Jobs.Fisher && c.WorkplacePos != null && !c.IsDowned);
+            int unfed = Math.Max(0, people.Count - r.FoodWorkers * Math.Max(0, Config.WinterFoodWorkerFeeds));
+            r.FoodNeeded = (int)Math.Ceiling(unfed * days * 2.0);
             // Food in the colony's chests, valued as a settler would eat it (spoiling food counts for less).
             var eater = people.Select(c => sapi.World.GetEntityById(c.EntityId)).OfType<EntityAgent>().FirstOrDefault(e => e.Alive);
             if (eater != null)
@@ -189,9 +198,14 @@ public partial class ColonyManager
                 r.FoodMeals = known.FoodMeals; // nobody loaded to weigh it with: keep the last count
             }
 
-            r.Firewood = CountItems(FindBlockEntities<BlockEntityContainer>(colony), IsFirewood);
-            int kitchens = colony.Buildings.Count(b => b.Level > 0 && b.Type is BuildingTypes.Cook or BuildingTypes.Bakery);
-            r.FirewoodNeeded = days * (kitchens * Math.Max(0, Config.WinterCookFirewoodPerDay) + HomeFireWoodPerDay(colony));
+            r.FoodDays = unfed == 0 ? days : Math.Min(days, r.FoodMeals / (unfed * 2));
+
+            r.Firewood = CountItems(FindBlockEntities<BlockEntityContainer>(colony), IsFirewood) + PiledFirewood(colony);
+            int kitchens = colony.Buildings.Count(b => Staffable(b) && b.Type is BuildingTypes.Cook or BuildingTypes.Bakery);
+            // With a forester felling all winter the colony needs a reserve, not the whole winter's wood on day one.
+            r.HasForester = people.Any(c => c.JobCode == Jobs.Forester && c.WorkplacePos != null && !c.IsDowned);
+            int woodDays = r.HasForester && Config.WinterFirewoodReserveDays > 0 ? Math.Min(days, Config.WinterFirewoodReserveDays) : days;
+            r.FirewoodNeeded = woodDays * (kitchens * Math.Max(0, Config.WinterCookFirewoodPerDay) + HomeFireWoodPerDay(colony));
 
             float limit = BodyTemperatureResistance();
             r.Dressed = people.Count(c => f.Coldest + WornClothes(c).Sum(s => s == null ? 0 : WarmthOf(s)) >= limit);
@@ -316,19 +330,23 @@ public partial class ColonyManager
             var residents = colony.Citizens.Where(c => c.Alive && !c.Visitor && HomeOf(colony, c) == home).ToList();
 
             // Firewood delivered: one open request at a time, from the warehouse.
+            int keep = IsWinterAt(colony.TownHallPos) ? Math.Max(Config.HomeFireKeep, Config.HomeFireKeepWinter) : Config.HomeFireKeep;
             if (chests.Count > 0)
             {
-                int have = CountItems(chests, IsFirewood) + (pit.fuelSlot.Empty ? 0 : pit.fuelSlot.StackSize);
+                int have = HomeFirewood(home, chests, pit);
                 string tag = RequestTag(home);
-                if (have < Config.HomeFireKeep && !colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == FirewoodCode)
+                if (have < keep && !colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == FirewoodCode)
                     && CountItems(WarehouseContainers(colony), IsFirewood) > 0)
                 {
-                    AddRequest(colony, FirewoodCode, Config.HomeFireKeep - have, chests[0].Pos, tag);
+                    AddRequest(colony, FirewoodCode, keep - have, chests[0].Pos, tag);
                 }
             }
+            // No chest (a pile on the floor), or nobody to carry it: the family brings it (0.210.4).
+            FamilyBringsFirewood(colony, home, chests, pit, residents, keep);
 
             // Lit in the evening while someone is home.
-            if (!pit.IsBurning && evening && residents.Any(c => AtHome(home, c)))
+            // Also by day for someone who came in cold (0.210.4).
+            if (!pit.IsBurning && (evening && residents.Any(c => AtHome(home, c)) || ColdAtHearth(residents, pit)))
             {
                 if (pit.fuelSlot.Empty)
                 {
@@ -340,6 +358,11 @@ public partial class ColonyManager
                         slot.MarkDirty();
                         pit.fuelSlot.MarkDirty();
                         break;
+                    }
+                    if (pit.fuelSlot.Empty && TakeFromWoodPile(home, Math.Max(1, Config.HomeFireLoad)) is { } piled)
+                    {
+                        pit.fuelSlot.Itemstack = piled;
+                        pit.fuelSlot.MarkDirty();
                     }
                 }
                 if (!pit.fuelSlot.Empty && IsFirewood(pit.fuelSlot.Itemstack))

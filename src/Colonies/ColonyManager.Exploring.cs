@@ -19,6 +19,20 @@ public partial class ColonyManager
 {
     // ---- Explorer ----
 
+    /// <summary>True when a spot on top of the solid ground has water or other liquid in it (a lake or sea bed).</summary>
+    public bool IsUnderWater(BlockPos onGround)
+    {
+        var ba = sapi.World.BlockAccessor;
+        return ba.GetBlock(onGround, BlockLayersAccess.Fluid).Id != 0 || ba.GetBlock(onGround.DownCopy(), BlockLayersAccess.Fluid).Id != 0;
+    }
+
+    /// <summary>Counts a square as looked over without going there (water seen from the shore).</summary>
+    public void MarkExplored(Building hut, BlockPos spot)
+    {
+        long cell = ExploreCell(spot.X, spot.Z);
+        if (!hut.Explored.Contains(cell)) hut.Explored.Add(cell);
+    }
+
     /// <summary>The square of land (ExplorerStep wide) a spot is in, as one number for Building.Explored.</summary>
     public long ExploreCell(int x, int z)
     {
@@ -60,7 +74,9 @@ public partial class ColonyManager
             {
                 pos.Y = ba.GetTerrainMapheightAt(pos) + 1;
                 // A lake or the sea is looked over from its shore, from the squares around it.
-                if (ba.GetBlock(pos.DownCopy(), BlockLayersAccess.Fluid).Id != 0 || !CanWorkAt(colony, pos))
+                // 0.211.1: the water lies ON the lake bed, so it is the spot itself that is checked (the old check
+                // looked inside the bed block and never found water; the Explorer walked at the lake bed for days).
+                if (IsUnderWater(pos) || !CanWorkAt(colony, pos))
                 {
                     hut.Explored.Add(ExploreCell(x, z));
                     seen.Add(ExploreCell(x, z));
@@ -91,6 +107,7 @@ public partial class ColonyManager
     public void Explore(Colony colony, Building hut, BlockPos spot)
     {
         LookAround(colony, hut, spot, Math.Max(4, Config.ExplorerLookRadius));
+        LookForRuinsAndOre(colony, hut, spot, Math.Max(4, Config.ExplorerLookRadius));
         long cell = ExploreCell(spot.X, spot.Z);
         if (!hut.Explored.Contains(cell)) hut.Explored.Add(cell);
         AddStat(hut, "explored");
@@ -138,6 +155,14 @@ public partial class ColonyManager
         // A wild crop (not on farmland) only once it is fully grown.
         if (IsWildCrop(block, pos)) return IsFullyGrown((BlockCrop)block) && CanWorkAt(colony, pos) && !NearBuilding(colony, pos) ? "crop" : null;
         string? wild = WildKind(block);
+        // Soil only while the colony asks for it (packed dirt for builds, 0.206.0): one surface layer, like clay.
+        // Dug well away from every colony building, so floors, paths and gardens stay (0.208.1).
+        // Since 0.209.0 (Aaron): on the outskirts of the land claim or outside it.
+        if (wild == null && path.StartsWith("soil-") && SoilWanted(colony) && SoilSpotAllowed(colony, pos)) wild = "dig";
+        // Sticks asked for and none lying about (0.209.0, Aaron): low leaves are broken for them, as a player does.
+        if (wild == null && IsLowLeaves(block, pos) && SticksWanted(colony)) wild = "leaf";
+        // Flowers only while a build asks for them (0.213.35, Aaron: any flower will do in a design).
+        if (wild == null && IsFlower(block) && block.Variant["cover"] != "snow" && FlowersWanted(colony)) wild = "loose";
         if (wild == null && block is not BlockReeds) return null;
         // On open land or the colony's own, but not in or beside a building, so things placed on purpose stay.
         if (!CanWorkAt(colony, pos) || NearBuilding(colony, pos)) return null;
@@ -201,6 +226,73 @@ public partial class ColonyManager
             buildingBoxes[colony.ColonyId] = cached = (now, boxes);
         }
         return cached.Boxes.Any(b => b.Contains(pos.X, pos.Y, pos.Z));
+    }
+
+    /// <summary>True when a spot is within so many blocks (flat distance) of any colony building.</summary>
+    bool CloseToColony(Colony colony, BlockPos pos, int blocks) =>
+        colony.Buildings.Any(b => Math.Abs(b.HutPos.X - pos.X) <= blocks && Math.Abs(b.HutPos.Z - pos.Z) <= blocks);
+
+    /// <summary>
+    /// Where gatherers may dig soil (0.209.0, Aaron): outside the colony's land claim, or on its outskirts, within
+    /// GathererSoilClaimEdge blocks of the claim's edge. Never close to a building either way.
+    /// </summary>
+    bool SoilSpotAllowed(Colony colony, BlockPos pos)
+    {
+        if (CloseToColony(colony, pos, 8)) return false;
+        var areas = ClaimAreas(colony);
+        bool Inside(int x, int z) => areas.Any(a => x >= a.X1 && x < a.X2 && z >= a.Z1 && z < a.Z2);
+        if (!Inside(pos.X, pos.Z)) return true;
+        int e = Math.Max(1, Config.GathererSoilClaimEdge);
+        return !Inside(pos.X + e, pos.Z) || !Inside(pos.X - e, pos.Z) || !Inside(pos.X, pos.Z + e) || !Inside(pos.X, pos.Z - e);
+    }
+
+    /// <summary>Leaves a gatherer can reach from the ground: no more than 3 blocks above it.</summary>
+    bool IsLowLeaves(Block block, BlockPos pos)
+    {
+        if (!Config.GathererBreaksLeaves || block.BlockMaterial != EnumBlockMaterial.Leaves) return false;
+        int top = sapi.World.BlockAccessor.GetTerrainMapheightAt(pos);
+        return pos.Y > top && pos.Y <= top + 3;
+    }
+
+    /// <summary>True while an open request asks for sticks. Uses the 5 second request cache.</summary>
+    bool SticksWanted(Colony colony)
+    {
+        if (stickSample == null && sapi.World.GetItem(new AssetLocation("game:stick")) is { } stick) stickSample = new ItemStack(stick);
+        return stickSample != null && OpenRequestMatchers(colony).Any(m => m(stickSample));
+    }
+
+    ItemStack? stickSample;
+    readonly Dictionary<int, long> lastLeafPatch = new();
+
+    /// <summary>
+    /// While sticks are asked for, every 30 seconds notes the low leaves around the gatherer (the sweep never lists
+    /// leaves: there are far too many), at most 12 at a time.
+    /// </summary>
+    void NoteLeafPatch(Colony colony, Building hut, Vec3d from)
+    {
+        long now = sapi.World.ElapsedMilliseconds;
+        if (lastLeafPatch.TryGetValue(hut.BuildingId, out long last) && now - last < 30_000) return;
+        lastLeafPatch[hut.BuildingId] = now;
+        var scanner = Scanner(hut, "forage", ScanForage);
+        var ba = sapi.World.BlockAccessor;
+        var pos = new BlockPos(0);
+        int found = 0;
+        const int radius = 12;
+        for (int dx = -radius; dx <= radius && found < 12; dx++)
+        for (int dz = -radius; dz <= radius && found < 12; dz++)
+        {
+            pos.Set((int)from.X + dx, 0, (int)from.Z + dz);
+            if (!scanner.InRange(pos.X, pos.Z) || ba.GetChunkAtBlockPos(pos) == null) continue;
+            int top = ba.GetTerrainMapheightAt(pos);
+            for (int y = top + 1; y <= top + 3; y++)
+            {
+                pos.Y = y;
+                if (scanner.Found.ContainsKey(pos) || Forage(colony, pos) != "leaf") continue;
+                scanner.Found[pos.Copy()] = true;
+                found++;
+                break;
+            }
+        }
     }
 
     /// <summary>Notes every berry bush, fruit tree branch, mushroom, loose stone, reed and surface clay in a chunk column.</summary>
@@ -274,11 +366,15 @@ public partial class ColonyManager
     /// The thing the gatherer takes next: the first kind on the hut's collecting order (GatherOrder) there is
     /// any of, and of those the nearest. Null when there is nothing; rank is its place on the order.
     /// </summary>
-    public BlockPos? NextForage(Colony colony, Building hut, Vec3d from, System.Func<BlockPos, bool> skip, bool hasKnife, out int rank)
+    public BlockPos? NextForage(Colony colony, Building hut, Vec3d from, System.Func<BlockPos, bool> skip, bool hasKnife, out int rank, Vintagestory.API.Common.Entities.Entity? walker = null)
     {
         var ba = sapi.World.BlockAccessor;
         var scanner = Scanner(hut, "forage", ScanForage);
-        var order = GatherOrder(hut);
+        KeepGatherFound(colony, hut, scanner);
+        // Soil is everywhere, so the sweep never lists it: while it is asked for, look over a patch of open ground near the hut.
+        if (SoilWanted(colony)) NoteSoilPatch(colony, hut);
+        if (SticksWanted(colony)) NoteLeafPatch(colony, hut, from);
+        var order = GatherOrderNow(colony, hut);
         BlockPos? best = null;
         double bestDist = double.MaxValue;
         int bestRank = int.MaxValue;
@@ -295,22 +391,119 @@ public partial class ColonyManager
                     continue;
                 }
                 scanner.Found[pos] = kind != null;
-                if (kind == null || !MayCollect(hut, ForageKey(pos))) continue;
+                if (kind == null || !MayForage(colony, hut, pos)) continue;
                 if (kind == "herb" && HerbStocked(colony, hut, ba.GetBlock(pos))) continue;
+                // Bug 128: a thing nobody asked for is left once the colony has enough of it (the hut filled with clay).
+                if (kind is not ("herb" or "cutting" or "fruit" or "leaf") && !IsRequested(colony, ba.GetBlock(pos)) && ForageStocked(colony, hut, ba.GetBlock(pos))) continue;
                 // Cuttings take a knife, and only as many as the colony keeps.
                 if (kind == "cutting" && (!hasKnife || CuttingBlock(ba.GetBlockEntity(pos)) is not { } cutting || CuttingsStocked(colony, hut, cutting))) continue;
                 spotRank = order.IndexOf(GatherCategory(colony, ba.GetBlock(pos), kind));
+                // What a request asks for comes before the collecting order (0.214.0, test 5 bug 11: copper bits were
+                // marked but not fetched while the Smelter waited for copper).
+                if (Config.GatherRequestedFirst && kind is "loose" or "ore" && IsRequested(colony, ba.GetBlock(pos))) spotRank = -1;
             }
             else if (!ready) continue;
             if (spotRank > bestRank || skip(pos) || !CanWorkAt(colony, pos)) continue;
             double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
             if (spotRank == bestRank && dist >= bestDist) continue;
+            // Nothing to stand on beside it but water (0.200.0): reeds out in a lake are left alone.
+            if (walker != null && ba.GetChunkAtBlockPos(pos) != null && !DryStandNear(walker, pos)) continue;
             best = pos;
             bestDist = dist;
             bestRank = spotRank;
         }
         rank = bestRank;
         return best;
+    }
+
+    readonly Dictionary<int, long> lastGatherSave = new();
+
+    /// <summary>
+    /// Test 5 bug 11: the Gatherer's list of found things was lost on a restart, and ore she had marked was never
+    /// walked to. A new scanner starts from the saved list and the hut's own ore markers; the list is saved once a minute.
+    /// </summary>
+    void KeepGatherFound(Colony colony, Building hut, AreaScanner scanner)
+    {
+        if (scanner.Found.Count == 0 && (hut.GatherFound.Count > 0 || colony.Markers.Count > 0))
+        {
+            foreach (var pos in hut.GatherFound) scanner.Found[pos.Copy()] = true;
+            foreach (var marker in colony.Markers.Where(m => m.BuildingId == hut.BuildingId && m.Kind.StartsWith("ore-")))
+            {
+                var pos = new BlockPos((int)Math.Floor(marker.X), (int)Math.Floor(marker.Y), (int)Math.Floor(marker.Z), hut.HutPos.dimension);
+                if (scanner.InRange(pos.X, pos.Z)) scanner.Found[pos] = true;
+            }
+        }
+        long now = sapi.World.ElapsedMilliseconds;
+        if (lastGatherSave.TryGetValue(hut.BuildingId, out long last) && now - last < 60_000) return;
+        lastGatherSave[hut.BuildingId] = now;
+        hut.GatherFound = scanner.Found.Where(f => f.Value).Select(f => f.Key.Copy()).Take(2000).ToList();
+        MarkDirty(colony);
+    }
+
+    readonly Dictionary<int, long> lastSoilPatch = new();
+
+    /// <summary>
+    /// True while an open request asks for soil that the colony does not hold yet (checked against a plain soil block,
+    /// worked out again every 5 seconds). Since 0.209.0 (bug 176) the soil in the warehouse, in the Gatherers' Huts and
+    /// in the gatherers' packs counts: once it covers what is asked for, the digging stops.
+    /// </summary>
+    bool SoilWanted(Colony colony) => Wanted(colony, "game:soil-medium-none");
+
+    /// <summary>True while a request for flowers is open and the Gatherers do not already hold enough (0.213.35).</summary>
+    bool FlowersWanted(Colony colony) => Wanted(colony, "game:flower-wilddaisy-free");
+
+    bool Wanted(Colony colony, string sampleCode)
+    {
+        long now = sapi.World.ElapsedMilliseconds;
+        string cacheKey = colony.ColonyId + "|" + sampleCode;
+        if (soilWanted.TryGetValue(cacheKey, out var cached) && now - cached.Ms < 5000) return cached.Wanted;
+        bool wanted = false;
+        var soil = sapi.World.GetBlock(new AssetLocation(sampleCode));
+        if (soil != null)
+        {
+            var sample = new ItemStack(soil);
+            var asking = colony.Requests.Where(r => r.Remaining > 0 && Matcher(r.ItemCode)(sample)).ToList();
+            if (asking.Count > 0)
+            {
+                var matchers = asking.Select(r => Matcher(r.ItemCode)).ToList();
+                bool fits(ItemStack s) => matchers.Any(m => m(s));
+                var huts = colony.Buildings.Where(b => b.Type == BuildingTypes.Gatherer).ToList();
+                int have = CountItems(WarehouseContainers(colony), fits) + huts.Sum(h => CountItems(HutStorage(colony, h).ToList(), fits))
+                    + colony.Citizens.Where(c => c.Alive && c.JobCode == Jobs.Gatherer).Sum(c => PackCount(c, fits));
+                wanted = have < asking.Sum(r => r.Remaining);
+            }
+        }
+        soilWanted[cacheKey] = (now, wanted);
+        return wanted;
+    }
+
+    readonly Dictionary<string, (long Ms, bool Wanted)> soilWanted = new();
+
+    /// <summary>
+    /// Every 30 seconds, notes the soil at a random spot where digging is allowed (SoilSpotAllowed: the outskirts of
+    /// the land claim or outside it), so the gatherer has some to dig without touching floors or paths.
+    /// </summary>
+    void NoteSoilPatch(Colony colony, Building hut)
+    {
+        long now = sapi.World.ElapsedMilliseconds;
+        if (lastSoilPatch.TryGetValue(hut.BuildingId, out long last) && now - last < 30_000) return;
+        lastSoilPatch[hut.BuildingId] = now;
+        var rand = sapi.World.Rand;
+        var ba = sapi.World.BlockAccessor;
+        int radius = Math.Max(24, GatherRadius(hut));
+        // The nearest allowed ground first: rings going out from the hut.
+        for (int ring = 16; ring <= radius; ring += 12)
+        {
+            for (int tries = 0; tries < 6; tries++)
+            {
+                double angle = rand.NextDouble() * Math.PI * 2, dist = ring + rand.NextDouble() * 12;
+                var at = new BlockPos((int)(hut.HutPos.X + Math.Cos(angle) * dist), hut.HutPos.Y, (int)(hut.HutPos.Z + Math.Sin(angle) * dist));
+                if (ba.GetChunkAtBlockPos(at) == null || !SoilSpotAllowed(colony, at)) continue;
+                at.Y = ba.GetTerrainMapheightAt(at);
+                NoteForageAround(colony, hut, at, 3);
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -334,7 +527,9 @@ public partial class ColonyManager
             var pos = new BlockPos((int)(hut.HutPos.X + Math.Cos(angle) * dist), hut.HutPos.Y, (int)(hut.HutPos.Z + Math.Sin(angle) * dist));
             if (ba.GetChunkAtBlockPos(pos) == null) continue;
             pos.Y = ba.GetTerrainMapheightAt(pos) + 1;
-            if (ba.GetBlock(pos.DownCopy(), BlockLayersAccess.Fluid).Id != 0 || skip(pos) || !CanWorkAt(colony, pos)) continue;
+            // Dry ground only: the terrain height is the lake bed, so the spot above it can be water (0.200.0).
+            if (ba.GetBlock(pos, BlockLayersAccess.Fluid).IsLiquid() || ba.GetBlock(pos.DownCopy(), BlockLayersAccess.Fluid).Id != 0) continue;
+            if (skip(pos) || !CanWorkAt(colony, pos)) continue;
             return pos;
         }
         return null;
@@ -353,7 +548,7 @@ public partial class ColonyManager
     public bool Gather(Colony colony, Building hut, CitizenRecord worker, BlockPos pos)
     {
         string? kind = Forage(colony, pos);
-        if (kind == null || !MayCollect(hut, ForageKey(pos))) return false;
+        if (kind == null || !MayForage(colony, hut, pos)) return false;
         if (kind == "herb" && HerbStocked(colony, hut, sapi.World.BlockAccessor.GetBlock(pos))) return false;
         if (kind == "fruit")
         {
@@ -375,6 +570,7 @@ public partial class ColonyManager
             StoreHarvest(colony, hut, worker, drops, pos);
         }
         AddStat(hut, "gathered");
+        gatherPicks[hut.BuildingId] = gatherPicks.GetValueOrDefault(hut.BuildingId) + 1;
         MarkDirty(colony);
         return true;
     }
@@ -413,6 +609,208 @@ public partial class ColonyManager
     string GathererInfo(Colony colony, Building hut)
     {
         int ready = scanners.TryGetValue((hut.BuildingId, "forage"), out var scanner) ? scanner.Found.Count(f => f.Value) : 0;
-        return Lang.Get("createacolony:gatherer-progress", MarkerCount(colony, hut), ready);
+        return Lang.Get("createacolony:gatherer-progress", MarkerCount(colony, hut), ready, hut.StatTotals.GetValueOrDefault("planted"));
+    }
+    // ---- Ruins and ore in the open (0.210.0, Aaron) ---------------------------------------
+
+    static bool IsLootVessel(Block block) => block.Code?.Path.StartsWith("lootvessel") == true;
+    static bool IsRuinBlock(Block block) => block.Code?.Path is { } path && (path.StartsWith("lootvessel") || path.StartsWith("brickruin"));
+    static bool IsLooseCover(Block block) => block.Code?.Path is { } path && (path.StartsWith("soil-") || path.StartsWith("sand-") || path.StartsWith("gravel-") || path.StartsWith("forestfloor"));
+
+    /// <summary>
+    /// What the explorer also sees at a stop: ruins (loot vessels and ruin bricks) get a Ruins marker, and ore
+    /// that shows in a cliff or cave mouth (ore with air beside it, down to ExplorerOreDepth under the ground)
+    /// gets its ore marker. Returns how many markers it put down.
+    /// </summary>
+    public int LookForRuinsAndOre(Colony colony, Building hut, BlockPos center, int radius)
+    {
+        bool ruins = !hut.MarkersOff.Contains("landmarks"), ores = !hut.MarkersOff.Contains("ore");
+        if (!ruins && !ores) return 0;
+        var ba = sapi.World.BlockAccessor;
+        var pos = new BlockPos(0);
+        var side = new BlockPos(0);
+        int placed = 0, depth = Math.Max(0, Config.ExplorerOreDepth);
+        for (int dx = -radius; dx <= radius; dx++)
+        for (int dz = -radius; dz <= radius; dz++)
+        {
+            if (dx * dx + dz * dz > radius * radius) continue;
+            pos.Set(center.X + dx, center.Y, center.Z + dz);
+            if (ba.GetChunkAtBlockPos(pos) == null) continue;
+            int top = ba.GetTerrainMapheightAt(pos);
+            for (int y = Math.Max(1, top - depth); y <= top + 4; y++)
+            {
+                pos.Y = y;
+                var block = ba.GetBlock(pos);
+                if (block.Id == 0)
+                {
+                    // A roofed place to stand, open to the side: a cave mouth (one in four columns is enough).
+                    if (y <= top - 3 && ((pos.X ^ pos.Z) & 1) == 0 && (pos.X & 1) == 0) NoteCaveSpot(hut, ba, pos);
+                    continue;
+                }
+                if (ruins && IsRuinBlock(block))
+                {
+                    if (AddMarker(colony, hut, "landmark-ruins", pos.ToVec3d().Add(0.5, 0.5, 0.5))) placed++;
+                    continue;
+                }
+                if (!ores || y >= top - 1 || block.BlockMaterial != EnumBlockMaterial.Ore) continue;
+                bool open = false;
+                foreach (var face in BlockFacing.ALLFACES)
+                {
+                    side.Set(pos).Add(face);
+                    if (ba.GetBlock(side).Id == 0) { open = true; break; }
+                }
+                if (!open || Map.MarkerSubjects.OreKey(block) is not { } oreKey) continue;
+                int before = colony.Markers.Count;
+                MarkCaveOre(colony, hut, pos, block, oreKey); // marker, and a hint for the prospectors and miners
+                if (colony.Markers.Count > before) placed++;
+            }
+        }
+        return placed;
+    }
+
+    /// <summary>
+    /// The next block of a ruin for the explorer to work on near it: loose earth lying on a ruin or against a
+    /// loot vessel is dug away first, then the vessel is broken for its loot. Never inside a colony building or
+    /// someone else's claim. Null when there is nothing.
+    /// </summary>
+    readonly HashSet<BlockPos> ruinLeftAlone = new();
+
+    public BlockPos? RuinJob(Colony colony, BlockPos from, System.Func<BlockPos, bool> skip)
+    {
+        int radius = Math.Max(0, Config.ExplorerRuinRadius);
+        if (radius == 0) return null;
+        var ba = sapi.World.BlockAccessor;
+        var boxes = colony.Buildings.Select(b => BuildingBox(b)).ToList();
+        var pos = new BlockPos(0);
+        var near = new BlockPos(0);
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        for (int dx = -radius; dx <= radius; dx++)
+        for (int dz = -radius; dz <= radius; dz++)
+        for (int dy = -8; dy <= 8; dy++)
+        {
+            pos.Set(from.X + dx, from.Y + dy, from.Z + dz);
+            if (pos.Y < 1) continue;
+            var block = ba.GetBlock(pos);
+            if (block.Id == 0 || !IsRuinBlock(block)) continue;
+            double dist = dx * dx + dz * dz + dy * dy;
+            if (dist >= bestDist) continue;
+            if (boxes.Any(b => pos.X >= b.Item1.X && pos.X <= b.Item2.X && pos.Y >= b.Item1.Y && pos.Y <= b.Item2.Y && pos.Z >= b.Item1.Z && pos.Z <= b.Item2.Z)) continue;
+            bool vessel = IsLootVessel(block);
+            BlockPos? job = null;
+            // Earth on top, highest first.
+            for (int up = 2; up >= 1 && job == null; up--)
+            {
+                near.Set(pos.X, pos.Y + up, pos.Z);
+                if (IsLooseCover(ba.GetBlock(near)) && (up == 1 || IsLooseCover(ba.GetBlock(near.DownCopy())))) job = near.Copy();
+            }
+            // Earth against a vessel.
+            if (job == null && vessel)
+            {
+                foreach (var face in BlockFacing.HORIZONTALS)
+                {
+                    near.Set(pos).Add(face);
+                    if (IsLooseCover(ba.GetBlock(near))) { job = near.Copy(); break; }
+                }
+            }
+            job ??= vessel ? pos.Copy() : null;
+            if (job == null || skip(job) || ruinLeftAlone.Contains(job) || !CanWorkAt(colony, job)) continue;
+            best = job;
+            bestDist = dist;
+        }
+        return best;
+    }
+
+    /// <summary>The explorer digs away one block of earth from a ruin, or breaks a loot vessel and takes what was in it.</summary>
+    public bool WorkRuin(Colony colony, Building hut, CitizenRecord worker, BlockPos pos)
+    {
+        var block = sapi.World.BlockAccessor.GetBlock(pos);
+        bool vessel = IsLootVessel(block);
+        if (!vessel && !IsLooseCover(block)) return false;
+        ItemStack[] drops;
+        if (vessel)
+        {
+            // A vessel whose loot cannot be worked out without a player stays whole, for the player to break.
+            try
+            {
+                drops = block.GetDrops(sapi.World, pos, null) ?? Array.Empty<ItemStack>();
+            }
+            catch (Exception e)
+            {
+                sapi.Logger.Warning("[createacolony] [explorer] Could not take the loot of {0} at {1}, left alone: {2}", block.Code, pos, e.Message);
+                ruinLeftAlone.Add(pos.Copy());
+                return false;
+            }
+        }
+        else drops = DropsOf(block, pos);
+        BreakQuietly(pos);
+        StoreHarvest(colony, hut, worker, drops, pos);
+        AddStat(hut, vessel ? "looted" : "dugout");
+        if (vessel) sapi.Logger.Notification("[createacolony] [explorer] {0} broke a loot vessel at {1} and took {2} stack(s).", worker.Name, pos, drops.Length);
+        MarkDirty(colony);
+        return true;
+    }
+
+    // ---- Resin (0.210.1, Aaron) -----------------------------------------------------------
+
+    public static bool IsResin(ItemStack s) => s.Collectible.Code.Path == "resin";
+    static bool IsResinLog(Block block) => block.Code?.Path.StartsWith("log-resin-") == true;
+
+    /// <summary>
+    /// A resin tree the gatherer marked that has resin on it now, nearest first, while the colony holds less than
+    /// GathererResinStock resin. Null when there is none, or the stock is full.
+    /// </summary>
+    public BlockPos? NextResin(Colony colony, Building hut, Vec3d from, System.Func<BlockPos, bool> skip)
+    {
+        int keep = Config.GathererResinStock;
+        if (keep <= 0) return null;
+        if (CountItems(WarehouseContainers(colony), IsResin) + CountItems(HutStorage(colony, hut), IsResin) >= keep) return null;
+        var ba = sapi.World.BlockAccessor;
+        int r = GatherRadius(hut);
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        foreach (var marker in colony.Markers)
+        {
+            if (marker.Kind != "resin-tree") continue;
+            var pos = new BlockPos((int)Math.Floor(marker.X), (int)Math.Floor(marker.Y), (int)Math.Floor(marker.Z), 0);
+            if (pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z) > (double)r * r || skip(pos)) continue;
+            if (ba.GetChunkAtBlockPos(pos) == null || !IsResinLog(ba.GetBlock(pos)) || !CanWorkAt(colony, pos)) continue;
+            double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
+            if (dist >= bestDist) continue;
+            best = pos;
+            bestDist = dist;
+        }
+        return best;
+    }
+
+    /// <summary>Takes the resin off a resin log and the ones right by it; the logs stay and grow resin again, as for a player.</summary>
+    public bool TapResin(Colony colony, Building hut, CitizenRecord worker, BlockPos log)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var pos = new BlockPos(log.dimension);
+        int tapped = 0;
+        for (int dx = -2; dx <= 2; dx++)
+        for (int dz = -2; dz <= 2; dz++)
+        for (int dy = -6; dy <= 6; dy++)
+        {
+            pos.Set(log.X + dx, log.Y + dy, log.Z + dz);
+            var block = ba.GetBlock(pos);
+            if (!IsResinLog(block) || block.GetBehavior<BlockBehaviorHarvestable>() is not { harvestedStacks: { } stacks }) continue;
+            var bare = sapi.World.GetBlock(new AssetLocation(block.Code.Domain, block.Code.Path.Replace("log-resin-", "log-resinharvested-")));
+            if (bare == null || bare.Id == 0) continue;
+            var drops = new List<ItemStack>();
+            foreach (var drop in stacks)
+            {
+                if (drop.GetNextItemStack() is { } stack) drops.Add(stack);
+            }
+            ba.SetBlock(bare.Id, pos);
+            ba.MarkBlockDirty(pos);
+            StoreHarvest(colony, hut, worker, drops, pos);
+            tapped++;
+        }
+        if (tapped == 0) return false;
+        AddStat(hut, "gathered", tapped);
+        MarkDirty(colony);
+        return true;
     }
 }

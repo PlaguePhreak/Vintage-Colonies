@@ -23,7 +23,7 @@ public class AiTaskSettlerCourier : SettlerTaskBase
     const long IdleRetryMs = 5_000;
     const long BlockedRetryMs = 60_000;
 
-    enum Step { Pickup, Deliver }
+    enum Step { Pickup, Deliver, Sweep }
 
     Step step;
     BlockPos? target;
@@ -42,11 +42,31 @@ public class AiTaskSettlerCourier : SettlerTaskBase
     /// <summary>A torch in a building that went out, which the lit torch picked up replaces.</summary>
     BlockPos? torchTarget;
     /// <summary>Torches other couriers are already bringing a new one to.</summary>
-    static readonly System.Collections.Generic.HashSet<BlockPos> torchesTaken = new();
+    public static readonly System.Collections.Generic.HashSet<BlockPos> TorchesTaken = new();
     /// <summary>The request's things come from another hut's storage, which only gives what it does not need (pickupFilter).</summary>
     bool fromHut;
+    /// <summary>Only these things in the pack go to the warehouse on this trip (a worker clearing its full hut, 0.209.1).</summary>
+    System.Func<ItemStack, bool>? dumpFilter;
     /// <summary>Where the load being carried was picked up, for the Courier's Station.</summary>
     BlockPos? pickedFrom;
+    /// <summary>
+    /// Deliveries to one place that went wrong in a row, and why ("reach" or "full"). After DeliveryTries the load
+    /// goes back to the warehouse and the requests are set free (0.200.0): in the overnight test a courier held five
+    /// stacks for three game days, trying the same hut every minute, with the status "taking a break".
+    /// </summary>
+    int deliveryFails;
+    BlockPos? failedDest;
+    string? trouble;
+    const int DeliveryTries = 4;
+    /// <summary>Things on the ground this courier walked to and could not reach (0.200.0), and when it may look for more.</summary>
+    readonly System.Collections.Generic.HashSet<long> sweepSkip = new();
+    long sweepItemId;
+    long nextSweepMs;
+    const long SweepEveryMs = 15_000;
+    /// <summary>A worker fetching for his own hut because no courier came (0.200.0), and when he may check again.</summary>
+    bool selfFetch;
+    long nextSelfFetchMs;
+    const long SelfFetchEveryMs = 20_000;
 
     public AiTaskSettlerCourier(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
@@ -57,7 +77,16 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         var colony = Colony;
         // A settler whose courier job was taken away still puts its last load back first.
         // Builders, foresters and farmers carry their own tools and supplies, so their loads are left to them.
-        if (citizen == null || colony == null || Jobs.CarriesOwnLoad(citizen.JobCode) && !manager.WinterFarmerHelps(colony, citizen) || manager.IsBrokenDown(citizen)) return false;
+        if (citizen == null || colony == null || manager.IsBrokenDown(citizen)) return false;
+        if (Jobs.CarriesOwnLoad(citizen.JobCode) && !manager.WinterFarmerHelps(colony, citizen)) return TrySelfFetch(colony, citizen);
+        // 0.210.0 (Aaron, bug 208): every other worker with a hut also goes for what its hut asked for (craftsman,
+        // hunter, gatherer, tanner and so on), under the same waits. Nothing to fetch: it carries on as before.
+        if (citizen.JobCode != Jobs.Courier && !string.IsNullOrEmpty(citizen.JobCode) && citizen.WorkplacePos != null
+            && entity.World.ElapsedMilliseconds >= nextSelfFetchMs)
+        {
+            if (manager.OverdueOwnRequest(colony, citizen) != null) { if (TrySelfFetch(colony, citizen)) return true; }
+            else nextSelfFetchMs = entity.World.ElapsedMilliseconds + SelfFetchEveryMs;
+        }
         if (citizen.JobCode != Jobs.Courier && !Helps(citizen) && manager.PackEmpty(citizen))
         {
             carryingSinceMs = -1;
@@ -100,9 +129,88 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         citizen.WorkplacePos != null && manager!.GetBuilding(colony, citizen.WorkplacePos) is { } hut && ColonyManager.HasOwnStorage(hut.Type)
             ? manager.HutStorage(colony, hut).FirstOrDefault()?.Pos : null;
 
+    /// <summary>
+    /// A worker with his own hut (0.200.0): when the hut has waited a game hour for something the warehouse holds and
+    /// no courier is bringing it, he walks to the warehouse and carries it to his hut himself. Only what the request
+    /// asks for is touched; his tools and supplies stay in his pack.
+    /// </summary>
+    bool TrySelfFetch(Colony colony, CitizenRecord citizen)
+    {
+        long nowMs = entity.World.ElapsedMilliseconds;
+        if (nowMs < nextSelfFetchMs) return false;
+        nextSelfFetchMs = nowMs + SelfFetchEveryMs;
+        requestId = 0;
+        toHut = false;
+        shelfTarget = null;
+        coolTarget = null;
+        fromHut = false;
+        pickedFrom = null;
+        selfFetch = false;
+        dumpFilter = null;
+        ReleaseTorch();
+        // A fetch that was cut short (night, a meal): carry on with it.
+        var own = colony.Requests.Find(r => r.LeasedByCitizenId == citizen.CitizenId);
+        if (own != null)
+        {
+            if (manager!.PackCount(citizen, ColonyManager.Matcher(own.ItemCode)) > 0)
+            {
+                requestId = own.RequestId;
+                selfFetch = true;
+                return Go(Step.Deliver, own.DestPos);
+            }
+            manager.ReleaseRequest(colony, own);
+        }
+        if (ClearFullHut(colony, citizen)) return true;
+        if (manager!.OverdueOwnRequest(colony, citizen) is not { } found) return false;
+        var mine = found.Request;
+        manager.LeaseAlong(colony, mine, citizen);
+        requestId = mine.RequestId;
+        selfFetch = true;
+        fromHut = found.FromHut;
+        pickupFilter = found.FromHut ? found.Take : _ => true;
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[requests] {0}: {1} goes for {2} himself, from {3}",
+            mine.RequestId, citizen.Name, mine.ItemCode, found.FromHut ? "another hut's storage" : "the warehouse");
+        return Go(Step.Pickup, found.Source.Pos);
+    }
+
+    /// <summary>
+    /// A worker whose hut storage is full, in a colony with no Courier, carries what the hut can spare to the
+    /// warehouse itself (0.209.1, bugs 188 and 192: the Craftsman's hut and pack sat full of tools nobody fetched,
+    /// and nothing he asked for fitted in). First what he already carries, then from the hut storage.
+    /// </summary>
+    bool ClearFullHut(Colony colony, CitizenRecord citizen)
+    {
+        var m = manager!;
+        if (m.HasCourier(colony) || colony.WarehousePos == null || citizen.WorkplacePos == null) return false;
+        if (m.GetBuilding(colony, citizen.WorkplacePos) is not { } hut || hut.Type == BuildingTypes.Builder) return false;
+        var storage = m.HutStorage(colony, hut).ToList();
+        if (storage.Count == 0 || storage.Any(c => c.Inventory.Any(s => s.Empty))) return false;
+        var warehouse = m.WarehouseContainers(colony).FirstOrDefault(c => c.Inventory.Any(s => s.Empty));
+        if (warehouse == null) return false;
+        var spare = m.SpareAt(colony, hut);
+        // Never what the hut itself is waiting for.
+        var asked = colony.Requests.Where(r => r.Remaining > 0 && m.RequestHut(colony, r) == hut).Select(r => ColonyManager.Matcher(r.ItemCode)).ToList();
+        System.Func<ItemStack, bool> goes = s => spare(s) && !asked.Any(a => a(s));
+        if (m.PackItems(citizen).Any(goes))
+        {
+            dumpFilter = goes;
+            if (m.PathDebug) m.Mod.Logger.Notification("[requests] {0}: hut storage is full, carries what it made to the warehouse", citizen.Name);
+            return Go(Step.Deliver, warehouse.Pos);
+        }
+        if (m.PackFull(citizen)) return false;
+        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && goes(s.Itemstack)));
+        if (chest == null) return false;
+        dumpFilter = goes;
+        pickupFilter = goes;
+        if (m.PathDebug) m.Mod.Logger.Notification("[requests] {0}: hut storage is full, takes spare things from it to the warehouse", citizen.Name);
+        return Go(Step.Pickup, chest.Pos);
+    }
+
     bool Plan(Colony colony, CitizenRecord citizen)
     {
+        dumpFilter = null;
         requestId = 0;
+        selfFetch = false;
         toHut = false;
         shelfTarget = null;
         coolTarget = null;
@@ -181,20 +289,32 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         }
 
         // Put a lit torch up where one in a building went out (ColonyManager.Torches.cs).
-        if (manager.FindTorchToRelight(colony, torchesTaken) is { } relight)
+        if (manager.FindTorchToRelight(colony, TorchesTaken) is { } relight)
         {
-            pickupFilter = ColonyManager.IsTorch;
+            pickupFilter = manager.WantsLantern(relight.Torch) && relight.Source.Inventory.Any(sl => ColonyManager.IsLanternStack(sl.Itemstack)) ? ColonyManager.IsLanternStack : ColonyManager.IsTorch;
             torchTarget = relight.Torch.Copy();
-            torchesTaken.Add(torchTarget);
+            TorchesTaken.Add(torchTarget);
             shelfWant = 1;
             return Go(Step.Pickup, relight.Source.Pos);
+        }
+
+        // Nothing to carry: fetch what lies on the ground inside the colony (0.200.0).
+        long nowMs = entity.World.ElapsedMilliseconds;
+        if (citizen.JobCode == Jobs.Courier && nowMs >= nextSweepMs)
+        {
+            nextSweepMs = nowMs + SweepEveryMs;
+            if (manager.LooseItemInColony(colony, citizen, entity, manager.Config.CourierSweepRange, sweepSkip) is { } loose)
+            {
+                sweepItemId = loose.EntityId;
+                return Go(Step.Sweep, loose.Pos.AsBlockPos);
+            }
         }
         return false;
     }
 
     void ReleaseTorch()
     {
-        if (torchTarget != null) torchesTaken.Remove(torchTarget);
+        if (torchTarget != null) TorchesTaken.Remove(torchTarget);
         torchTarget = null;
     }
 
@@ -209,14 +329,53 @@ public class AiTaskSettlerCourier : SettlerTaskBase
     public override void StartExecute()
     {
         base.StartExecute();
-        WalkTo(target!.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
+        if (step == Step.Sweep) WalkTo(target!.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
+        else WalkTo(StandBy(target!), 1.5f);
+    }
+
+    /// <summary>
+    /// Where to walk to for a chest or hut block: a free spot right beside it, not the block itself (0.200.0),
+    /// so a hut block against a wall is walked to from inside its room.
+    /// </summary>
+    /// <remarks>Beside means beside: the block's own column is left out (bug 153), and up to 2 blocks out is tried.</remarks>
+    Vec3d StandBy(BlockPos chest) => manager!.FreeSpotNear(entity, chest, 2, minRadius: 1) ?? chest.ToVec3d().Add(0.5, 0, 0.5);
+
+    /// <summary>A delivery went wrong. True once it has gone wrong often enough: the load goes back and the requests are set free.</summary>
+    bool DeliveryFailed(Colony colony, CitizenRecord citizen, BlockPos dest, string why)
+    {
+        if (failedDest == null || !failedDest.Equals(dest)) deliveryFails = 0;
+        failedDest = dest.Copy();
+        deliveryFails++;
+        trouble = why;
+        if (deliveryFails < DeliveryTries) return false;
+        deliveryFails = 0;
+        foreach (var r in colony.Requests.Where(r => r.LeasedByCitizenId == citizen.CitizenId && r.DestPos.Equals(dest)).ToList())
+        {
+            manager!.HoldRequest(colony, r, why);
+        }
+        manager!.NoteWalk(citizen, entity, "Courier", why == "full" ? "storage full, load taken back" : "no way in, load taken back", dest.ToVec3d());
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[courier] {0} takes its load back: {1} at {2}", citizen.Name, why == "full" ? "the storage is full" : "no way to the hut", dest);
+        requestId = 0;
+        return true;
     }
 
     public override bool ContinueExecute(float dt)
     {
+        if (PathFailed && step == Step.Sweep)
+        {
+            // No way to that thing: leave it, look for another.
+            sweepSkip.Add(sweepItemId);
+            nextSearchMs = entity.World.ElapsedMilliseconds + IdleRetryMs;
+            return false;
+        }
         if (PathFailed)
         {
             nextSearchMs = entity.World.ElapsedMilliseconds + BlockedRetryMs;
+            if (step == Step.Deliver && Colony is { } c && Citizen is { } who && !manager!.PackEmpty(who)
+                && c.Requests.Find(r => r.RequestId == requestId) is { } stuck && DeliveryFailed(c, who, stuck.DestPos, "reach"))
+            {
+                nextSearchMs = 0; // straight back to the warehouse with it
+            }
             return false;
         }
         if (!Arrived)
@@ -230,12 +389,28 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         var citizen = Citizen;
         if (colony == null || citizen == null) return false;
 
+        if (step == Step.Sweep)
+        {
+            if (manager!.PickUpNearby(colony, citizen, entity, 3f) == 0) sweepSkip.Add(sweepItemId);
+            // More lying close by comes along on the same round.
+            if (manager.LooseItemInColony(colony, citizen, entity, 16, sweepSkip) is { } more)
+            {
+                sweepItemId = more.EntityId;
+                target = more.Pos.AsBlockPos;
+                WalkTo(target.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
+                return true;
+            }
+            nextSearchMs = 0; // to the warehouse with it
+            return false;
+        }
+
         if (step == Step.Pickup)
         {
             if (!Pickup(colony, citizen)) return false;
             step = Step.Deliver;
             // A torch may hang high on a wall: near enough to reach up to it.
-            WalkTo(target!.ToVec3d().Add(0.5, 0, 0.5), torchTarget != null ? 2.5f : 1.5f);
+            if (torchTarget != null) WalkTo(target!.ToVec3d().Add(0.5, 0, 0.5), 2.5f);
+            else WalkTo(StandBy(target!), 1.5f);
             return true;
         }
 
@@ -281,6 +456,7 @@ public class AiTaskSettlerCourier : SettlerTaskBase
             return false;
         }
         pickedFrom = target!.Copy();
+        trouble = null;
         var destination = request != null ? request.DestPos : shelfTarget ?? coolTarget ?? torchTarget ?? manager!.WarehouseContainers(colony).FirstOrDefault()?.Pos;
         if (destination == null) return false; // warehouse removed mid-trip; the load waits until one exists
         target = destination.Copy();
@@ -324,21 +500,47 @@ public class AiTaskSettlerCourier : SettlerTaskBase
             if (entity.World.BlockAccessor.GetBlockEntity(request.DestPos) is not BlockEntityContainer dest)
             {
                 // The chest that asked for this is gone: drop the request, the load goes back to the warehouse.
-                manager.CancelRequest(colony, request);
+                manager.CancelRequest(colony, request, "the chest it was for is gone");
                 nextSearchMs = 0;
                 return;
             }
             blocked = false;
+            // The chest that asked first, then the rest of that hut's storage (0.200.0): a full hut block no
+            // longer stops a delivery while the chests beside it have room.
+            var into = new List<BlockEntityContainer> { dest };
+            if (manager.RequestHut(colony, request) is { } destHut) into.AddRange(manager.HutStorage(colony, destHut).Where(c => !c.Pos.Equals(dest.Pos)));
             // This request and any others for the same chest the courier brought along.
             var along = colony.Requests.Where(r => r != request && r.LeasedByCitizenId == citizen.CitizenId && r.DestPos.Equals(request.DestPos)).ToList();
+            var destPos = request.DestPos.Copy();
             foreach (var r in along.Prepend(request))
             {
                 var match = ColonyManager.Matcher(r.ItemCode);
                 int before = manager.PackCount(citizen, match);
-                manager.UnloadPack(colony, citizen, new[] { dest }, match);
+                manager.UnloadPack(colony, citizen, into, match);
                 int moved = before - manager.PackCount(citizen, match);
-                manager.RecordDelivery(colony, r, moved);
-                blocked |= manager.PackCount(citizen, match) > 0;
+                bool left = manager.PackCount(citizen, match) > 0;
+                // Nothing fitted: the request stays this courier's, so the next try (or the way back) knows whose load it is.
+                if (moved > 0 || !left) manager.RecordDelivery(colony, r, moved);
+                // Fetched for its own hut and the hut is full (0.209.1, bug 192): it keeps them in its inventory and
+                // works from there. The request is done; nothing is carried back.
+                if (left && selfFetch && citizen.WorkplacePos != null && manager.RequestHut(colony, r) is { } own && own.HutPos.Equals(citizen.WorkplacePos))
+                {
+                    manager.RecordDelivery(colony, r, manager.PackCount(citizen, match));
+                    left = false;
+                }
+                blocked |= left;
+            }
+            if (!blocked)
+            {
+                deliveryFails = 0;
+                trouble = null;
+            }
+            else if (DeliveryFailed(colony, citizen, destPos, "full"))
+            {
+                // Often enough: back to the warehouse with what is left.
+                manager.GainHaulXp(colony, citizen, stacksBefore - manager.PackItems(citizen).Count, wasFull);
+                nextSearchMs = 0;
+                return;
             }
         }
         else if (shelfTarget != null)
@@ -377,9 +579,10 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         else
         {
             var items = manager.PackItems(citizen);
-            foreach (var stack in items) manager.PutInWarehouse(colony, stack);
+            foreach (var stack in items) if (dumpFilter == null || dumpFilter(stack)) manager.PutInWarehouse(colony, stack);
             manager.SavePack(colony, citizen, items);
-            blocked = !manager.PackEmpty(citizen);
+            blocked = dumpFilter == null ? !manager.PackEmpty(citizen) : items.Any(s => s.StackSize > 0 && dumpFilter(s));
+            dumpFilter = null;
         }
 
         // Hauling XP for every stack set down, Strength for a full load (ColonyManager.Skills.cs).
@@ -415,6 +618,21 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         return (pickedFrom, to ?? (toHut ? target : null));
     }
 
+    /// <summary>
+    /// A load it could not deliver, in words: how many stacks, for which hut, and why ("can't get in", "its storage is
+    /// full"). Null when there is no such trouble. Also read while the task rests between tries (ColonyManager.IdleReason).
+    /// </summary>
+    public string? TroubleText(Colony colony, CitizenRecord citizen)
+    {
+        if (trouble == null || failedDest == null || manager == null || manager.PackEmpty(citizen)) return null;
+        string hutName = manager.GetBuilding(colony, failedDest) is { } hut ? ColonyManager.BuildingName(hut)
+            : colony.Buildings.FirstOrDefault(b => !b.IsStation && manager.HutStorage(colony, b).Any(c => c.Pos.Equals(failedDest))) is { } owner ? ColonyManager.BuildingName(owner)
+            : Vintagestory.API.Config.Lang.Get("createacolony:activity-courier-a-chest");
+        int stacks = manager.PackItems(citizen).Count;
+        if (!colony.Requests.Exists(r => r.RequestId == requestId)) return Vintagestory.API.Config.Lang.Get("createacolony:activity-courier-back", stacks, hutName);
+        return Vintagestory.API.Config.Lang.Get(trouble == "full" ? "createacolony:activity-courier-full" : "createacolony:activity-courier-no-way", stacks, hutName);
+    }
+
     public override string Describe(Colony colony, CitizenRecord citizen)
     {
         var request = colony.Requests.Find(r => r.RequestId == requestId);
@@ -428,12 +646,16 @@ public class AiTaskSettlerCourier : SettlerTaskBase
             var sample = manager!.PackItems(citizen).FirstOrDefault(ColonyManager.Matcher(request.ItemCode));
             if (sample != null) what = sample.GetName();
         }
+        if (TroubleText(colony, citizen) is { } stuck) return stuck;
         string key = (request != null, step) switch
         {
+            (true, Step.Pickup) when selfFetch => "activity-self-fetch",
+            (true, Step.Deliver) when selfFetch => "activity-self-deliver",
             (true, Step.Pickup) => "activity-courier-fetch",
             (true, Step.Deliver) => "activity-courier-deliver",
             (false, _) when shelfTarget != null => "activity-courier-shelves",
             (false, _) when coolTarget != null => "activity-courier-cooling",
+            (false, Step.Sweep) => "activity-courier-sweep",
             (false, Step.Pickup) => "activity-courier-collect",
             _ => "activity-courier-store"
         };

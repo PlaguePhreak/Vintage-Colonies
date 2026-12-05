@@ -18,7 +18,7 @@
 		"shape": { "base": "createacolony:entity/humanoid/settler-{sex}" },
 		"textures": { "skin1": { "base": "game:entity/humanoid/villagerbody/skin/normal3" } },
 		"behaviors": [
-			{ "code": "villagerinventory" },
+			{ "code": "settlerhands" },
 			{ "code": "seraphinventory" },
 			{ "code": "nametag", "showtagonlywhentargeted": true },
 			{ "code": "repulseagents" },
@@ -38,7 +38,7 @@
 	},
 	"server": {
 		"behaviors": [
-			{ "code": "villagerinventory" },
+			{ "code": "settlerhands" },
 			{ "code": "seraphinventory" },
 			{ "code": "nametag", "showtagonlywhentargeted": true },
 			{ "code": "repulseagents" },
@@ -58,6 +58,10 @@
 					{ "code": "settlerrecover", "animation": "walk", "priority": 3.2, "movespeed": 0.016 },
 					// A fire on the colony's land: settlers near it put it out with a watering can, see AiTaskSettlerFirefight.
 					{ "code": "settlerfirefight", "animation": "sprint", "priority": 3.1, "movespeed": 0.03 },
+					// Freezing (cold for hours): goes to warm up by a fire, see AiTaskSettlerWarmUp (0.210.4).
+					{ "code": "settlerwarmup", "animation": "walk", "priority": 2.9, "movespeed": 0.02 },
+					// In a raid with "Militia fights raids" on: armed settlers gather at the Town Hall and fight (0.214.0), see AiTaskSettlerMilitia.
+					{ "code": "settlermilitia", "animation": "sprint", "priority": 3.05, "movespeed": 0.03 },
 					{ "code": "settlershelter", "animation": "walk", "priority": 3.0, "movespeed": 0.025 },
 					{ "code": "settlersleep", "animation": "walk", "priority": 2.0, "movespeed": 0.018 },
 					{ "code": "settlereat", "animation": "walk", "priority": 1.5, "movespeed": 0.02 },
@@ -117,6 +121,8 @@
 					{ "code": "settlerbailiff", "animation": "walk", "priority": 1.2, "movespeed": 0.02 },
 					{ "code": "settlervisitor", "animation": "walk", "priority": 1.1, "movespeed": 0.02 },
 					// Not the game's "wander": it walks straight into walls and teleports settlers back to where they spawned.
+					// Nothing else to do: swap torches that went out or burned out, see AiTaskSettlerTorchCare.
+					{ "code": "settlertorchcare", "animation": "walk", "priority": 1.05, "movespeed": 0.02 },
 					{ "code": "settleridle", "priority": 1.0, "movespeed": 0.012, "animation": "walk", "strollRadius": 6 },
 					{ "code": "lookaround", "priority": 0.5 }
 				]

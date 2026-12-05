@@ -230,10 +230,20 @@ public partial class ColonyManager
     {
         if (source?.SourceEntity is not IProjectile || source.CauseEntity is not EntitySettler { ColonyId: { } id } shooter) return;
         if (GetById(id) is not { } colony || colony.Citizens.Find(c => c.CitizenId == shooter.CitizenId) is not { } citizen) return;
+        // A hunter's shot (0.209.5): the kill is its own to skin, and counts for its hut, as a spear kill does.
+        if (citizen.JobCode == Jobs.Hunter && !IsThreat(dead))
+        {
+            dead.WatchedAttributes.SetString(HuntedByAttr, colony.ColonyId);
+            Tally(citizen, "kills by bow or sling");
+            Diary(citizen, "killed " + CreatureName(dead) + " with a shot");
+            if (colony.Buildings.Find(b => b.Type == BuildingTypes.Hunter && !b.Removing && citizen.WorkplacePos != null && b.HutPos.Equals(citizen.WorkplacePos)) is { } hunterHut)
+                AddStat(hunterHut, "kill:" + dead.Code.Path);
+            return;
+        }
         CountKill(colony, citizen);
         GainWorkXp(colony, citizen, Jobs.Guard, 5);
         if (citizen.JobCode == Jobs.Guard && TowerOf(colony, citizen) is { } tower) AddStat(tower, "kill:" + dead.Code.Path);
-        else if (citizen.JobCode != Jobs.Guard) LogEvent(colony, "event-fought-off", citizen.Name, dead.GetName());
+        else if (citizen.JobCode != Jobs.Guard) LogEvent(colony, "event-fought-off", citizen.Name, CreatureName(dead));
     }
 
     // ---- Picking arrows up --------------------------------------------------------------------
@@ -242,21 +252,22 @@ public partial class ColonyManager
     /// The nearest arrow or stone lying still within the radius that a settler of this colony shot, or an arrow
     /// lying loose on the colony's land. Ones in skip could not be reached.
     /// </summary>
-    public Entity? LooseAmmoNear(Colony colony, EntityAgent guard, float radius, HashSet<long> skip)
+    public Entity? LooseAmmoNear(Colony colony, EntityAgent guard, float radius, HashSet<long> skip, bool anywhere = false)
     {
-        var near = sapi.World.GetEntitiesAround(guard.Pos.XYZ, radius, 8, e => e.Alive && !skip.Contains(e.EntityId) && IsColonyAmmo(colony, guard, e));
+        var near = sapi.World.GetEntitiesAround(guard.Pos.XYZ, radius, 8, e => e.Alive && !skip.Contains(e.EntityId) && IsColonyAmmo(colony, guard, e, anywhere));
         return near.OrderBy(e => e.Pos.SquareDistanceTo(guard.Pos.XYZ)).FirstOrDefault();
     }
 
-    bool IsColonyAmmo(Colony colony, EntityAgent guard, Entity e)
+    /// <remarks>anywhere (0.209.8): a hunter also takes arrows lying loose off the colony's land, where its hunts are.</remarks>
+    bool IsColonyAmmo(Colony colony, EntityAgent guard, Entity e, bool anywhere = false)
     {
         if (e is EntityProjectileBase shot)
         {
             if (shot.ProjectileStack == null || !shot.CanCollect(guard)) return false;
             var by = shot.FiredBy ?? sapi.World.GetEntityById(shot.WatchedAttributes.GetLong("firedBy"));
-            return by is EntitySettler s ? s.ColonyId == colony.ColonyId : by == null && GetAt(e.Pos.AsBlockPos) == colony;
+            return by is EntitySettler s ? s.ColonyId == colony.ColonyId : by == null && (anywhere ? CanWorkAt(colony, e.Pos.AsBlockPos) : GetAt(e.Pos.AsBlockPos) == colony);
         }
-        return e is EntityItem item && IsArrow(item.Itemstack) && GetAt(e.Pos.AsBlockPos) == colony;
+        return e is EntityItem item && IsArrow(item.Itemstack) && (anywhere ? CanWorkAt(colony, e.Pos.AsBlockPos) : GetAt(e.Pos.AsBlockPos) == colony);
     }
 
     /// <summary>Puts a loose arrow or stone in the guard's inventory. False when there was nothing to take.</summary>

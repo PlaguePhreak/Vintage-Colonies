@@ -354,7 +354,7 @@ public partial class ColonyManager
         var placedFrom = PlacementStacks(step, place, pos, paid);
         PlaceForBuild(place.Id, pos, placedFrom?.FirstOrDefault());
         FinishPlacement(place, pos);
-        if (place.Id == step.BlockId) RestoreSavedDetails(step, pos, placedFrom);
+        if (place.Id == step.BlockId) RestoreSavedDetails(step, pos, placedFrom, paid);
         return true;
     }
 

@@ -226,6 +226,8 @@ public partial class ColonyManager
         return record;
     }
 
+    const int WandererMaxRise = 6;
+
     /// <summary>A spot on the ground near the colony border, in loaded land, or null.</summary>
     BlockPos? WandererStart(Colony colony)
     {
@@ -243,6 +245,8 @@ public partial class ColonyManager
             var ground = ba.GetBlock(column);
             if (ground.IsLiquid() || ba.GetBlock(column, BlockLayersAccess.Fluid).IsLiquid()) continue;
             var feet = column.UpCopy();
+            // Bug 145: Rowan came in 130 blocks out and far below, and never found the way. The first tries keep near the Town Hall's height.
+            if (attempt < 12 && Math.Abs(feet.Y - center.Y) > WandererMaxRise) continue;
             if (IsOpen(feet) && IsOpen(feet.UpCopy())) return feet;
         }
         return null;
@@ -255,12 +259,20 @@ public partial class ColonyManager
         return (boxes == null || boxes.Length == 0) && !ba.GetBlock(pos, BlockLayersAccess.Fluid).IsLiquid();
     }
 
+    const double WelcomeFarRange = 64;
+
     /// <summary>An officer lets a visitor stay: from now on it is a settler like any other.</summary>
     public string? Welcome(Colony colony, CitizenRecord visitor)
     {
         if (IsFull(colony)) return "createacolony:colony-full";
         visitor.Visitor = false;
         visitor.VisitorUntilTotalDays = 0;
+        // Bug 145: welcomed far out, it walks into the colony first; one too far off to find the way is brought in.
+        if (sapi.World.GetEntityById(visitor.EntityId) is Settlers.EntitySettler settler
+            && settler.Pos.SquareDistanceTo(colony.TownHallPos.X + 0.5, colony.TownHallPos.Y, colony.TownHallPos.Z + 0.5) > WelcomeFarRange * WelcomeFarRange)
+        {
+            BringHome(colony, visitor, settler, stopTasks: true);
+        }
         MarkDirty(colony);
         TellMembers(colony, "createacolony:visitor-welcomed", visitor.Name, colony.Name);
         LogEvent(colony, "event-welcomed", visitor.Name);

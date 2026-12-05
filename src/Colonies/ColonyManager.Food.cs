@@ -80,6 +80,7 @@ public partial class ColonyManager
         foreach (var container in FindBlockEntities<BlockEntityContainer>(colony))
         {
             if (skip != null && skip(container.Pos)) continue;
+            if (OthersPantry(colony, citizen, container.Pos)) continue; // another family's food (0.210.4)
             bool atMarket = market != null && market.Contains(container.Pos);
             var choice = atMarket ? MarketMealIn(container, citizen, eater) : FindFoodIn(container, citizen, eater, allowRaw);
             if (choice == null) continue;
@@ -91,6 +92,7 @@ public partial class ColonyManager
             float dist = (float)Math.Sqrt(container.Pos.DistanceSqTo(eater.Pos.X, eater.Pos.Y, eater.Pos.Z));
             float value = choice.Score * (atMarket ? MarketMealPull : 1) / (1 + dist / FoodDistanceHalving);
             // At a meal time the bowls on the Cook's Hut tables come first (ColonyManager.Serving.cs).
+            if (OwnPantry(colony, citizen, container.Pos)) value *= 1.5f; // the family's own pantry first
             if (container is BlockEntityMeal && MealTimeNow() >= 0 && IsServedMeal(colony, container)) value *= ServedMealPull;
             if (value <= bestValue) continue;
             best = choice;
@@ -127,7 +129,10 @@ public partial class ColonyManager
         if (!IsFoodStore(container)) return null;
 
         // A bowl, pot or crock placed in the world keeps its servings on the block, not in its slots.
-        if (container is IBlockEntityMealContainer placed)
+        // A crock filled with food rather than a cooked meal (pickles, sauerkraut, a stack of cooked meat) has no
+        // servings: its food sits in its slots and is eaten one item at a time, as from a chest (0.198.0, Aaron's
+        // play test "dont eat from crocks").
+        if (container is IBlockEntityMealContainer placed && !(placed.QuantityServings <= 0 && container is BlockEntityCrock))
         {
             if (placed.QuantityServings <= 0) return null;
             var mealStack = container.Block.OnPickBlock(sapi.World, container.Pos);
@@ -136,7 +141,7 @@ public partial class ColonyManager
             var placedChoice = EvaluateFood(container, placedSlot, eater);
             if (placedChoice == null) return null;
             placedChoice.Placed = placed;
-            placedChoice.Score = VarietyScore(placedChoice.Props, citizen) * SpoilPull(placedSlot);
+            placedChoice.Score = VarietyScore(placedChoice.Props, citizen) * SpoilPull(placedSlot) * CrockPull(container, mealStack);
             return placedChoice;
         }
 
@@ -151,11 +156,18 @@ public partial class ColonyManager
             var choice = EvaluateFood(container, slot, eater);
             if (choice == null) continue;
             // Food that will spoil soon is eaten first (ColonyManager.Freshness.cs).
-            choice.Score = VarietyScore(choice.Props, citizen) * SpoilPull(slot) * (raw ? RawIngredientScoreMul : 1);
+            choice.Score = VarietyScore(choice.Props, citizen) * SpoilPull(slot) * (raw ? RawIngredientScoreMul : 1) * CrockPull(container, slot.Itemstack);
             if (best == null || choice.Score > best.Score) best = choice;
         }
         return best;
     }
+
+    /// <summary>
+    /// Crocks first (Aaron, 0.202.0): food in a crock, standing in the world or lying in a chest, counts for much more
+    /// than other food, so settlers empty the crocks before they open anything else.
+    /// </summary>
+    float CrockPull(BlockEntityContainer container, ItemStack? stack) =>
+        container is BlockEntityCrock || stack?.Block is BlockCrock ? Math.Max(1f, Config.CrockFoodPull) : 1f;
 
     /// <summary>
     /// Containers settlers may take food from. Ovens, querns, troughs, barrels and buckets are left

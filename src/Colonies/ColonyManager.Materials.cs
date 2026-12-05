@@ -21,6 +21,19 @@ public partial class ColonyManager
 
     /// <summary>Variant groups a builder may swap: oak for pine, granite for andesite.</summary>
     static readonly string[] SwappableVariants = { "wood", "rock" };
+    static readonly string[] SwappableWithColor = { "wood", "rock", "color" };
+
+    /// <summary>
+    /// The variant groups a builder may swap for this thing. A clay storage vessel may also be any clay colour
+    /// (0.209.16, Aaron: designs with blue vessels waited for ever in a world with only red clay).
+    /// </summary>
+    static string[] Swappable(CollectibleObject c) =>
+        c.Code?.Domain == "game" && c.Code.Path.StartsWith("storagevessel-") ? SwappableWithColor
+        // Burned roof shingles in any colour (0.213.25, Aaron: use whatever is on hand). A pit kiln only makes red,
+        // black and fire-clay ones; orange, tan, brown, cream and gray need a beehive kiln (game shingle.json).
+        : c.Code?.Domain == "game" && c.Code.Path.StartsWith("shingle-burned-") ? SwappableShingle
+        : SwappableVariants;
+    static readonly string[] SwappableShingle = { "type" };
     /// <summary>A fire pit's stage once it is finished (cold, lit or burnt out); 1 to 4 are under construction.</summary>
     const int FirepitReady = 5;
     const int FirepitFirewood = 4;
@@ -70,6 +83,8 @@ public partial class ColonyManager
         // Ground in a blueprint is any soil: grass comes and goes, and how fertile it is depends on the spot. Natural
         // ground of another kind (rock, gravel, sand) will do too, so builders do not dig out stone to put dirt there.
         if (IsSoil(target) && (IsSoil(current) || IsFarmland(current) || IsNaturalGround(current))) return true;
+        // A flower is a flower (0.213.35, Aaron: "make it so its ANY flower"): any kind will do where a design has one.
+        if (IsFlower(target) && IsFlower(current)) return true;
         // Farmland is farmland however wet or fertile it is (Aaron, 0.97.0): it dries out and wears down by itself.
         if (IsFarmland(target) && IsFarmland(current)) return true;
         // A VS Roofing roof block turns bare or filled by itself as its materials load; either one is the roof.
@@ -81,7 +96,7 @@ public partial class ColonyManager
     /// <summary>True when the two blocks differ only in their wood or stone.</summary>
     static bool SameButStone(Block current, Block target)
     {
-        foreach (string v in SwappableVariants)
+        foreach (string v in Swappable(target))
         {
             string? theirs = VariantOf(current, v);
             if (theirs != null && VariantOf(target, v) != null && target.CodeWithVariant(v, theirs).Equals(current.Code)) return true;
@@ -122,13 +137,16 @@ public partial class ColonyManager
     /// <summary>Plain soil blocks (soil-medium-normal and the like), not farmland, packed dirt or rammed earth.</summary>
     static bool IsSoil(Block block) => block.Code?.Domain == "game" && block.Code.Path.StartsWith("soil-");
 
+    /// <summary>A vanilla flower block (game flower.json), with or without snow on it.</summary>
+    public static bool IsFlower(Block block) => block.Code?.Domain == "game" && block.Code.Path.StartsWith("flower-");
+
     /// <summary>Tilled farmland, wet or dry, of any fertility.</summary>
     static bool IsFarmland(Block block) => block.Code?.Domain == "game" && block.Code.Path.StartsWith("farmland-");
 
     /// <summary>The code to ask for when any wood or stone will do: the item's own code with its wood or rock left open.</summary>
     static string OpenType(CollectibleObject collectible)
     {
-        foreach (string v in SwappableVariants)
+        foreach (string v in Swappable(collectible))
         {
             if (VariantOf(collectible, v) != null) return collectible.CodeWithVariant(v, "*").ToString();
         }
@@ -178,6 +196,9 @@ public partial class ColonyManager
         // block keeps its own materials: its shape is copied as saved, so other wood or stone would not show.
         if (Config.BuildersNeedMaterials && SavedCost(step, target) is { } saved)
             return (target, colony.AnyWoodOrStone && target is not BlockMicroBlock ? OpenTypes(saved) : saved);
+        // A torch (0.202.0): one that is lit or has only gone out will do, so the unlit torches huts make count. The
+        // builder lights it as it puts it up.
+        if (IsTorch(target) && !target.Code.Path.Contains("-burnedout-")) return (target, Costs(TorchCost(target)));
         return (target, Costs(PickCost(colony, target, pos)));
     }
 
@@ -210,9 +231,12 @@ public partial class ColonyManager
     {
         // Any soil will do, so the soil goes down as the kind the builder brought (and farmland tilled from it is as fertile).
         if (IsSoil(place) && used?.Block is { } broughtSoil && IsSoil(broughtSoil)) return broughtSoil;
+        // Any flower will do (0.213.35), so it goes down as the one the builder brought.
+        if (IsFlower(place) && used?.Block is { } broughtFlower && IsFlower(broughtFlower))
+            return sapi.World.GetBlock(broughtFlower.CodeWithVariant("cover", "free")) ?? broughtFlower;
         if (!colony.AnyWoodOrStone || used == null) return place;
         if (SwapDaubColor(place, used) is { } recoloured) return recoloured;
-        foreach (string v in SwappableVariants)
+        foreach (string v in Swappable(place))
         {
             string? brought = VariantOf(used.Collectible, v);
             string? wanted = VariantOf(place, v);
@@ -255,6 +279,14 @@ public partial class ColonyManager
             var soil = new MaterialCost("game:soil-*", new ItemStack(bare), 1);
             pickCostCache[key] = soil;
             return soil;
+        }
+
+        // Any flower will do (0.213.35, Aaron): the Gatherer picks whichever grow near the colony.
+        if (IsFlower(block))
+        {
+            var flower = new MaterialCost("game:flower-*", new ItemStack(sapi.World.GetBlock(block.CodeWithVariant("cover", "free")) ?? block), 1);
+            pickCostCache[key] = flower;
+            return flower;
         }
 
         ItemStack? stack = OvenItemStack(block);

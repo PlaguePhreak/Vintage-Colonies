@@ -22,6 +22,8 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     bool looking;
     /// <summary>True while going to cut tall grass because the colony needs dry grass.</summary>
     bool cutting;
+    /// <summary>Berry garden (0.205.0): walking to plant a cutting; keepCuttings = it holds on to its cuttings to plant them.</summary>
+    bool planting, keepCuttings;
     /// <summary>Where it last looked around on the move, and when (ms), so it marks what it passes.</summary>
     Vec3d? lastLookPos;
     long lastLookMs;
@@ -32,7 +34,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     protected override string HutType => BuildingTypes.Gatherer;
     protected override EnumTool Tool => EnumTool.Knife;
     protected override ItemMatch Stock => _ => false;
-    protected override float WorkSeconds => looking ? manager!.Config.ExplorerSecondsPerLook : manager!.Config.GathererSecondsPerPick;
+    protected override float WorkSeconds => panning ? manager!.Config.PanSeconds : looking ? manager!.Config.ExplorerSecondsPerLook : manager!.Config.GathererSecondsPerPick;
     protected override bool NeedsTool => false;
     protected override bool WorkNeedsTool => false;
 
@@ -40,17 +42,19 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     /// It carries a knife if its hut has one, for recipes that take it (config HutRecipeTools), and while food is
     /// low the roots and firewood it is taking to the fire.
     /// </summary>
-    protected override bool AlsoKeeps(ItemStack stack) => IsRecipeTool(stack)
-        || (roasting && (manager!.IsCookableRoot(stack) || ColonyManager.IsFirewood(stack)));
+    protected override bool AlsoKeeps(ItemStack stack) => IsRecipeTool(stack) || ColonyManager.IsPan(stack) && InPanMode
+        || (roasting && (manager!.IsCookableRoot(stack) || ColonyManager.IsFirewood(stack)))
+        || (keepCuttings && manager!.IsCutting(stack));
 
     /// <summary>A knife in its hand or pack: for cutting grass and taking bush cuttings.</summary>
-    bool HasKnife(CitizenRecord citizen) => ColonyManager.IsKnife(Hand?.Itemstack) || manager!.PackItems(citizen).Any(ColonyManager.IsKnife);
+    bool HasKnife(CitizenRecord citizen) => ColonyManager.IsKnife(Hand?.Itemstack) || manager!.PackCount(citizen, s => ColonyManager.IsKnife(s)) > 0; // the tool bar too (bug 146: a delivered knife went there unseen)
 
     /// <summary>True while the colony's food is low and there are roots to roast.</summary>
     bool roasting;
     /// <summary>What it does at the fire pit it walks to: put roots on, or take roasted ones off.</summary>
     enum FireWork { None, Cook, Collect }
     FireWork fireWork;
+    long nextPitTryMs;
 
     /// <summary>
     /// Roasting roots (ColonyManager.Roots.cs): roasted roots on the fire pit by the hut are taken off first. While
@@ -61,7 +65,19 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         var m = manager!;
         fireWork = FireWork.None;
         roasting = false;
-        if (!m.Config.GathererDigsRoots || m.HomeFirepit(colony, hut) is not { } pit || IsUnreachable(pit.Pos)) return false;
+        if (!m.Config.GathererDigsRoots) return false;
+        var pit = m.HomeFirepit(colony, hut);
+        if (pit == null)
+        {
+            // No fire pit by the hut (0.209.0, Aaron): with roots to roast and food low, it lays one itself from
+            // firewood, as a player does. Nobody else places one in a new colony, so roots were never cooked.
+            if (entity.World.ElapsedMilliseconds < nextPitTryMs || !m.FoodLow(colony, entity)) return false;
+            nextPitTryMs = entity.World.ElapsedMilliseconds + 60_000;
+            bool hasRoots = m.PackCount(citizen, m.IsCookableRoot) > 0 || storage.Any(c => c.Inventory.Any(s => !s.Empty && m.IsCookableRoot(s.Itemstack)));
+            if (!hasRoots || !m.SetUpFirepit(colony, hut, citizen)) return false;
+            pit = m.HomeFirepit(colony, hut);
+        }
+        if (pit == null || IsUnreachable(pit.Pos)) return false;
         workRange = 2.5f;
         if (ColonyManager.FireHasFood(pit) && pit.inputSlot.Empty)
         {
@@ -99,6 +115,40 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     protected override bool PlanFirst(Colony colony, CitizenRecord citizen, Building hut) =>
         FetchRecipeTools(colony, citizen, hut, manager!.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList());
 
+    BlockPos? resinLog;
+    bool panning;
+    bool InPanMode => Colony?.Buildings.Find(b => b.BuildingId == hutId)?.GatherMode == GatherModes.Pan;
+
+    /// <summary>Pan for copper (0.210.1): needs a wooden pan; walks to sand or gravel by water and pans it.</summary>
+    bool PlanPan(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, System.Func<BlockPos, bool> skip)
+    {
+        var m = manager!;
+        if (m.PackCount(citizen, s => ColonyManager.IsPan(s)) == 0)
+        {
+            var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => ColonyManager.IsPan(s.Itemstack)));
+            if (chest != null) return FetchSupplies(chest.Pos, s => ColonyManager.IsPan(s), 1);
+            m.EnsureCraftRequest(colony, hut, ColonyManager.PanCode, 1);
+            SetStatus("needs-pan");
+            return false;
+        }
+        if (m.PackFull(citizen) && storage.Count > 0)
+        {
+            SetStatus("heading-home");
+            return GoDeposit(storage[0].Pos);
+        }
+        var spot = m.NextPanSpot(colony, hut, entity.Pos.XYZ, skip);
+        if (spot == null)
+        {
+            SetStatus("pan-nowhere");
+            return false;
+        }
+        panning = true;
+        looking = false;
+        workRange = 2.5f;
+        SetStatus("panning");
+        return GoWork(spot);
+    }
+
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         bool lookOnly = hut.GatherMode == GatherModes.Look;
@@ -107,22 +157,40 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             looking = cutting = false;
             return true;
         }
+        // Home before dark (0.200.0): as bedtime nears it only goes as far out as it can still walk back from, and
+        // when it is farther out than that already it turns for home. Near the hut it works until bedtime.
+        double reach = System.Math.Max(24, manager!.HomeReach(colony, citizen));
+        if (HutDistance(hut, entity.Pos.AsBlockPos) > reach && storage.Count > 0)
+        {
+            looking = cutting = false;
+            SetStatus("heading-home");
+            return GoDeposit(storage[0].Pos);
+        }
+        bool Skip(BlockPos p) => IsUnreachable(p) || HutDistance(hut, p) > reach;
+        panning = false;
+        if (hut.GatherMode == GatherModes.Pan)
+        {
+            cutting = planting = false;
+            resinLog = null;
+            if (PlanPan(colony, citizen, hut, storage, Skip)) return true;
+            // No pan yet, or nowhere to pan: it gathers as usual meanwhile.
+        }
         int rank = int.MaxValue;
         bool knife = HasKnife(citizen);
-        var spot = lookOnly ? null : manager!.NextForage(colony, hut, entity.Pos.XYZ, IsUnreachable, knife, out rank);
+        var spot = lookOnly ? null : manager!.NextForage(colony, hut, entity.Pos.XYZ, Skip, knife, out rank, entity);
         // Dry grass the colony is waiting for is one of its requests: it goes where requests are on the collecting order.
-        bool grassFirst = spot == null || ColonyManager.GatherOrder(hut).IndexOf(ColonyManager.GatherRequests) <= rank;
+        bool grassFirst = spot == null || manager.GatherOrderNow(colony, hut).IndexOf(ColonyManager.GatherRequests) <= rank;
         if (!lookOnly && grassFirst && manager!.GrassShort(colony) > 0 && !knife)
         {
-            // Cutting grass takes a knife: ask for one, and pick other things meanwhile.
-            manager.EnsureToolRequest(colony, hut, hut, new ColonyManager.ToolNeed(EnumTool.Knife, 0));
+            // Cutting grass takes a knife: the colony's starting kit has one (0.201.0), else ask for one, and pick other things meanwhile.
+            if (!manager.GiveStarterTool(colony, citizen, EnumTool.Knife, 0)) manager.EnsureToolRequest(colony, hut, hut, new ColonyManager.ToolNeed(EnumTool.Knife, 0));
             if (spot == null)
             {
                 SetStatus("needs-tool-knife");
                 return false;
             }
         }
-        else if (!lookOnly && grassFirst && manager!.GrassShort(colony) > 0 && manager.NextGrass(colony, hut, entity.Pos.XYZ, IsUnreachable) is { } grass)
+        else if (!lookOnly && grassFirst && manager!.GrassShort(colony) > 0 && manager.NextGrass(colony, hut, entity.Pos.XYZ, Skip) is { } grass)
         {
             looking = false;
             cutting = true;
@@ -131,6 +199,10 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             return GoWork(grass);
         }
         cutting = false;
+        planting = false;
+        resinLog = null;
+        // 0.209.17 (Aaron): the Gatherer no longer plants its cuttings. It stores them, and a Farmer plants them by its fields.
+        keepCuttings = false;
         if (spot != null)
         {
             looking = false;
@@ -138,7 +210,18 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             SetStatus("gathering");
             return GoWork(spot);
         }
-        spot = manager!.ForageWalk(colony, hut, IsUnreachable);
+        // Resin from the trees it marked, while the colony is short of it (0.210.1).
+        resinLog = lookOnly ? null : manager!.NextResin(colony, hut, entity.Pos.XYZ, Skip);
+        if (resinLog != null)
+        {
+            var ba = entity.World.BlockAccessor;
+            var foot = new BlockPos(resinLog.X, ba.GetTerrainMapheightAt(resinLog) + 1, resinLog.Z, resinLog.dimension);
+            looking = false;
+            workRange = 3f;
+            SetStatus("gathering-resin");
+            return GoWork(manager.FreeSpotNear(entity, foot, 2, minRadius: 1)?.AsBlockPos ?? foot);
+        }
+        spot = manager!.ForageWalk(colony, hut, Skip);
         if (spot != null)
         {
             looking = true;
@@ -148,6 +231,12 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         }
         SetStatus("gathered-all");
         return false;
+    }
+
+    static double HutDistance(Building hut, BlockPos p)
+    {
+        double dx = p.X - hut.HutPos.X, dz = p.Z - hut.HutPos.Z;
+        return System.Math.Sqrt(dx * dx + dz * dz);
     }
 
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
@@ -164,6 +253,24 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             {
                 m.LoadFirepit(colony, citizen, pit, kind);
             }
+            return;
+        }
+        if (panning)
+        {
+            if (!m.PanOnce(colony, hut, citizen, target)) MarkUnreachable(target);
+            return;
+        }
+        if (resinLog != null)
+        {
+            var log = resinLog;
+            resinLog = null;
+            if (!m.TapResin(colony, hut, citizen, log)) MarkUnreachable(log);
+            return;
+        }
+        if (planting)
+        {
+            planting = false;
+            if (!m.PlantCutting(colony, hut, citizen, target)) MarkUnreachable(target);
             return;
         }
         if (cutting)
@@ -200,6 +307,15 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     /// <summary>Set to only look around, it looks farther.</summary>
     int LookRadius(Building hut) => System.Math.Max(2, manager!.Config.GathererLookRadius) * (hut.GatherMode == GatherModes.Look ? 2 : 1);
 
-    protected override string DescribeWork() => Lang.Get(cutting ? "createacolony:activity-gatherer-grass"
-        : looking ? "createacolony:activity-gatherer-look" : "createacolony:activity-gatherer-pick");
+    protected override string DescribeWork() => Lang.Get(panning ? "createacolony:activity-gatherer-pan" : planting ? "createacolony:activity-gatherer-plant" : cutting ? "createacolony:activity-gatherer-grass"
+        : looking ? "createacolony:activity-gatherer-look" : "createacolony:activity-gatherer-pick") + GatherWhat();
+
+    /// <summary>What it is picking and where (0.214.0, for the report and the hut window).</summary>
+    string GatherWhat()
+    {
+        if (panning || looking || target == null) return "";
+        var block = entity.World.BlockAccessor.GetBlock(target);
+        if (block.Id == 0) return "";
+        return ": " + block.GetPlacedBlockName(entity.World, target) + " at " + target.ToLocalPosition(entity.World.Api);
+    }
 }

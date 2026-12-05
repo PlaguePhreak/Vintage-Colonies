@@ -262,6 +262,7 @@ public partial class ColonyManager
         }
 
         var clergy = a.Clergy.Select(id => colony.Citizens.Find(c => c.CitizenId == id)).OfType<CitizenRecord>().ToList();
+        if (clergy.Count == 0) return;
         var leader = clergy.OrderByDescending(IsBishop).ThenByDescending(c => SkillLevel(c, Theology)).First();
         bool bishop = IsBishop(leader);
         int theology = clergy.Max(c => SkillLevel(c, Theology));

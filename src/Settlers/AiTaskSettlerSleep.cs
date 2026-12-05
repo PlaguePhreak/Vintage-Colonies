@@ -17,6 +17,12 @@ public class AiTaskSettlerSleep : SettlerTaskBase
     Vec3d? spot;
     float? spotYaw;
 
+    /// <summary>Never given up, however often the walk fails (0.200.0).</summary>
+    protected override bool CanGiveUp => false;
+
+    /// <summary>A settler who cannot get to bed is carried there by this task itself.</summary>
+    protected override bool HelpedWhenStuck => false;
+
     public AiTaskSettlerSleep(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
     /// <summary>Night for most settlers; for a guard on night watch, the day hours it sleeps.</summary>
@@ -24,7 +30,7 @@ public class AiTaskSettlerSleep : SettlerTaskBase
     {
         var colony = Colony;
         var citizen = Citizen;
-        return colony != null && citizen != null && manager!.IsSleepTime(colony, citizen, entity.World.Calendar.HourOfDay);
+        return colony != null && citizen != null && manager!.HeadsHomeForNight(colony, citizen, entity, entity.World.Calendar.HourOfDay);
     }
 
     public override bool ShouldExecute()
@@ -51,11 +57,19 @@ public class AiTaskSettlerSleep : SettlerTaskBase
         if (!lyingDown && (Arrived || PathFailed))
         {
             StopWalking();
-            if (bedPos != null && (Arrived || NearBed(bedPos)))
+            // No way home at bedtime: brought home to bed and reset, so a lost settler is back by morning (0.198.0).
+            // However near the bed is (0.200.0): between 16 and 24 blocks from it a settler used to sleep on the ground.
+            if (bedPos != null && !Arrived && !NearBed(bedPos) && entity is EntitySettler lost && Citizen is { } who)
+            {
+                manager!.BringHome(Colony!, who, lost, stopTasks: false);
+            }
+            // Bug 134: a settler whose walk failed lay down where it stood, though it had a bed. It goes into its bed
+            // whenever it has one: carried there if the way failed, as the comment on HelpedWhenStuck says.
+            if (bedPos != null && BedStillThere(bedPos))
             {
                 // Lie along the bed as a player does (on its own half of a furniture double bed).
                 (spot, spotYaw) = manager!.BedSpot(Colony!, Citizen!, bedPos);
-                entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+                SettlerJump.To(entity, spot.X, spot.Y, spot.Z);
             }
             PlayAnimation("sleep");
             lyingDown = true;
@@ -65,6 +79,8 @@ public class AiTaskSettlerSleep : SettlerTaskBase
         else HoldStill();
         return true;
     }
+
+    bool BedStillThere(BlockPos bed) => entity.World.BlockAccessor.GetBlockEntity(bed) is { } be && ColonyManager.BedPlaces(be) > 0;
 
     /// <summary>Keeps a sleeper in its place and facing along the bed, so a bedmate or passer-by does not push it askew.</summary>
     void HoldStill()
@@ -86,8 +102,9 @@ public class AiTaskSettlerSleep : SettlerTaskBase
         if (lyingDown && bedPos != null && spot != null)
         {
             // Step off the bed so the settler does not start the day standing on it.
-            entity.TeleportToDouble(bedPos.X + 0.5, bedPos.Y + 1, bedPos.Z + 0.5);
+            SettlerJump.To(entity, bedPos.X + 0.5, bedPos.Y + 1, bedPos.Z + 0.5);
         }
+        if (lyingDown && Citizen is { } woke) manager?.MarkFreshStart(woke, "woke up");
         lyingDown = false;
         base.FinishExecute(cancelled);
     }

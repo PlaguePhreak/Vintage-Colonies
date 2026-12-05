@@ -30,6 +30,12 @@ public partial class ColonyManager
     {
         int hits = FleeState(settler) is { } running ? running.Hits + 1 : 1;
         if (hits == 1) LogEvent(colony, "event-fled", citizen.Name, attacker.GetName());
+        // Fresh start (0.214.0, Aaron): the attack spot is off limits to this settler for the rest of the day.
+        if (hits == 1 && Config.FreshStart && !IsOwnPlace(colony, citizen, settler.Pos.XYZ))
+        {
+            offLimits[citizen.CitizenId] = (settler.Pos.XYZ.Clone(), Math.Floor(sapi.World.Calendar.TotalDays) + 1);
+            Diary(citizen, $"attacked by {attacker.GetName()} at {settler.Pos.AsBlockPos.ToLocalPosition(sapi)}: keeps away from there for the rest of the day");
+        }
         fleeing[settler.EntityId] = (attacker.EntityId, sapi.World.ElapsedMilliseconds + (long)(Config.FleeSeconds * 1000), hits);
     }
 
@@ -50,6 +56,57 @@ public partial class ColonyManager
     }
 
     public void StopFleeing(Entity settler) => fleeing.Remove(settler.EntityId);
+
+    /// <summary>
+    /// Fresh start (0.214.0): no time limit while the attacker is still near. Each look at it while running or
+    /// hiding pushes the end on, so the state only ends when the attacker dies, goes, or stays away.
+    /// </summary>
+    public void KeepFleeing(Entity settler, Entity attacker)
+    {
+        if (!Config.FreshStart || !fleeing.TryGetValue(settler.EntityId, out var f)) return;
+        double safe = Config.FleeSafeDistance;
+        if (settler.Pos.SquareDistanceTo(attacker.Pos.XYZ) > safe * safe) return;
+        fleeing[settler.EntityId] = (f.Attacker, Math.Max(f.Until, sapi.World.ElapsedMilliseconds + (long)(Config.FleeSeconds * 1000)), f.Hits);
+    }
+
+    // ---- Near home first (fresh start, 0.214.0) ----------------------------------------------------------------
+
+    /// <summary>Until when (game hours) each settler looks for work near home first.</summary>
+    readonly Dictionary<int, double> freshNearHome = new();
+    /// <summary>The settler whose work planner is on its near-home pass right now, or 0.</summary>
+    int nearHomePass;
+
+    /// <summary>A fresh start: the settler forgets the far spot and looks for work near home first for a while.</summary>
+    public void MarkFreshStart(CitizenRecord citizen, string why)
+    {
+        if (!Config.FreshStart || Config.FreshStartNearHours <= 0) return;
+        freshNearHome[citizen.CitizenId] = sapi.World.Calendar.TotalHours + Config.FreshStartNearHours;
+        Diary(citizen, "fresh start (" + why + "): work near home first");
+    }
+
+    /// <summary>True while the settler should look near home first.</summary>
+    public bool FreshNearHome(CitizenRecord citizen)
+    {
+        if (!freshNearHome.TryGetValue(citizen.CitizenId, out double until)) return false;
+        if (until >= sapi.World.Calendar.TotalHours) return true;
+        freshNearHome.Remove(citizen.CitizenId);
+        return false;
+    }
+
+    /// <summary>Nothing near home to do: the full range again.</summary>
+    public void EndFreshNearHome(CitizenRecord citizen) => freshNearHome.Remove(citizen.CitizenId);
+
+    /// <summary>Starts or ends the planner's near-home pass for this settler.</summary>
+    public void NearHomePass(CitizenRecord? citizen) => nearHomePass = citizen?.CitizenId ?? 0;
+
+    /// <summary>True when a goal is too far from home for the near-home pass.</summary>
+    bool OutsideNearHomePass(Colony? colony, CitizenRecord citizen, Vec3d goal)
+    {
+        if (nearHomePass != citizen.CitizenId) return false;
+        double r = Math.Max(8, Config.FreshStartNearBlocks);
+        bool Near(BlockPos? b) => b != null && (b.X + 0.5 - goal.X) * (b.X + 0.5 - goal.X) + (b.Z + 0.5 - goal.Z) * (b.Z + 0.5 - goal.Z) <= r * r;
+        return !Near(citizen.WorkplacePos) && !Near(citizen.HomeBedPos) && !(colony != null && Near(colony.TownHallPos));
+    }
 
     /// <summary>
     /// Support allies: armed settlers near a settler that a creature hurt come to fight it too. They are marked
@@ -92,11 +149,18 @@ public partial class ColonyManager
     /// </summary>
     public bool FightsBack(Colony colony, CitizenRecord citizen, EntityAgent settler, bool helping = false)
     {
-        if (!(helping ? SupportAllies(colony) : SelfDefence(colony))) return false;
+        if (!(helping ? SupportAllies(colony) || MilitiaEngaged(colony, settler) : SelfDefence(colony))) return false;
         if (citizen.JobCode == Jobs.Guard || citizen.IsDowned || citizen.IsChild || citizen.Visitor) return false;
         if (settler.GetBehavior<EntityBehaviorHealth>() is { } hp && hp.Health < hp.MaxHealth * Config.FightBackMinHealth) return false;
+        // A Hunter keeps at it until under half its health (Aaron, 3 Dec), then runs.
+        if (citizen.JobCode == Jobs.Hunter && Config.FreshStart && settler.GetBehavior<EntityBehaviorHealth>() is { } hhp
+            && hhp.Health < hhp.MaxHealth * Config.HunterFleeBelowHealth) return false;
         // A melee weapon, or a bow or sling with something to shoot (Aaron, 0.178.0: ranged is the last choice, see CivilianWeapon).
         if (CivilianWeapon(citizen, Settlers.AiTaskSettlerEat.ToolInHand(settler)) == null) return false;
+        // An armed hunter fights back whether a guard is near or not (0.209.6, Aaron).
+        if (citizen.JobCode == Jobs.Hunter) return true;
+        // Fresh start (0.214.0, Aaron): armed settlers fight back together, beside a guard too.
+        if (Config.FreshStart && Config.FightBackWithGuards) return true;
         return !GuardNear(colony, settler.Pos.XYZ, Config.FightBackGuardRadius);
     }
 

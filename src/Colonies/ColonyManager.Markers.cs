@@ -129,6 +129,7 @@ public partial class ColonyManager
         new MarkerKind("crops-any", "crops", "vc-sprout", "circle", "#94C948"),
         new MarkerKind("animal-any", "animals", "vc-deer", "circle", Game),
         new MarkerKind("danger-any", "danger", "vc-deadly", "circle", Danger),
+        new MarkerKind("danger-locustnest", "danger", "vc-deadly", "circle", Danger),
         new MarkerKind("trader-any", "traders", "vc-trader", "trader", White),
         new MarkerKind("story-any", "landmarks", "vc-ruins", "ruins", "#FDBB3A"),
         // A settler fell here.

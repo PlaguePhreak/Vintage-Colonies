@@ -59,7 +59,7 @@
 		{ "code": "goodmemory", "points": 1, "weight": 6, "inherited": true, "effects": { "decay": 0.5 } },
 		{ "code": "sanguine", "points": 1, "weight": 6, "inherited": true, "conflicts": ["melancholic"], "effects": { "mood": 8 } },
 		{ "code": "melancholic", "points": -1, "weight": 6, "inherited": true, "conflicts": ["sanguine"], "effects": { "mood": -8 } },
-		{ "code": "pacifist", "points": -2, "weight": 3, "inherited": true, "conflicts": ["brave", "sharpeyed", "veteran"], "effects": { "incapable-fighting": 1 } },
+		{ "code": "pacifist", "points": -2, "weight": 3, "inherited": true, "conflicts": ["brave", "sharpeyed", "veteran"], "effects": { "incapable-fighting": 1, "incapable-hunting": 1 } },
 		{ "code": "badback", "points": -2, "weight": 3, "inherited": true, "conflicts": ["lumberjack", "hardrock"], "effects": { "incapable-woodcutting": 1, "incapable-mining": 1 } },
 		{ "code": "hamfisted", "points": -2, "weight": 3, "inherited": true, "conflicts": ["goodcook", "steadyhands"], "effects": { "incapable-cooking": 1, "incapable-pottery": 1 } },
 

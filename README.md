@@ -12,6 +12,838 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Code review fixes (0.214.2)
+
+Not tested in game yet. Fixes from the code review of 0.213.x and 0.214.0 (review doc NtrhZpKv2Mutzb4ykNhFyq), approved by Aaron on 5 Dec 07:49 and 07:54. Config version 33.
+
+- The Blacksmith counts the ingots it already carries when it picks a metal, so it no longer fetches bronze, puts it back and fetches it again (C1).
+- A raider that stands still a minute is only moved along open ground it could walk, never through a wall, fence or door; with the way shut it goes a few blocks back out (C2).
+- A raider fighting in place, up close or shooting, is no longer counted as standing still, so it is not moved or taken away mid-fight (C3).
+- A forge or anvil the Blacksmith takes back, and the forge's fuel, go into the hut's storage when its pack is full, never lost (C4).
+- No crash when a cold forge's spare fuel does not fit in the smith's pack (C5).
+- A Farmer fenced in near its farm puts a gate in the wooden fence instead of taking a block out, so pens stay closed (Aaron chose a gate). Palisades and stone walls are left alone (C6).
+- A settler far from home who sets off early for bed keeps going home, instead of turning back after a few steps (C7).
+- Old worlds learn that the Potter makes burned roof shingles (W1).
+- A piece shown on the anvil is only its own smith's, and one nobody has struck for a quarter of a game hour comes off, so a player cannot take it after a reload (W2, W3).
+- A tool repair takes the broken piece before the metal (W4). Two kinds of fruit no longer press more juice than the racks and barrels hold (W5).
+- The Cook only pours cider from barrels inside its own hut's design, never a player's barrel nearby (W6, Aaron: yes).
+- A Langstroth super that From Golden Combs refuses no longer loses the hive base or the brood box (W7). A wax soak gives less if some was taken out of the barrel by hand (W8).
+- A worker whose hut has no room for its spare ladders waits 5 minutes before trying again (W9).
+- A Blacksmith with no tongs only smiths its own when it has the metal; otherwise it asks the Craftsman for wooden ones (W10).
+
+## Making beeswax (0.214.1)
+
+Not tested in game yet. Aaron, 5 Dec 07:46: "press if there is one", otherwise the Beekeeper squeezes into a bucket.
+
+- Nothing made beeswax before, so the Tannery wax soaks and the Langstroth hives could wait forever.
+- While the colony is short of beeswax (what huts ask for, plus 6 kept for candles), the Cook presses honeycomb at the kitchen's fruit press, up to 25 at a time: 25 honeycomb give 25 beeswax and 5 L of honey, as in the game.
+- Where no Cook's Hut has a fruit press, the Beekeeper squeezes honeycomb into a bucket at the Apiary, one at a time, 2 seconds each with the squeezing animation: 1 beeswax and 0.2 L of honey each.
+- The honey goes into a bucket the settler carries (or the kitchen's racks and barrels when mead is brewed). A settler with no bucket fetches one, or asks for one.
+- The fruit press now leaves beeswax for honeycomb, as the game does, not honey mash.
+- Settings: BeeswaxMaking, BeeswaxKeep (6), CookWaxPressBatch (25). The report shows "Beeswax short" on each Apiary.
+
+## Patch after test 5 (0.214.0)
+
+Not tested in game yet. One patch with every fix from test 5 and the designs Aaron approved on 3 and 5 December. Config version 32.
+
+**Fixes from test 5**
+- Settlers no longer "sit, stand and snap" after you come back from far away: their position is sent again near players.
+- A stray second copy of a settler is removed when the world loads ("duplicate entityid").
+- Raiders who stand still for a minute walk on, or are taken away when no player is near.
+- A Farmer who cannot get out of the farm opens a gap in the fence.
+- Roaming workers far from home head back early, and skip a spot they could not reach for 2 days.
+- The Gatherer goes for the ore the colony asks for first, and keeps her list of finds over a restart.
+- The Cook washes rotten crocks anywhere in her hut, also while a pot cooks.
+- The Smelter swings the hammer to break ore, and the hammer wears.
+- Requests say why nobody makes a thing (no hut, no worker, hut being built). The Charcoal Burner says when it cannot reach a pit.
+- Torches placed by hand on colony land are looked after.
+- The Primitive Craftsman makes the forge. The Blacksmith smiths its own tongs and takes back a forge or anvil it set down.
+- The Prospector looks 500 blocks out by default.
+
+**The Mayor steps in less**
+- Moves a spare worker into an empty hut the colony needs, once a game day.
+- Adds a farm field, a second Builder's Hut or Forester's Hut when they are short, and the Prospector, Miner and Mineshaft for copper.
+- Keeps one spare home; grown children move into it.
+
+**Fresh start** (approved 3 Dec)
+- A settler runs while the attacker is near, and the place it was hit is off limits for the rest of the day.
+- Armed settlers fight beside guards. The Hunter runs below half health. A hurt settler rests at half health.
+- After fleeing, resting, eating, sleeping or a recall, settlers work near home first.
+
+**Charcoal pits sized to need** (approved 3 Dec)
+- One pit, as big as the charcoal the colony needs and the firewood allows. Dug, stacked and covered block by block, and gaps in a burning pit are filled.
+
+**Militia in raids** (approved 5 Dec)
+- Healthy settlers with a weapon gather at the Town Hall and fight raiders beside the guards. Unarmed ones fetch a spare weapon. A switch on the Militia tab.
+
+**Langstroth hives** (approved 5 Dec, needs From Golden Combs)
+- With the Apiary set to Langstroth, the Beekeeper sets the hives up itself: base, a super, a brood box with the bees of a skep (never the last colony), and more supers as the hive fills. It also sets down a Frame Rack and cuts frame liners from waxed linen.
+- The Sawyer hammers the base, supers, brood top, frames and Frame Rack.
+- The Tanner soaks planks with beeswax into hive sides, and linen into waxed linen, in a barrel by the Tannery.
+- Beeswax goes to the hives before candles.
+- If stacking fails, the Beekeeper sets the part down beside the hive for you to stack by hand.
+
+**Smelter molds**
+- A Molds tab on the Smelter's Hut: tick the tool molds it keeps.
+
+**Report**
+- Molds by the Smelter's fire, every fire pit, forge and anvil per hut with what is in it, rotten food per hut, beeswax soaks, what the Gatherer is picking, and "Cannot reach home" in plain words.
+- Raid lines (start, once a minute, kills, end) and recall lines in the log and diaries.
+
+
+## Any flower, and the Apiary design (0.213.35)
+
+Not tested in game yet.
+
+- A flower in a design can be any flower. The builder asks for "any flower", and the Gatherer picks flowers away from the colony while a build is waiting for them.
+- Default Test1 has an Apiary (level 1) by Aaron, with three raised Beehive spots.
+
+## Beehive markers as raised blocks (0.213.34)
+
+Not tested in game yet.
+
+- A Beehive marker that stands above the ground in a design becomes a soil block when built, so the hive sits on a raised block.
+- A Beehive marker in the ground still leaves the ground as it is.
+
+## The Beekeeper sets up ceramic hives (0.213.33)
+
+Not tested in game yet. Needs From Golden Combs.
+
+- With the Apiary's Hive type set to **Ceramic hives**, the Beekeeper sets the hives up itself, one at a time, up to the hut's hive limit.
+- It asks for a fired ceramic brood pot. The Potter forms and fires it. The Beekeeper sets it on a free Beehive marker, or on a fitting spot near the hut when the design has none free.
+- Then it asks for a honey pot, puts it on top, and moves bees in from a spare skep as before.
+- Langstroth hives are not set up by the Beekeeper yet. Put those in the design or place them by hand.
+- Config version 31.
+
+## Hive type on the Apiary (0.213.32)
+
+Not tested in game yet.
+
+- The Apiary's Work area tab has a new setting, **Hive type**: Any (by hut level, as before), Skeps, Ceramic hives or Langstroth hives. The last two only show with From Golden Combs installed.
+- With a type picked, the hut's level no longer decides which hives the Beekeeper can work. Bees are only moved into the type picked. Hives of other types standing there are still looked after and harvested.
+- Skeps are still set out for swarms, because that is how bees are caught.
+- The Beekeeper does not set down ceramic or Langstroth hives itself: put them in the Apiary's design or place them by hand.
+
+## Beehive marker (0.213.31)
+
+Not tested in game yet.
+
+- New block for blueprints: **Beehive marker** (yellow top), in the Vintage Colonies creative tab with the other markers.
+- Put it in the ground of an Apiary build, in place of the ground block a hive should stand on. One marker for each hive. Leave the block above it empty.
+- The builder leaves that ground alone. The Beekeeper sets its hives on top of these spots first, and only looks for other spots near the hut when all of them are taken.
+- It works in the Apiary's own design only.
+- Includes 0.213.30: the Blacksmith uses the forge and anvil of its design first.
+
+## The Blacksmith uses the forge and anvil of the design (0.213.30)
+
+Not tested in game yet.
+
+- A Blacksmith uses the forge and the anvil inside its built hut before any other within reach. Before, it used the nearest forge, which was the one it had set down beside the hut block before the hut was built.
+- Ingots still lying in the other forge are taken out first.
+- The forge and anvil it set down earlier stay where they are; pick them up by hand.
+- The colony report lists every forge and anvil by a smith's hut: where it is, whether it is in the design, what is in it, how hot, the fuel, and which one is in use.
+
+## Fix: the Blacksmith lost its anvil after the first strike (0.213.29)
+
+Not tested in game yet.
+
+- The piece shown on the anvil (0.213.27) made the anvil count as taken, so the Blacksmith said "no anvil near the hut" and sat down. The shown piece no longer counts.
+
+## Tongs for the Blacksmith and the Smelter (0.213.28)
+
+Not tested in game yet.
+
+- A Blacksmith and a Smelter do no hot metal work without tongs: no forge work, no loading or pouring a crucible. Their status says "needs tongs". Cold jobs go on (breaking ore, taking cooled ingots out of molds, fitting heads on sticks).
+- They fetch tongs from their hut, the Warehouse or another hut. When there are none they ask for a pair, and the Craftsman makes wooden tongs (the game's recipe: 6 sticks and 1 rope, 35 uses).
+- The tongs show in the off hand. One use wears off each time hot ingots come out of the forge or a crucible is poured. A worn-out pair is gone and a new one is asked for.
+- Metal tongs count as tongs too, but nobody is told to make them yet.
+- Config `SmithsNeedTongs` turns it off. Config version 30.
+
+## The Blacksmith's work shows on the anvil (0.213.27)
+
+Not tested in game yet.
+
+- While a Blacksmith hammers, the hot metal lies on the anvil and changes shape with each strike, from an ingot towards the piece. When the last strike lands it comes off and the piece is made as before.
+- It is for show. The ingots stay in the Blacksmith's pack. If a player takes the piece off the anvil, the Blacksmith's ingots are used up for it, so no metal is made from nothing.
+- A work item a player put on the anvil is never touched, and nothing is shown while it lies there.
+- The forge already showed the ingots heating.
+- Config `ShowSmithingOnAnvil` turns it off.
+
+## Fuel per cook, the press, and builders leave finished buildings alone (0.213.26)
+
+Not tested in game yet.
+
+- **Fuel per cook.** The Requests tab of the Cook's Hut, Bakery, Smelter's Hut and Blacksmith's Hut has a new row under Keep spare fuel. The - and + buttons set how many pieces of fuel go on the fire in one go. The Burns button picks the fuel: Any (the worker chooses, as before), or one fuel only. Cook: firewood, peat or charcoal. Smelter and Blacksmith: charcoal, coke, black coal or brown coal. Couriers are asked for the fuel picked.
+- **The Cook presses fruit while her pots cook.** Before, the press and the barrels were her last job, and a kitchen that always had a meal to cook never got to them.
+- **Rendered fat comes off the fire.** The game swaps the pot for a dirty pot when fat is done, and the Cook did not see it as finished. She now takes the fat and gets a clean pot back.
+- **Builders leave finished buildings alone.** They no longer go back by themselves to dig out ground and fill gaps (a builder dug out the block under a fire pit added by hand). A finished building is only touched again by Repair or an upgrade. Config `BuildersTidyFinishedBuildings` turns the old way back on.
+
+## Roof shingles in any colour (0.213.25)
+
+Not tested in game yet.
+
+- A build that asks for burned clay shingles takes any colour, like wood, stone and storage vessels. The Potter makes them when a build asks: red from red clay, black from blue clay, fire-coloured from fire clay (orange, tan, brown, cream and gray need a beehive kiln, which the colony does not have).
+- The roof is built in the colour the builder brought.
+- Needs "any wood or stone" on for the colony (on by default).
+
+## The Blacksmith gets the hammer cast for it (0.213.24)
+
+Not tested in game yet.
+
+- The hammer the Smelter cast for the Blacksmith stayed on the Smelter's own tool bar. The Smelter now puts a second hammer into its hut's storage, and the Blacksmith fetches it from there.
+
+## Kitchen tab names the kind of meal (0.213.23)
+
+Not tested in game yet.
+
+- A pot meal's row now shows the kind of meal (Vegetable stew, Meat stew, Soup, Porridge, Scrambled eggs, Jam) and under it "Now:" with what the cook would put in the pot. Before, the row was named after today's mix ("Hefty Turnip-Carrot stew"), which looked as if other mixes were missing. The cook still chooses the mix.
+
+## Less wasted fuel (0.213.22)
+
+Not tested in game yet.
+
+- The Smelter takes the unburnt fuel off the fire pit after the last pour of a melt.
+- The Blacksmith takes the unburnt charcoal out of the forge once the ingots are hot. The piece that is burning stays, and the forge goes out when it is gone.
+- The Cook puts 8 firewood on the fire for a pot meal (4 for grilling, as before). Config: CookMealFirewood, TakeSpareFuelBack.
+
+## Smelter no longer fetches rot as fuel; a hammer for the Blacksmith (0.213.21)
+
+Not tested in game yet.
+
+- Rot burns in the game, so the Smelter took it for fuel, carried it out of the hut and put it back, without end. Rot is no longer fuel, and the Smelter only fetches fuel it keeps in its pack (charcoal, coal, firewood).
+- With a Blacksmith's Hut the Smelter casts a hammer for each Smelter and Blacksmith. Before, one hammer in the colony was enough, and the Smelter held it.
+
+## Blacksmith's Hut in the Default Test1 pack (0.213.20)
+
+- Aaron's Blacksmith's Hut level 1 (10 x 12 x 14, with a forge, a copper anvil, a barrel, 2 storage vessels and a tool rack) is in the Default Test1 pack, as exported.
+
+## Blacksmith finishes heads and blades that had no handle (0.213.19)
+
+Not tested in game yet. Found in a read-through of the code, not in game.
+
+- When the Blacksmith had no stick, a smithed head or blade (a pickaxe head, a saw blade) was left as it was and never became a tool. Now it takes a stick from any storage when it finishes the piece, and every 20 seconds it checks its pack and hut for unfinished pieces and puts them on a stick. It asks for sticks when there are none.
+- Unfinished heads and blades stay in the Blacksmith's Hut instead of being carried to the Warehouse.
+
+## A repair with an ingot gives the spare bits back (0.213.18)
+
+Not tested in game yet.
+
+- A repair costs 4 metal bits. When the colony has no bits, the Blacksmith uses 1 ingot (20 bits) and the 16 bits left over go into the hut's storage for the next repairs.
+
+## Tool repairs now finish (0.213.17)
+
+Not tested in game yet.
+
+- The Blacksmith hammered a broken tool forever: the count of hammer strikes started again before every strike. It now counts on, and the repair ends after 6 strikes (config ToolRepairStrikes).
+
+## The Blacksmith takes over tool making (0.213.16)
+
+Not tested in game yet.
+
+- Once a Blacksmith's Hut has a worker, a forge and an anvil, the Smelter stops casting tools in moulds. It pours ingots, and still casts the hammer and the anvil.
+- The Blacksmith then smiths the tools the colony needs (the same list the Smelter used: tools the colony has none of in metal, tools a hut asks for, flint tools to replace). It asks for the ingots, and the Smelter pours them.
+- The tool moulds stay on the racks. If the Blacksmith stops (no worker, no forge or no anvil), the Smelter goes back to casting.
+- Tools that were already cast stay in use. Config: SmithReplacesCasting.
+- Not in yet: bronze or iron anvils (the Smelter only casts in copper today).
+
+## Blacksmith no longer puts its ingots back (0.213.15)
+
+Not tested in game yet.
+
+- The Blacksmith took ingots out of the hut and put them straight back, over and over. It now keeps the ingots and the handle for the piece it is about to make, and an ingot for a tool repair.
+
+## Smithing Plus support: the Blacksmith repairs tools (0.213.14)
+
+Not tested in game yet. Smithing Plus stays a separate mod; nothing of it is in Vintage Colonies.
+
+- With Smithing Plus, a metal tool that breaks leaves a broken piece. A settler whose tool breaks now picks that piece up, so it comes home instead of lying where it broke.
+- The Blacksmith fetches broken pieces from any storage and repairs them at the anvil with a hammer. A repair takes 4 metal bits of the same metal, or 1 ingot when there are too few bits (config ToolRepairBits).
+- The repaired tool goes into the Blacksmith's storage. It keeps Smithing Plus's count of breaks, so each repair lowers its top durability a little, as for a player.
+- The Blacksmith no longer lists "ingot" as a thing to make (Smithing Plus adds an ingot-into-ingot recipe).
+- The Smelter reads how much metal a mold takes from the mold itself, so Smithing Plus's "dynamic mold units" setting is safe.
+- Without Smithing Plus none of this changes anything.
+
+## Smelter: no more endless hoes, ingots stay ingots (0.213.13)
+
+Not tested in game yet.
+
+- The Smelter cast copper hoes without end and the Farmer never took one. The game gives hoes and shovels no tool tier, so the mod could not tell a copper hoe from a flint one. It now tells metal tools by what they are made of.
+- The Smelter chopped her own copper ingots back into copper bits. She now only breaks ore chunks.
+- A worker with no tool now also looks in every other hut's storage for one and goes to get it, with or without a Courier. Before, new copper tools lay in the Smelter's Hut until a Courier moved them.
+- Mold racks in the Smelter's Hut are used: tool molds she does not need now stand on the racks (5 each), and she takes one off again when its tool is wanted. Ingot molds stay in the storage. The report lists each rack.
+
+## Mash for the animals and a home with a garden (0.213.12)
+
+Not tested in game yet.
+
+- Herders and families with home hens put pressed mash in the troughs before grain or any other feed, so grain is kept for people (config FeedFirst).
+- Default Test1: Residence level 1 is Aaron's new export with 16 Garden markers in the fenced garden.
+- Default Test1: the two home designs are called Small garden (16 Garden markers) and Large garden (52 Garden markers). You pick it with Next type when placing a Residence. The Mayor picks one of the two at random for each new home.
+
+## Juice and cider at the Cook's Hut (0.213.11)
+
+Not tested in game yet.
+
+- With a fruit press in the Cook's Hut, the cook presses fruit into juice when the kitchen has nothing else to do. It takes up to 64 fruit at a time from the hut storage or the Warehouse.
+- The pressed mash (the dry fruit) goes back into storage.
+- The cook carries the juice straight to the barrel. No bucket is needed.
+- The barrel can be a Food Shelves barrel rack with a barrel in it, or a normal barrel by the hut. A rack with no barrel gets one from storage, or the cook asks for one.
+- A normal barrel is sealed and the game turns the juice into cider (7 days). The barrel rack cannot seal, so the mod turns juice in it into cider after 7 days. A rack takes more of the same juice for one day after the first went in.
+- The cook pours a cup for every settler whose happiness is under 45. It gives +6 mood for a day. The settler does not walk over for it yet.
+- The cook stops taking fruit while the colony has less than 1 day of food (config CookPressMinFoodDays, 0 = always press).
+- The cook now brews in barrels without a Tavern too.
+- The report lists the fruit press and each barrel rack with what is in it and how long it has ripened.
+- Not in yet: settlers drinking plain juice as food, and anyone making barrels.
+
+## The Sawyer makes the fruit press (0.213.10)
+
+The pack Default Test1 now has level 3 of the Cook's Hut, with shelves, a fruit press and a barrel rack.
+
+"Fruit press" is on the Sawmill tab. It takes 9 boards, 2 resin, 1 rendered fat and 1 metal rod, with a hammer and a chisel. The Sawyer fetches the parts and tools from its hut storage, or asks for them. Settlers do not use the press yet.
+
+## Crocks on shelves (0.213.9)
+
+The game's own shelves inside a Cook's Hut are now kitchen shelves. The cook puts filled crocks and bowls of food on them, eight to a shelf, before using chests. Settlers eat from them and the cook takes the empties back to refill. Couriers bring spare filled crocks from the Warehouse when a shelf has room. Shelves outside a Cook's Hut are left alone.
+
+## Mines on a hillside are filled in properly (0.213.8)
+
+A prospector or miner filling in a finished mine no longer fills the open air beside it when the mine was dug into a slope or cliff. Only the hole and the tunnel are filled.
+
+## Workers hold their tool again (0.213.7)
+
+Since 0.213.0 a worker whose tool sat on its tool bar did not take it in the hand again, for example after a restart. Fixed.
+
+## Prospectors go to every ore marker (0.213.6)
+
+The prospectors now also go to ore markers a gatherer or explorer put down for ore bits it only saw, such as "Native copper". Before, they only went where ore bits had been picked up.
+
+## The finder follows the ore choice (0.213.5)
+
+The prospector who finds ore now leaves alone the gatherers' ore markers for ores that are turned off on the hut's Allowed to collect tab. The markers that are left always come first, nearest to where he stands.
+
+## The anvil gets all its copper (0.213.4)
+
+The Smelter now always asks the Potter for the mould of a tool the colony is waiting for, such as the anvil mould. Before, two spare mould requests could block it.
+
+An anvil takes 900 units of copper. The Smelter poured 300 and then left the mould for ever, because a mould whose metal had set hard no longer counted as open. Now she keeps pouring into a part-full mould until it is full, as a player can. When she has the ore she melts up to 9 ingots' worth in one go (SmelterCastIngotsPerBatch). Also in this build: every jump the mod gives a settler writes a log line (0.213.3).
+
+## The Smelter breaks ore chunks (0.213.1, fixed in 0.213.2)
+
+Mined ore comes as chunks, and a crucible only takes nuggets. The Smelter now breaks chunks into nuggets with a hammer, using the game's own recipe. She fetches chunks from other huts herself. If the colony has chunks and her hut has no hammer, a copper hammer is cast first. Settings: SmelterCrushesOre, SmelterCrushPerGo.
+
+## The Smelter keeps every mould (0.213.0)
+
+The Smelter's Hut now asks for one of every tool mould in the game, two at a time, and keeps them in its storage. The ones needed now are asked for first. If a mould is in another hut, she fetches it herself.
+
+- She casts in copper only. Other metals become ingots for the Blacksmith.
+- She casts a tool only when a hut needs one: the colony has none (pickaxe, prospecting pick), a hut has asked for it, or a worker still uses a stone axe, shovel, hoe or scythe.
+- A worker with a stone tool takes the copper one from a chest and holds it.
+- The hammer and the anvil come right after the pickaxe once there is a Blacksmith's Hut. Without one they are cast last.
+- A mould is set out only while it is used. After the cast she puts it back in the hut.
+- Requests for these tools now say the Smelter's Hut makes them, not the Blacksmith.
+
+Settings: SmelterKeepsAllMolds, SmelterMoldRequestsAtOnce, SmelterReplacesFlint, SmelterReplaceTools, SmelterEarlySmithTools.
+
+## The Smelter finishes a cast head (0.212.9)
+
+A cast pickaxe head needs a stick. The Smelter now takes the stick from any hut, not only her own hut or the Warehouse. A head left in her hut from before is put on a stick the next time she works.
+
+## The colony makes its own prospecting pick (0.212.8)
+
+A Prospector needs a prospecting pick, and nothing in a colony made one: the Potter did not make its mold and the Smelter did not cast it. Now the Potter keeps one prospecting pick mold, and the Smelter casts the pick right after the first pickaxe, once the colony has a Prospector's Hut or a Miner's Hut. A Potter's Hut whose list you set by hand gets the mold added once, when a hut first asks for a pick. Settings file version 28. Not tested yet.
+
+## All the charcoal from a pit (0.212.7)
+
+A Charcoal Burner opening a pit took 1 charcoal per pile and lost the rest. A charcoal pile is made of layers, and each layer holds charcoal; the burner now takes every layer. A pit of 64 firewood gave 2 charcoal before and gives about 8 to 16 now, as it does for a player. Not tested yet.
+
+## Leaving an upper floor (0.212.6)
+
+A settler on an upper floor or in a cellar with a goal far away now takes the ladder first. Before, the ladder was only looked for after every other try had failed, and the walk was often given up before that. This is why workers who woke upstairs sometimes did not go to work. A work spot that could not be reached from an upper floor is tried again after 5 minutes, not after 40. A Charcoal Burner who cannot get to a finished pit now says so, where it said "waiting for the pits to burn". Not tested yet.
+
+## A list of ores to collect (0.212.5)
+
+The Gatherer's "Allowed to collect" tab now has one row per ore (native copper, quartz, borax, lead and so on) where it had a single "Ore bits" row. All are on to begin with. Turn off the ones you do not want and the gatherer walks past them. An ore a hut is waiting for (the Smelter asking for copper) is still picked up while that request is open, even when it is turned off. A hut that had "Ore bits" off keeps every ore off. Miners and Prospectors already had one row per ore. Not tested yet.
+
+## Any free settler looks after torches (0.212.4)
+
+Torches that went out or burned out were only swapped by the Courier, as his very last job, and only when the Warehouse held a lit torch. He never got that far. Now any grown settler with nothing else to do does it: a torch that only went out is lit again, and a burned out one gets a fresh torch. A settler with no torch walks to the nearest chest that has some (the Warehouse or any hut) and takes 3 to keep. Buildings being upgraded are looked after too.
+
+Settlers also carry a torch for the dark more reliably: from 16:00 on, one with no light fetches a torch before it gets dark, and from any hut that has torches, not only its own hut and the Warehouse.
+
+Settings: SettlersTendTorches, TorchTendRange (48), TorchSpares (3), TorchFetchFromHour (16). Log lines start with [torches]. Not tested yet.
+
+## Upgrades swap old storage (0.212.4)
+
+When a building is upgraded and the new design wants a different kind of storage where an old one stands (a storage vessel where a reed chest is), the builder now swaps it. The contents go to the colony's other storage first, and the old one is only taken out once the builder holds the new one. Before this, old chests were left standing for good. Chests that are not part of the design are never touched. Setting: BuildersSwapOldStorage. Not tested yet.
+
+## The Mayor (0.212.3)
+
+Decided by Aaron (4 Dec 2026). Not tested in game.
+
+- A colony with no Mayor picks one itself: a grown settler without a job, or else the settler who has been there longest, who then stays in their job too. Not while the Mayor tab is set to Off (config MayorAutoPick).
+- The Mayor also works a hut while any built hut has no worker, however big the colony is (config MayorWorksUntilHutsFilled). The Mayor goes back to Mayor only once every hut is filled and a settler without a job can take the hut over.
+
+## Ladders that run past a floor (0.212.2)
+
+From Aaron's pictures of the Cook's Hut and the log, test 5. Not tested in game.
+
+- A ladder that runs from the cellar past the ground floor to the attic can now be got on at the floor in the middle, and left at the floor the goal is on. Before, settlers only used a ladder's top and bottom, so the Cook found "no ladder" from the ground floor.
+- A settler hanging part-way on a ladder is set down at the floor its goal is on, or else at the end nearer the goal. Before, the Cook was sent to the attic and back to the cellar, and a builder at a Residence went up and down for minutes.
+- A settler steps off beside the ladder when there is room, at the top and at the bottom, so nobody is set down over the hole or works hanging on the ladder.
+
+## Vanishing and gliding settlers, first try (0.212.1)
+
+Aaron, test 5: the Gatherer and the Forester glide when they walk and vanish while they cut grass or wood, even inside the colony. Settlers who never leave the colony do not. The cause is not proven. This patch is a first try and adds a log line to find out more.
+
+- Every jump the mod gives a settler (set down beyond a door, carried to bed or to the end of a ladder, a builder's hop) now notes the new piece of land at once. Only the long jump home and the "moved closer" help did this before.
+- Once a second, each settler's place in the game's land lists is checked. If it has been wrong for 3 seconds it is put right, and the log says "[land] ... was listed in the wrong piece of land".
+- When a settler comes back near a player after being far out, everything about it is sent to the players again.
+
+## Pathfinding, the rest of the plan (0.212.0)
+
+The other fixes of the Pathfinding plan (approved by Aaron, 4 Dec 2026). Not tested in game yet. Config version 27.
+
+- **Ladders by the goal (fix 2).** When no ladder is found near the settler, the ladders within 12 blocks of the goal are looked for too, and the settler walks there first. This is for cellars and upper floors that are still a room or two away (config LadderSearchRadiusAtGoal).
+- **Trapdoors (fix 2).** A settler opens the trapdoors in a ladder's way before the climb and they shut behind it (config SettlersOpenTrapdoors). Trapdoors are never opened for a plain walk.
+- **Straight short walks (fix 1).** When the game finds no path, but the goal is within 8 blocks on the same level with nothing on the straight line, the settler walks straight there (config StraightWalkBlocks). Doors and fence gates were already opened and closed by settlers.
+- **Swimming as part of a walk (fix 6).** When no path is found and water is the first thing in the way, the settler swims if the water is right ahead, or walks to the shore first and swims from there (config SwimShoreSearchBlocks). Still no swims over 96 blocks. Not done: counting water as a slow way inside the path search, and looking for the narrowest crossing.
+- **Work from a spot nearby (fix 3).** A worker that cannot reach its work spot tries once to stand within 2 blocks of it, a little higher or lower, and works from there (config WorkFromNearbyBlocks).
+- **Shared memory (fix 4).** A place one settler gave up is skipped by every worker for 2 days (config WalkSharedMemoryDays); the report lists these places. Not done: checking the way before choosing a target, and starting home early.
+- **A run of failed walks (fix 5).** After 6 failed walks in a row a worker only picks targets within 40 blocks of its hut or home for 2 game hours (config WalkFailStreak, WalkNearHomeHours, WalkNearHomeBlocks).
+- A knife cutting grass now uses the cutting animation, not the stab.
+
+## Pathfinding, first step (0.211.1)
+
+First two steps of the Pathfinding plan (approved by Aaron, 4 Dec 2026), plus two Explorer fixes.
+
+- **Walks in the colony report.** A new "Walks" section says how many walks arrived, failed and ended with a settler brought home, per game day, with the share that failed (target: under 10%).
+- **What stood in the way.** Each failed walk notes the first thing on the straight line to its goal that a walker cannot pass (a block, water, a drop, or "goal 2 or more blocks up"). The report lists the most common ones. It is a guide to the cause, not proof.
+- **Settlers learn from a failed walk.** A worker no longer picks a target at a place that is off limits, given up, or where a walk failed within the last game hour (config WalkRetryRestHours). A refused walk is written to the log once, not every second.
+- **Explorer and lakes.** The Explorer no longer picks goals on a lake bed. Water is counted as seen from the shore.
+- **Ladders.** The Explorer asks for any ladder, and the Craftsman only makes crude (stick) ladders, which need no boards. Config version 26.
+
+## Home gardens (0.211.0)
+
+Not tested in game yet.
+
+- **Garden marker** (new block, green top, in the creative tab). Put one in the ground of a home design for each ground block of its fenced garden. The builder leaves that ground alone.
+- **Each family chooses its own garden** once it has moved in: Crops, Berries, Hens, Wood yard or Herbs. Jobs steer the choice (Farmer: crops, Gatherer: berries, Hunter or herder: hens, Forester: wood yard, Healer: herbs). Other families take what the fewest homes have, so homes differ.
+- **Mixes.** A garden with 6 or more markers can have two uses, half each. Hens and crops never share a garden.
+- **The family tends it.** Settlers with a job do it from 17:00 until bedtime, jobless settlers at any time, and children help with the simple work. Guards do not.
+  - Crops: tilled, sown, watered and harvested like the home crop plots.
+  - Berries: cuttings from the home chest or the Warehouse are planted, ripe bushes are picked.
+  - Hens: the family sets down a hen box and a small trough, and takes up to 2 grown hens from a Chicken Coop that has more than 3. They feed them and collect eggs.
+  - Wood yard: firewood piles, stacked 8 at a time while the Warehouse has more than 32 firewood. The home fire burns from them.
+  - Herbs: horsetail from the home chest or Warehouse is planted. Every 4 days each plant gives one herb, which goes to the Healer's Hut.
+- **Where it goes.** The family keeps up to 24 of each thing in its home chest; the rest goes to the Warehouse.
+- **Residence window, Residents tab:** shows the garden and its plots. Officers can change the main use and the second use.
+- **Mood:** +3 for everyone living in a home with a garden that has been set up.
+- Changing a garden does not remove what is already there (bushes, hen box, piles).
+- Hens need a Chicken Coop with spare hens. Berries need cuttings (the Gatherer takes them). Herbs need at least one horsetail in storage.
+
+Rotten food (the 3 gaps):
+- The Cook now also collects rotten bowls, crocks and pots from the Warehouse, the Tavern and every other hut, and washes them.
+- A family washes out what rots in its own pantry chest when someone is home.
+- With no water within 32 blocks, rotten food is scraped out on the spot, so it never stays for good.
+
+Also: builders carry 4 scaffolding, not 16, in worlds whose settings missed that change (config v25).
+
+## Winter that matters (0.210.4)
+
+Aaron's Winter design (4 Dec 2026), all of it approved. Nothing here is tested in game yet.
+
+- **Cold hurts.** A settler that stays cold is unhappy at once, **freezing** after 2 game hours (works and walks slower) and gets **frostbite** after 6 (loses a little health every hour). Nobody dies of cold: it stops at a quarter health, and a badly hurt settler goes home to bed as usual. Warm, it wears off four times faster. Children too. Settings `Cold*`.
+- **Going to the fire.** A freezing settler stops work and goes to warm up: at its home's fire pit (lit for it, by day too), else the nearest burning fire on the colony's land. Then back to work, so the coldest days come in short shifts. Guards stay at their post.
+- **Grass clothes.** The Primitive Craftsman makes the game's grass top, grass skirt, straw sandals and straw hat by itself for every settler with nothing on in that place.
+- **The Tanner is the leatherworker.** It also makes raw hide and fur clothes (trousers, mantle, hat, tunic, coat, vest, gloves, boots, wrap), by itself for settlers who wear nothing warmer there, one kind per place: the one that takes the fewest hides. Its tab can also make the hide blanket and the backpacks. The Tailor still makes all of these and everything finer.
+- **Settlers dress themselves**: a bare place is filled from the Warehouse with whatever is there.
+- **Firewood at home.** A home keeps 16 firewood, 32 in winter. With no chest it keeps a **pile on the floor** in a corner near the fire pit. The family brings the wood from the Warehouse (for a pile always, for a chest when there is no courier).
+- **Family pantry.** A home's first chest is its pantry. The family keeps 3 days of ready food in it (7 before and during winter), brought from the Warehouse while it holds more than a day's food for everyone. Only that family eats from it. Raw food stays for the cooks.
+
+Shortcuts taken: the family's firewood and pantry trips are not shown as walks (the goods move while someone is home). Not built: autumn curing and smoking.
+
+## A fairer Winter tab (0.210.3)
+
+Aaron's winter review answers (4 Dec 2026). The Winter tab asked for far too much (1296 meals and 540 firewood for 12 settlers).
+
+- **Food workers count.** Each working Hunter and Fisher feeds 4 settlers through the winter (`WinterFoodWorkerFeeds`). Only the others need stored meals.
+- **Food is shown as days**: "enough for 9 of 54 winter days", with the meal numbers after it.
+- **Firewood is a reserve.** With a working Forester the colony needs 14 days of burning (`WinterFirewoodReserveDays`), not the whole winter. With no Forester it is the whole winter, as before.
+- **Each short line says what to do** (build a Hunter's Hut, raise the Forester's firewood number, a Tailor makes warm clothes).
+
+Not built yet (design in the Test world 5 document): cold that hurts settlers as it hurts the player, grass clothes from the Craftsman, settlers going home to the fire, and autumn stores.
+
+## Candles and the nest count (0.210.2)
+
+Not tested in game yet.
+
+- **Candles:** the Cook makes them in a cooking pot from 3 beeswax and 1 flax fibres each, and keeps 4 in the colony. She fetches the wax and fibres from the Warehouse, the Apiary or the Farmer's Hut.
+- **Locust nests:** only cages and big stalagmites count as nests, so the Military plan suggests a sensible number of guards. The metal spikes around them are still broken.
+
+## Everything from 4 December, part 2 (0.210.1)
+
+Not tested in game yet.
+
+- **Caves mode for the Explorer** (Markers tab, "Where the explorer goes"). While walking the land it notes cave mouths. In Caves mode it goes in, hangs a wall torch about every 8 blocks, hangs ladders down every drop and leaves them, marks all ore (on the map and for the prospectors and miners), breaks loot vessels and brings the loot home. It carries 16 torches and 64 ladders from its hut, goes home at half health and back in when healed. "Escort by guard" on the Work area tab sends a guard along.
+- **Locust nests.** The cave explorer marks them. The Barracks has a new **Military plan** tab: pick how many guards go (2 per nest is suggested) and send them. They kill the monsters, break the nests and loot vessels and carry the loot. Cleared: 10 rusty gears in the Warehouse and a happy thought for everyone. Beaten: an unhappy thought, and the party goes again after a day once healed.
+- **Pan for copper**: a new choice for the Gatherer. It needs a wooden pan (a log and a knife, made by the Gatherer or the Craftsman), pans sand and gravel beside water, and brings home copper nuggets, flint and other finds from the game's own table.
+- **Resin**: the Gatherer takes resin from the resin trees it marked while the colony has fewer than 16.
+- **Recipes tab**: a search box (matches the thing or what it takes) and a "Kept only" switch.
+- **Tannery** can make oiled hides, the **Blacksmith** lanterns (set how many to keep on their Crafting recipes tab).
+- **Rot** in hut chests is thrown away while the colony has no Composter.
+- **Ore in cliffs** the Explorer sees now also goes to the prospectors and miners.
+- **Bug 214**: the Mayor adds no second hut of a kind while the first is waiting for materials.
+- Settlers carry at most 4 ladders (the cave explorer carries its own 64).
+
+Not in this patch: candles (the game has no hand recipe for them here), curing and pickling (goes into the winter review), bones without a Composter, refilling panned shores.
+
+## Everything from 4 December, part 1 (0.210.0)
+
+Not tested in game yet.
+
+- **Craftsman:** keeps 32 crude arrows, makes flint arrows instead when he has a feather, and can make a crude bow.
+- **Cook:** uses every fire pit inside her hut, and only those. Free pits come before burning ones.
+- **Farmer:** cuts crops into seeds (every crop that has a seed), keeps 8 spare seeds per crop, takes a crop from his hut or the Warehouse when he is short. Waters at 60% and waters empty farmland too.
+- **Every worker** fetches what its hut asked for when no Courier brings it, and requests now see spare goods in other huts.
+- **Group hunts:** Hunters join the Guards against a wolf or bear on colony land (3 for a wolf, 8 for a bear).
+- **Forester:** plants spare tree seeds 50 blocks or more from buildings, keeps 8, asks for seeds when out.
+- **Torches:** hand-placed torches inside buildings are relit too. A lantern goes in where the design (this level or a later one) has one.
+- **Explorer:** digs earth off ruins, breaks loot vessels and brings the loot home, marks ruins, and marks ore that shows in cliffs and cave mouths.
+- **Safety:** settlers that vanished come back after 60 seconds when their land is loaded; every hut block repairs its link to the colony; only one Mint per colony.
+- **Wording:** bugs 207, 212, 213.
+
+Still to come in part 2: Caves mode for the Explorer, locust nests and the Military plan button, bone meal, rot, resin, curing, candles, panning, travel food, the recipe search bar.
+
+## Town Hall block repairs itself (0.209.21)
+
+If a world was opened once without the mod, the game throws away the Town Hall block's own data and the block no longer opened its window. The colony itself is kept in the save. The mod now puts the link back by itself within a few seconds of loading, and puts the block back if the spot is empty.
+
+## The Cook renders fat and seals crocks (0.209.20)
+
+Raw fat from Hunters and Butchers rots in a few days. The Cook now fetches it (from the kitchen, the Warehouse, or straight from a Hunter's or Butcher's Hut) and renders it in a cooking pot on the fire pit, before pot meals, until the colony holds 32 rendered fat (config `CookRenderedFatKeep`). Rendered fat never rots. The Cook keeps it and seals every crock of meal she fills with one piece, so the meal keeps far longer. A settler who eats from a sealed crock breaks the seal.
+
+## Hunters hold their shot (0.209.19)
+
+A Hunter with a bow or sling checks again that it can see the animal right before it lets go. If the animal moved behind a bank or into a pit while the bow was drawn, the Hunter keeps the arrow and walks to where it has a clear line.
+
+## Guard Tower in Default Test1 (0.209.18)
+
+Aaron's level 1 Guard Tower is in the Default Test1 pack: a small log tower with a ladder to a fenced lookout.
+
+## Farmers plant the berry cuttings (0.209.17)
+
+The Gatherer still takes berry bush cuttings with a knife, but no longer plants them by its own hut: it stores them. A Farmer with nothing to do on its fields fetches cuttings (from its hut, the Warehouse or a Gatherer's Hut) and plants them in a row two blocks outside the edge of its fields, every other block, or around the Farmer's Hut when the edges are full. There is no limit on bushes. Farmers already pick ripe berries near their hut. Bushes planted earlier by a Gatherer's Hut stay.
+
+## Roofs and storage vessels use what is on hand (0.209.16)
+
+A VS Roofing roof paid for with another wood or stone than its design (maple instead of oak) is now placed in that wood or stone, fill and frame included. Roofs already built keep their wood. A clay storage vessel in a design may be any clay colour: the builder asks for any fired vessel and places the colour it was given.
+
+## More Default Test1 builds (0.209.15)
+
+Six more of Aaron's builds are in the Default Test1 pack: Cook's Hut level 2, Warehouse levels 2 and 3, and level 1 of the Potter's Hut (with three Pit kiln markers), the Smelter's Hut and the Hunter's Hut. The Primitive Craftsman now also makes cobblestone from loose stones so these builds do not wait for a Stonemason. When an upgrade replaces a chest, basket or storage vessel that still holds things, the contents are moved to the Warehouse or the Builder's Hut first instead of dropping on the ground.
+
+## Pit kiln marker (0.209.14)
+
+A new blueprint block, the Pit kiln marker (brown top, in the creative inventory beside the Ground floor marker). Put it in the ground of a Potter's Hut build in place of the ground block the potter should dig out. Use one per pit kiln. A design with these markers gets its pit kilns there and nowhere else, as many as it has markers. It needs solid ground that does not burn under it and on all four sides, and open air above. Builders leave the spot alone and never fill in a pit kiln.
+
+## Workers keep what they fetched (0.209.13)
+
+A worker that fetches more of its own stock than it normally carries (a cook with 24 turnips for a stew, a potter with clay for a big pot) now keeps it until it is used. Before, the put-away rule sent the extra back to the hut and the worker fetched it again, over and over. This applies to every hut.
+
+## Stuck half-way on a ladder (0.209.12)
+
+A settler that finds no way while hanging part-way on a ladder is set down at the end of that ladder nearer where it is going, and walks on from there. The game's path finding treats a ladder shaft as a drop, walks the settler in, and the ladder catches it half-way, where it used to stay.
+
+## Bigger meals first (0.209.11)
+
+The cook fills every slot of the pot, using an ingredient a second time if it has to, so settlers get the hearty and hefty meals. It only repeats an ingredient while plenty is left (`CookFullPotSpareMeals`, 3 more slots' worth). When food runs low it goes back to smaller meals.
+
+## Stew fix, fire pits, old carcasses (0.209.10)
+
+- The cook makes pot meals again (stew, soup, porridge). The mod asked the game for recipes marked as food, a mark the game only puts on recipes that cook into an item, so the cook knew no pot meal at all.
+- With several fire pits near the Cook's Hut, the cook goes to the one with cooked food waiting first, then one that is cooking, then a free one.
+- The Hunter breaks carcasses lying in its work area for their bones, after dead animals and before a new hunt. Not ones inside the colony's buildings.
+
+## Kitchen in the report (0.209.9)
+
+`/colony report` has a part for each Cook's Hut: the cook's level, the pot, fire pit and water it found, the food it counts, and for every pot meal whether it can be made now or which ingredient is missing.
+
+## Hunter: dead animals first, bones, best weapon (0.209.8)
+
+- Dead animals come first. The Hunter skins any dead animal in its work area at once, before hunting a live one, so the meat does not rot. Only an animal eating the crops or one attacking the Hunter comes before a body. (`HunterLeavesKillsSeconds`, now 0, sets a wait for animals it did not kill.)
+- It also stops for a dead animal while walking further out to hunt.
+- A dead animal it let go while alive, it now takes once dead.
+- A skinned animal leaves the game's carcass, as for a player. The settler who skinned it breaks the carcass and takes the bones.
+- It fights with its strongest spear, blade or club. A knife is the last choice. With only a knife it takes a weapon from its hut or the colony's spares, or asks for one.
+- It picks up loose arrows up to 40 blocks away, also off the colony's land.
+- `/colony report` lists every dead animal within 60 blocks of the Hunter and why it is taking or leaving it.
+
+## More detail in the report (0.209.7)
+
+`/colony report` now says much more, so a bug can be found from the file alone.
+
+- Each settler has a diary: the last 30 things it changed to doing, with the day and how many times in a row.
+- Each settler has counts since the game started: shots, blows, kills, arrows picked up, climbs, failed walks, spots watered.
+- A failed walk says why (stuck, no way, how far up or down the goal was, and what happened with ladders).
+- Every ladder climb is written to the log: started, finished, carried to the end, or failed, with the place.
+- Beds: the log says where the Mayor put each spare bed, who took which bed, and when a settler was jumped home.
+- A list of every setting that differs from the mod's default.
+- The mod's last 200 ordinary log lines, next to the errors and warnings.
+- The newest report is also saved as `report-latest.txt`.
+- The mod saves a report of every colony every 15 minutes on its own (`TimedReportMinutes`, 0 turns it off). It keeps the newest 48.
+
+## Hunter stays on one animal (0.209.6)
+
+A Hunter chases one animal for 150 seconds (`HunterChaseSeconds`), and every hit or shot starts the count again, so a wounded animal is not let go. An animal that hurts the Hunter is hunted at once, even one it had let go. An armed Hunter always fights back, guard near or not. Old settings files are updated (chase 45 to 150 seconds, farmer watering 0.3 to 0.5).
+
+## Hunter uses a bow (0.209.5)
+
+A Hunter with a bow or sling and ammunition shoots animals from up to 14 blocks (`HunterShootRange`). Once the animal is at 40% health or less (`HunterFinishBelow`), or has come close, the Hunter finishes it with a spear or blade if it has one. It keeps its arrows, tops up from the hut or the Warehouse, asks for more when low, and picks spent arrows back up.
+
+## More than one Warehouse (0.209.4)
+
+A colony can now have several Warehouses. Stock is counted across all of them. The first Warehouse fills first, then the next. A Courier's Station can stand in any of them. The Mayor plans another Warehouse when 90% of the slots are used (`MayorWarehouseFullAt`). Warehouses still cannot be removed with the Remove button.
+
+## Potter clay loop (0.209.3)
+
+- **The potter no longer takes clay out of his hut and puts it straight back.** He keeps the clay his next piece needs, also when that is more than the 24 he normally carries.
+- **Firing comes first.** With a full kiln load and a free pit, he loads the kiln before fetching more clay.
+
+## Marker fix (0.209.2)
+
+- **Builders no longer dig out the build markers.** The land under a buried Ground floor or Front of build marker is left as it is. Before, the builder dug a trench there, which could stop settlers getting to the door.
+
+## Small fix patch during test 5 (0.209.1)
+
+- **A full hut no longer means endless making.** What a maker made and still carries counts as stock, so the Craftsman stops at the number he is asked to keep.
+- **Workers empty their own full hut.** With no Courier, a worker whose hut storage is full carries the finished things to the Warehouse himself.
+- **Fetched things are used even when the hut is full.** A worker who fetched flint or sticks for himself keeps them and works from them.
+- **Settlers no longer give up on getting home.** The stuck place rule never closes their own hut, home, Town Hall or Warehouse.
+- **Invisible or gliding settlers.** A long jump home now tells the game at once where the settler is. This is our best guess at the cause.
+- **Craftsman makes reed chests, hand baskets, stick ladders and (with an axe) crude doors.** Recipes are limited by crafting grid slots, not item count.
+
+## Test 5 fixes in one patch (0.209.0)
+
+Asked for by Aaron on 3 Dec 2026, in the middle of test 5 ("build all of the fixes into 1 patch now"). The list and his answers are in the Test world 5 document (https://claude.ai/artifact/7YUZWuNs6C7NiehLckXn9S). It includes 0.208.1 and 0.208.2 below, which are approved with it. Not tested in game yet.
+
+- **Fetching.** With no Courier, every worker fetches what its hut asked for from the warehouse or from what another hut can spare, straight away. With a Courier it waits 1 game hour for the warehouse and a full game day for other huts (config `WorkersFetchFromHuts`, `WorkerFetchesFromHutsHours`).
+- **Requests tidy up.** A build request for something the build no longer needs is closed (the builder no longer waits on old soil). A hut's own request closes once its storage holds enough. A maker only walks to fetch when there is enough for one whole batch.
+- **Makers store what they make.** Tools go into the hut's storage, never onto the maker's tool bar, and makers hand back tools that are not for their own job. "Keep a minimum" counts storage only (hut and warehouse), not what settlers carry.
+- **Gatherer.** Digs soil only at the edge of the land claim or outside it, never beside a building, and stops once enough is on hand. Breaks low leaves for sticks when sticks are asked for. When food is low it still does food first, but every third trip serves the oldest open request. Leaves more roots in the ground (6 near each one dug, config `GathererRootsLeave`). Lays its own fire pit to roast roots when there is none. Reed tops and roots are things the Gatherer's Hut gathers, so the report no longer says "no hut makes it".
+- **Walking.** A settler stuck at a shore swims straight across (config `SwimAcross`). Three stuck walks in the same area put it off limits until the next morning. A settler stuck far from home for 2 game hours is brought home, whatever its status (config `StuckRescueHours`).
+- **Builder.** Digs soil by hand, slowly, when there is no shovel (it still asks for one).
+- **Hunter.** Skins any dead animal left lying in its work area, not only its own kills.
+- **Mayor.** In a colony of 4 settlers or fewer the Mayor also takes a worker job (config `MayorWorksUpToSettlers`). The Mayor builds the Builder's Hut first, the Charcoal Burner from 4 settlers and the Smelter from 6.
+- **Recipes tab.** A part that several things fit says "any" instead of showing one example.
+- **Quests.** A quest that was ready once stays ready to claim, even if the item has left your inventory. Quests that take the items when claimed are unchanged.
+- **Packs.** "Test Builds1" is now called "Default Test1" and is the pack new players start with.
+- Config version 17.
+
+## Ask for everything at once (0.208.1, 0.208.2)
+
+Approved by Aaron on 3 Dec 2026 as part of 0.209.0. The 30 block soil rule was replaced in 0.209.0 by the land claim edge rule.
+
+- 0.208.2: the Blacksmith asks for fuel with its ingots and handles, the Baker and Cook ask for firewood ahead, the Tanner asks for hides, tanning supplies and a bucket together, the Sawyer asks for the wood the warehouse has even when another part is missing.
+- Huts ask for all they need in one go. The Primitive Craftsman asks for stone and sticks together, the Smelter asks for crucible, molds, fuel and ore together, and a hut with crafting recipes (taught ones too) asks for every part even when the colony has none yet.
+- Roofs take cattails as well as flax fibers for binding. The builder's list now says "either".
+- Gatherers dig soil at least 30 blocks from every colony building, so floors, paths and gardens stay (config `GathererSoilKeepAway`).
+
+## Traps, bigger work areas, building without designs (0.208.0)
+
+Asked for by Aaron on 3 Dec 2026 (design: https://claude.ai/artifact/3ahypbLuYJcZ2Ctt2w66YV). Not tested in game yet.
+
+- **The Hunter uses traps.** The hunter sets the game's own basket traps 60 to 100 blocks from the Hunter's Hut, baits them with vegetables, grain or fruit from the hut or the warehouse, and walks round them every 12 game hours. A caught animal is killed on the spot and skinned (or taken to the butcher) like any kill. A trap that shut empty is baited again; a broken one is cleared away. The hut keeps 4 traps out (config `HunterTraps`, 0 turns it off) and asks for more; the Primitive Craftsman makes them. A hunter with traps works without a weapon and only hunts once it has one. Only traps the hunter placed are touched. The hut window shows the traps and their state.
+- **Bigger work areas.** The Hunter, Gatherer, Prospector, Fisher and Miner work 200 blocks out by default; the Forester starts near its hut and goes out to 200 when trees run out. Far trips reach 300. Farms and huts that work beside their own equipment are unchanged.
+- **The Mayor builds without a design.** A building the colony's pack has no design for goes down as a plain block and counts as done (config `MayorBuildsWithoutDesign`). A home gets up to 2 beds from storage beside its block.
+- **Test Builds1 pack (called Default Test1 since 0.209.0).** Level 1 of the Town Hall, Builder's Hut, Gatherer's Hut, Primitive Craftsman, Warehouse, Residence, Cook's Hut, Farmer's Hut and Forester's Hut, imported from Aaron's exports as they are.
+
+## A colony that can start (0.207.0)
+
+From the one big document after test 4 (https://claude.ai/artifact/7PrjkWB4vH5Y7GXxN2BRvt), answers approved by Aaron on 3 Dec 2026. Not tested in game yet.
+
+- **Jobs.** The Mayor, the Bailiff and auto hiring use one job picker. The Builder's Hut never waits for a free builder. Start order is Builder, Gatherer, Primitive Craftsman, Warehouse; helper huts come first when a hut needs a tool or goods nobody makes. A Pacifist does not hunt. Hut-named requests are only posted while that hut exists.
+- **Builds sit on the ground.** The Ground floor marker is buried in the ground layer: the ground is one above it. Only level 1 needs the Ground floor and Front of build markers; higher levels use level 1's.
+- **Builder.** Stands beside a raised hut to fetch and stash. With no Courier, fetches tools and any material the build needs from any hut or the warehouse. Requests follow the builder's hut when it is moved.
+- **Food.** The food number counts only food in storage, not bellies. The Gatherer puts food first while stored food is low.
+- **Recall** stops what the settler was doing, so it stays home instead of walking back out.
+- **Town Hall block.** The front of the desk faces the player who places it.
+- **New pack: Test Builds1 (called Default Test1 since 0.209.0).** Aaron's new set of builds, picked on the wand's Change pack tab. Buildings it does not have place just their hut block.
+- **Small things.** The report no longer prints a surname twice. Long Town Hall log rows wrap instead of overlapping. A Requests row says when the item is in another hut and the builder fetches it. A church service with no clergy left no longer errors.
+
+## Fixes after the third test: a colony that starts by itself (0.206.0)
+
+From the fix plan Aaron approved on 2 Dec 2026 (https://claude.ai/artifact/6yV7aMosVxyRuMVSNccXRB), after the third test (a fresh world aiming for a first copper tool) stalled in the stone age.
+
+- **The two blockers.** Couriers and workers stand beside a hut block or chest, never on top of it (a raised Builder's Hut was never reached). The Gatherer sees a knife on its tool bar. The report lists each settler's tool bar. A broken tool gets a line in the event log ("Katrin's flint axe broke"). A settler's old job status clears when its job changes.
+- **Start of a colony.** Auto hiring and auto housing start on in a new colony. Auto hiring fills huts whose worker can start now first (Gatherer, Builder, Primitive Craftsman, then the Courier); a Hunter's Hut with no spear anywhere waits. The Mayor builds one hut at a time per builder and puts down no more huts while one already has nobody to work it. With 4 or more settlers and things waiting to be carried, the Mayor puts a Courier's Station down. Until there is a courier, the builder fetches his own materials from the warehouse and other huts. A style with no Warehouse design gets a plain Warehouse block with 2 chests beside it. The Primitive Craftsman knows 6 soil to 6 packed dirt in a new colony.
+- **Work loops.** A worker whose hut chest is full waits 2 minutes before trying again, instead of walking back thousands of times. A hungry settler gets to food chests in pits, and eats food within 16 blocks even when the walk fails. A settler with a bed sleeps in it, carried there if the way failed. The Craftsman knaps and hafts tools before the hut's recipes, so sticks asked for a spear go to the spear. With no flint or stone in the colony he asks for flint. A request from another hut can take things a hut only keeps for its own Crafting recipes tab (sticks in the Gatherer's Hut). The Gatherer leaves things nobody asked for once the colony has 128 of them. Couriers bring at most 4 stacks of a thing nobody asked for to the warehouse. A work spot a settler could not reach is left for about a game day. The Requests tab lists the Gatherer for sticks, flint, stones, clay and peat.
+- **Quests.** An item handed in for a settler's request goes to that settler (else its hut, else the warehouse) instead of disappearing.
+- **Small things.** The building preview opens at level 1. Event lines read "Cecily Hawthorn killed a deep shiver". A wanderer starts near the Town Hall's height, and one welcomed far out is brought into the colony. A lost settler brought home is only moved once the land at home is loaded (likely cause of a duplicate entity warning). The hut window's Storage button says to walk up to the hut when the player is too far away (the likely cause of items bouncing back; not confirmed).
+- **0.206.1.** The Gatherer digs surface soil while the colony asks for soil (for packed dirt). The Mayor puts a spare bed from the colony's storage (Town Hall, warehouse, Primitive Craftsman's Hut) down by the Town Hall when a settler has no bed.
+- **Turned off for now (Aaron).** The supply camp has no recipe and is not in the creative menu; the block stays for old worlds. The starting kit of flint tools is off (config `StarterTools` is empty; old configs at the old default are changed).
+- Config version 14. New settings: `GathererItemKeep` (128), `MayorMaxUnstaffed` (1), `MayorCourierAtSettlers` (4), `WarehouseUnaskedStacks` (4). `MayorOrdersPerBuilder` is now 1.
+
+## Fixes after the second overnight test: food, homes and huts that work from day one (0.205.0)
+
+From the fix plan Aaron approved on 26 Nov 2026 (https://claude.ai/artifact/Cp7eKrJUy9WdS69MSQEttV). The colony starved and stalled because the Mayor filled both builders with buildings nobody could supply.
+
+- **The Mayor goes food, then homes, then the rest.** It counts the days of food the colony really has (food in its chests and in settlers' bellies). Below 3 days a food hut comes first, even while the builders are busy, and it tries each kind in turn (Gatherer, Farmer, Hunter, Fisher, Chicken Coop). Then one home per family: a couple and their children, or a single settler.
+- **Maker huts first.** Before the Mayor starts a building, every material has to have a hut that makes it. If one is missing, that hut is put down first, as a hut block, and it starts work straight away.
+- **Huts work at level 0.** A hut block with a worker counts as working. Its proper building comes once the colony can supply it.
+- **Huts make what builds need.** The Potter makes mudbrick and daub, the Primitive Craftsman makes wattle (with a knife), the Stonemason makes cobblestone, stairs, slabs, stone paths and the forge. Hut blocks can be made from firewood instead of planks.
+- **Filled in later.** Boards, planks and everything made from them are left out of a build while the colony has no saw, and so is anything nobody makes after the request has waited a while. The building goes up without them and is used. The Mayor sends a builder back to fill the gaps once they can be had. The report lists buildings with blocks left for later.
+- **Food that keeps coming.** The Hunter goes further out (up to 3 times its area) when nothing is left nearby. The Gatherer plants the berry bush cuttings it takes in a berry garden by its hut (up to 12 bushes). Herders with fewer than 4 animals catch wild ones of their kinds and carry them to the pen.
+- **Wood.** The Forester goes further out (up to 64 blocks) when the trees near its hut are gone. A builder waiting for one material puts in other blocks it has the materials for. A block the builder found no way to can be put in from twice as far on its second go.
+- **The copper tool chain, all at level 0.** The Potter keeps a pickaxe, hammer and anvil mold. The Smelter lays its own fire pit from firewood, sets a mold out and casts a copper pickaxe, then (once there is a Blacksmith's Hut) a hammer and an anvil, and puts each head on a stick. The Blacksmith sets the anvil and a forge down beside its hut block and smiths a copper saw while the colony has none.
+- **Lost and stuck settlers.** A settler standing in unloaded land 80 blocks or more from home is brought home after 3 game hours. Children only follow a parent who works within 64 blocks of the Town Hall. Settlers keep their spare spear in their pack, so it is not put away and handed out again. Fighting back gives up after a few tries to reach an attacker. A settler with no knife in hand leaves the carcass alone for a while.
+- **The Bailiff.** It does not lend a worker to hauling when nothing needs carrying, and a worker lent to hauling comes back once nothing does. The report says why a stuck worker was not moved.
+- **Jobs and happiness.** A settler without a job says why: waiting for a home, no Bailiff, or no free place. Children show a normal mood instead of -1.
+- **Pottery.** Kilns take plain firewood first (not aged firewood). The report checks the kiln cover two blocks up. A new Potter's Hut keeps a watering can, for kiln fires.
+- **Small faults.** "Change job" fits its button. The lent-out text is shorter. "Lent out" starts with a capital in the job panel. The Gatherer is no longer listed as making torches. Right after loading, workers say "getting ready" instead of "the hut has no storage". No more map marker warnings for empty drops. One look of the Mayor for a building spot takes at most 250 ms.
+- **Builds.** Aaron's 9 re-exported builds with the Ground floor and Front of build markers: Town Hall 1 to 4, Builder's Hut 1, Cook's Hut 1, Small Residence 1, Guard Tower 2 and 4.
+- Server config (version 13): `MayorMakersFirst`, `MayorHutsStartUnbuilt`, `MayorFoodDaysLow`, `MayorHomePerFamily`, `MayorSearchMs`, `BuildersFillInLater`, `NeedsSawPatterns`, `SawPatterns`, `HunterFarTrips`, `FarTripRangeMult`, `FarTripMaxRadius`, `FarTripMinutes`, `BerryGardenSize`, `BerryGardenRadius`, `HerderCatchUpTo`, `HerderCatchRadius`, `ForesterMaxRadius`, `ChildFollowRange`, `FarOutRescueBlocks`, `FarOutRescueHours`, `SmelterCastsTools`, `SmelterCasts`, `SmelterLaysFirepit`, `FirepitFirewood`, `BlacksmithSetsUpStations`, `BlacksmithMakesSaw`.
+
+Not fixed yet: nobody gathers sand (light mudbrick and daub need it, dark mudbrick does not); clay ovens and lanterns have no maker, so they are left for later; the duplicate settler warning (89); the lost item id 1458 in one build's container (83, 90, harmless); the VTML tag errors (120) come from the game or another mod, not this one.
+
+Not tested in game yet.
+
+## Fixes after the overnight test, part 4: jobs, statuses and small faults (0.203.0)
+
+From the fix plan Aaron approved on 25 Nov 2026 (the rest of group G).
+
+- **Job panel.** On the Town Hall's Citizens tab each settler shows its job with an "Assign job" or "Assign new job" button. The button opens a panel with every job A to Z, "No job" first. Each row shows the skill the job uses and the settler's level, whether they like it or have the trait for it, whether a trait rules it out, and how many places are free. One press gives the job.
+- **The real job.** A settler the Bailiff lent out shows its own job with "lent out" under it. Before, it showed "No job".
+- **Jobs list.** The Jobs list on the Information tab is A to Z, "No job" first.
+- **Why idle.** "Taking a break" now says why: "needs clay", "no animals to hunt nearby", "has no job", "no Potter hut has a free place", "carrying 5 stacks for Builder's Hut 2, can't get in", and for the Mayor what it waits for and when it looks again. The settler window, the couriers list and `/colony report` show it.
+- **No strikes at the start.** Nobody stops work from unhappiness in a colony's first 5 days.
+- **Text that was cut off.** A long build status in the hut window and the Town Hall takes the lines it needs. A long material name on Required resources is cut to one line, with the whole name on the hover.
+- **Quests.** "Cook a Full Pot" opens after any one of the five cooking quests. "Build a Cellar" no longer counts a room of one of the colony's own buildings, unless it lies under the ground. (The cooked meat quest has taken charred meat since 0.198.0.) A quest book you saved keeps its old quests: press "Reset to mod's quests" in the quest editor.
+- **Trader houses.** When a trader joins, tool racks (with their tools), lanterns and clay ovens are removed from the house, like what was in the chests.
+- **Corpse warning.** The client no longer logs a warning each time a settler's corpse appears.
+- Server config: `NoBreakdownFirstDays`.
+
+Already fixed in 0.198.0 and not seen again in the 0.199.0 test logs: the missing textures and the 22 paintings without a dye recipe.
+
+Not tested in game yet.
+
+## Fixes after the overnight test, part 3: fuel, kilns and everyday jobs (0.202.0)
+
+From the fix plan Aaron approved on 25 Nov 2026 (groups E and F).
+
+The Potter:
+
+- **Fuel in one go.** The Potter asks for all the dry grass, sticks and firewood for every pit kiln it may use, in one request each, not one layer at a time.
+- **Keep spare fuel.** A switch on the Requests tab of every hut that burns fuel (Potter, Cook, Bakery, Smelter, Blacksmith), on by default. The hut keeps enough for one more full firing and asks again when it drops below that.
+- **Kiln cover.** Before lighting, the Potter puts one solid block two above each pit kiln, so rain can't put it out. The block comes from the hut's storage (packed dirt, cobblestone or soil), is asked for like fuel, and stays for the next firing. A pit that already has a roof needs none. With no block after 6 game hours and dry weather, the kiln is lit anyway.
+- **Old kilns taken over.** A Potter's Hut takes over every pit kiln close to it, also after the hut was placed again. Kilns the rain put out are lit again, and fired pots are taken from every kiln.
+- **Asked for first.** What another hut waits for (a crucible, tool moulds) is made before the hut's own stock list.
+
+The Primitive Craftsman, baskets and torches:
+
+- **Reed baskets, reed chests, crude doors and torches** are on the Primitive Craftsman's Crafting recipes tab. It makes them when a build or a settler asks, from what the Gatherer brings. The Forester can make torches too.
+- **Torches for builds.** A build accepts a torch that is lit or unlit, and the builder lights it as it goes up. So the unlit torches huts make now fill a build's torch requests.
+- **Baskets.** Every grown settler keeps up to 4 baskets, each adding 2 slots (10 to 18). They are handed out from the Warehouse or the Town Hall's storage once a minute, couriers and builders first, and missing ones are asked for on the Requests tab, 4 at a time.
+
+Food, hunting and defence:
+
+- **Skinning.** A settler without a job skins dead animals on the colony's land whether it has a home or not. The knife comes from home, the Town Hall's storage or the Warehouse, or it is the colony's starting knife. With none anywhere it asks for one and its status says so. Meat, hide and the rest go to the Warehouse.
+- **Settlers can't be hurt** only stops the damage. Settlers still raise the alarm, run, fight back and call for help.
+- **Spare weapons.** Any grown settler without a weapon is handed a spare one from the Warehouse or the Town Hall's storage (a spear first, never a knife, never one a hut has asked for). Helpers come from 32 blocks, and sleeping settlers get up for it.
+- **Hunters** leave bears, wolves and hyenas to the guards, and now say so ("leaving the bear to the guards").
+- **Farmers** fill the watering can up to 48 blocks from the hut, and say when the crops are dry and there is no water in range.
+- **Crocks first.** Food in a crock is eaten before other food.
+- **Working while you are away.** Every settler with a job keeps working when no player is near, not only the outdoor jobs. The land around them, the Town Hall and the Warehouse stays loaded for it.
+- Server config: `KilnCover`, `KilnCoverBlocks`, `KilnCoverWaitHours`, `PotterAdoptsKilns`, `FarmerWaterRadius`, `AllJobsWorkFarOut`, `SettlersTakeSpareWeapons`, `SettlerBaskets`, `BasketPackSlots`, `CrockFoodPull`. `SupportAllyRadius` is now 32. `HutRecipeOutputs` gains a `craftsman` entry and `torch` for the forester (added to an existing config file too).
+
+Simpler than the plan: baskets and spare weapons are handed over directly, without a walk to the chest. Torches are made by hut workers and lit when a builder puts them up; settlers do not walk to a fire to light them. Skinning is done by settlers without a job.
+
+Not tested in game yet. The kiln cover follows the game's usual rain rule (a block above keeps rain off); whether pit kilns follow it has to be seen in the game.
+
+## Fixes after the overnight test, part 2: builds, the Mayor and the Bailiff (0.201.0)
+
+From the fix plan Aaron approved on 25 Nov 2026 (groups C and D).
+
+Builds:
+
+- **Ground floor marker** (`createacolony:waypoint-ground`, blue top). Put it in a build at the height of the ground outside, before exporting. Everything from that height up is cleared, and the hut block stands as far above the land as it does in the build. The Mayor and the wand both use it. A build without one works as before.
+- **Front of build marker** (`createacolony:waypoint-front`, white top). It now goes at the outer end of the path to the front door. Old builds with it by the door still work.
+- `/colony report` lists every build of the colony's style that has no Front of build or no Ground floor marker.
+- **% done** counts blocks that really stand. Clearing shows as "clearing the site".
+- **Materials.** A builder asks for everything a build needs when it starts, and checks again every minute.
+- **Starting tools.** The first settler who needs one gets a flint axe, shovel, hoe or knife from the Town Hall, once each per colony. They are handed over directly: the Town Hall block has no chest. After that, spare tools come from the Town Hall's storage or the Warehouse.
+- **No pickaxe yet.** While the colony has no pickaxe and nobody who can make one, builders clear stone by hand, 4 times slower.
+- **Stuck blocks.** A stuck build says which block, what should be there, what is there, and whether the builder could not reach it or could not change it. A build with no builder says "waiting for a builder".
+- **A build that waits for materials** for 2 game hours lets its builder go to a build that has them. The builder comes back when the materials arrive.
+- The wand's placement window explains the red spots, and says when giving is free in creative.
+
+The Mayor:
+
+- **The start.** Every settlement starts with a Gatherer's Hut, a Builder's Hut, a Primitive Craftsman and a Warehouse, in that order, before beds and everything else. The Mayor can now place the Warehouse.
+- **Food.** The Gatherer's Hut is the first food hut. A Farmer's Hut waits until the colony has seeds.
+- **Tools.** An open tool request that a stone tool will do for sends the Mayor to the Primitive Craftsman at once. It no longer leads to a Blacksmith.
+- **Hut chain.** A hut waits for the huts it depends on, and the missing one is built first. Potter needs Gatherer. Charcoal Burner needs Forester. Smelter needs Forester, Charcoal Burner and Potter. Blacksmith, Miner, Prospector and Quarry need a Smelter.
+- **Materials check.** Before ordering a design from the build order, the Mayor looks at what it costs. If it needs fired or metal parts the colony does not hold, the hut that makes them comes first. A design that needs something no hut makes goes last, and the plan says what to put in the warehouse.
+- **The real reason.** The Mayor tab says what the Mayor is really waiting for, such as which build keeps the builders busy and why.
+- **Builders.** A second Builder's Hut comes at 5 settlers. Each builder has one build in work and one queued. The Mayor takes up to three steps in one look.
+- **Spots.** The Mayor takes the nearest ring around the Town Hall that has a spot (20, 32, then 48 blocks) and only looks further when none fits.
+- **Planning carries on** whatever state the Mayor is in. Only "Off" stops it.
+- The server log has a `[mayor]` line each time the plan or the reason for waiting changes, and `/colony report` has a "Mayor and Bailiff" part with what was passed over and why.
+
+The Bailiff:
+
+- **No worker for an unbuilt hut.** The Bailiff, the Mayor and auto hiring leave a hut alone while its first build is queued or under way. You can still put someone there by hand.
+- **Waiting for a delivery.** A worker whose hut has asked for something keeps the job. Only after 3 game days with nothing delivered and nothing made does the Bailiff move them. The number of days is on the Bailiff tab.
+- **Your jobs stay.** A job you give by hand is left alone until you change it. Nobody is moved twice within 3 game days.
+- **Back early.** A lent worker goes back as soon as something reaches their own hut, or it no longer waits for anything.
+- Server config: `StarterTools`, `NoPickaxeSlowdown`, `BuildWaitsBeforeNextHours`, `MayorStartOrder`, `MayorHutNeeds`, `MayorChecksMaterials`, `MayorMaterialMakers`, `MayorNearRings`, `BailiffWaitDays`, `BailiffMoveAgainDays`. `MayorSecondBuilderAt` is now 5 and `MayorOrdersPerBuilder` 2. An unchanged build order is moved to the new one. A colony that changed its own build order keeps it: press "Reset build order" on the Mayor tab for the new one.
+
+Not changed: "stuck at tall grass" was a builder who could not reach the block (covered by 0.200.0, and now named as such).
+
+Not tested in game yet.
+
+## Fixes after the overnight test, part 1: walking, hauling and the report (0.200.0)
+
+From the fix plan Aaron approved on 25 Nov 2026 (groups A and B, and G2 to G4).
+
+- **Doors and ladders.** A settler who keeps bumping at a door is set down on its far side. A climb that gets nowhere ends at the ladder's other end. Both are logged.
+- **No more trying forever.** A walk that fails 3 times gets a short hop towards the goal, and after 2 hops the settler gives that place up for a game day (2 game hours for its own hut, home, the Town Hall and the Warehouse). Bed, food, fleeing and shelter are never given up. The settler window says where it gave up.
+- **Bed.** A settler who can't walk to bed is carried there however near it is. The rescue never closes a settler's own hut, home or building site. Recall clears all of it.
+- **Water.** Hops never land in water. A settler who swims for 40 seconds is set down on the shore. The gatherer leaves things with no dry ground beside them, and its looking-around spots are on dry land.
+- **Home before dark.** The gatherer only goes as far out as it can walk back from before bedtime, and turns for home in time ("heading home before dark").
+- **Own block.** Idle settlers pick a block nobody stands on, and two standing inside each other step apart.
+- **Fronts.** The Mayor wants ground to walk on in front of a building. The wand warns when there is nowhere dry and level to stand outside the front.
+- **Couriers.** A courier walks to a spot beside the chest. After 4 failed tries at one hut it takes the load back to the warehouse, the requests rest for 3 game hours, and its status and the Requests tab say why ("can't get in", "storage is full"). Deliveries use the hut block and every chest in the building. Oversized stacks (from `/giveitem`) are split when anyone takes from a chest.
+- **Give buttons.** Requests > Give and Give all, and Required resources > ^ and Fulfil all now work the same way: the whole hut storage, "storage is full" when that is the reason, free in creative (the row says so), and what goes in counts toward the hut's open requests. Things put into the chests by hand count too.
+- **Tools.** A tool request is dropped once the hut has that tool. The creative Give hands out the flint tool the Craftsman makes, never a ruined blade.
+- **Spoil.** Blocks a builder clears go into the chests beside the hut first, the hut block last.
+- **Loose items.** Settlers pick up what lies within 3 blocks. Couriers with nothing to carry fetch what lies on the ground inside the colony.
+- **No courier came.** A worker whose hut has waited a game hour for something the warehouse holds fetches it.
+- **Report.** `/colony report` has a "Trouble right now" list with reasons, and per settler: what it is doing, its pack by name, its last walks and why each ended, places given up or off limits. Per hut: workers, every chest's contents (full chests and oversized stacks marked), pit kilns. Requests are one readable line each. The last 60 events are written out. `/colony stuck` prints the same trouble list.
+- **Walking log.** `/colony pathdebug` is now saved, so it stays on after a restart. It also logs doors, couriers and every request that closes.
+- Server config: `WalkFailsBeforeHelp`, `WalkHelpsBeforeGiveUp`, `WalkGiveUpDays`, `WalkFailMemoryHours`, `SwimRescueSeconds`, `HomeWalkBlocksPerSecond`, `HomeMarginHours`, `PickUpReach`, `CourierSweepRange`, `WorkerFetchesAfterHours`.
+
+Not fixed: the "duplicate entityid" warning for a far-away gatherer (no cause found; the game drops the copy), and requests closing when a worker is lent out (no code does this; request closing is logged now).
+
+Not tested in game yet.
+
+## The Mayor builds the settlement (0.199.0)
+
+- **The Mayor.** On the Town Hall's Citizens tab, give one settler the Mayor job. One per colony. They walk rounds like the bailiff.
+- **What they do.** Every few hours (and each morning) the Mayor looks at what the colony needs, finds a spot, puts the hut down and orders it built. Later they order upgrades.
+- **What comes first.** Food (more Farmers and Hunters while there are many settlers for each), then whatever a building being built is waiting for, then beds, then anything else the colony has been short of for half a day. For example: the builder waits on logs, so the Mayor builds a Forester's Hut. If a hut for it exists but has no worker, they hire one. If it can't keep up, they upgrade it or build a second one.
+- **Build order.** After that, the Mayor follows the build order on the Mayor tab. Untick a building to skip it, or move it up and down. Some only start at 6, 10 or 15 settlers.
+- **Upgrades.** Busy, full huts go up a level, up to the Town Hall's level. When every hut has caught up, the Mayor asks to upgrade the Town Hall (always asks).
+- **Ask me first (default).** The Mayor tab says what they want to build and why. Press Show to see the building's ghost where it would go, then Approve, Other spot or Skip this one. "Build on their own" skips the asking. "Off" stops it.
+- **Where.** Inside the border, near the Town Hall, on flat natural ground (no more than 3 up or down), never over anything you placed, 2 blocks from other buildings and 3 clear in front. The front faces the Town Hall. Foresters like trees, Fishers need water, Quarries and Miners like stone, Guard Towers go towards the edge.
+- **Hut blocks.** The Mayor takes them from the Town Hall's or the warehouse's storage. If there is none, they ask for one on the Requests tab, and a Sawmill can make it (new: hut blocks are on the Sawmill's Crafting recipes tab). For testing, turn on "Mayor gets hut blocks free" on Settings > Town.
+- **Courier's Station.** The Mayor puts it next to the Warehouse block.
+- **Your builds only.** The Mayor only builds types that have a blueprint in the colony's asset pack.
+- While a Mayor is on duty, auto hiring and auto housing run even if their switches are off. If there is no builder at all, the Mayor makes someone the builder.
+- **Front of build marker** (`createacolony:waypoint-front`, white top). Put it on the ground at the outer end of the path to the front door before exporting (0.201.0; just outside the door still works). The Mayor and the Builder's Wand use it to turn the front the right way. Without it, the first door is used, as before.
+- Server config: `MayorEveryHours`, `MayorShortHours`, `MayorSettlersPerFoodHut`, `MayorSecondBuilderAt`, `MayorMaxPerType`, `MayorOrdersPerBuilder`, `MayorGap`, `MayorFrontClear`, `MayorMaxSlope`, `MayorSearchRadius`, `MayorHutsUpToTownHall`, `MayorBuildOrder`, `MayorMakers`.
+
+Not tested in game yet.
+
 ## Expanded Foods stations for the cook (0.194.0)
 
 Only when A Culinary Artillery (the library Expanded Foods uses) is installed. Without it nothing changes.

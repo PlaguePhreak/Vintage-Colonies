@@ -76,6 +76,46 @@ public partial class ColonyManager
             .ToList();
     }
 
+    /// <summary>
+    /// A wild grown animal of the hut's kinds outside its pen, for the herder to catch (0.205.0: the colony starved
+    /// with no animals of its own). Null while the pen holds HerderCatchUpTo or more, or when there is none.
+    /// </summary>
+    public Entity? WildToCatch(Colony colony, Building hut, List<Entity> herd, Vec3d from, System.Func<long, bool> skip)
+    {
+        if (Config.HerderCatchUpTo <= 0 || herd.Count >= Config.HerderCatchUpTo) return null;
+        var types = HerdTypes(hut.Type, HerdPatterns(hut.Type));
+        if (types.Count == 0) return null;
+        var center = hut.HutPos.ToVec3d().Add(0.5, 0, 0.5);
+        int pen = PenRadius(hut), far = Math.Max(pen + 8, Config.HerderCatchRadius);
+        return sapi.World.GetEntitiesAround(center, far, 16, e => !skip(e.EntityId) && IsHerdAnimal(e, types))
+            .Where(e => e.Pos.HorDistanceTo(center) > pen && e.Pos.HorDistanceTo(center) <= far)
+            .Where(e => !IsLivestock(e) && ZoneAt(colony, e.Pos.AsBlockPos) == null && !IsThreat(e))
+            .OrderBy(e => e.Pos.SquareDistanceTo(from))
+            .FirstOrDefault();
+    }
+
+    /// <summary>The herder carries a caught animal home: it is put down on the ground by the hut.</summary>
+    public bool CatchAnimal(Colony colony, Building hut, Entity animal)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var rand = sapi.World.Rand;
+        for (int tries = 0; tries < 10; tries++)
+        {
+            int x = hut.HutPos.X + rand.Next(-3, 4), z = hut.HutPos.Z + rand.Next(-3, 4);
+            if (Math.Abs(x - hut.HutPos.X) < 2 && Math.Abs(z - hut.HutPos.Z) < 2) continue;
+            var pos = new BlockPos(x, hut.HutPos.Y, z, hut.HutPos.dimension);
+            if (ba.GetChunkAtBlockPos(pos) == null) continue;
+            pos.Y = ba.GetTerrainMapheightAt(pos) + 1;
+            if (ba.GetBlock(pos, BlockLayersAccess.Fluid).Id != 0 || ba.GetBlock(pos).SideSolid[BlockFacing.UP.Index]) continue;
+            if (Math.Abs(pos.Y - hut.HutPos.Y) > 6) continue;
+            animal.TeleportTo(pos.ToVec3d().Add(0.5, 0, 0.5));
+            AddStat(hut, "caught");
+            MarkDirty(colony);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>How far, in blocks, a herder's pen reaches from its hut (the Work area range).</summary>
     public int PenRadius(Building hut) => hut.WorkRadius > 0 ? hut.WorkRadius : Config.HerdRadius;
 
@@ -137,7 +177,7 @@ public partial class ColonyManager
         var weapon = hand?.Itemstack is { } held && IsWeapon(held) ? held : null;
         float damage = (weapon != null ? WeaponDamage(weapon) : Config.GuardFistDamage) * Config.HerderCullDamageMult;
         damage *= ClampEffect(1f + 0.03f * UsableLevel(colony, citizen, "husbandry") + 0.03f * UsableLevel(colony, citizen, Strength));
-        animal.ReceiveDamage(new DamageSource
+        this.SafeHit(animal, new DamageSource
         {
             Source = EnumDamageSource.Entity,
             SourceEntity = herder,
@@ -182,6 +222,17 @@ public partial class ColonyManager
         return false;
     }
 
+    /// <summary>True for feed used before any other (config FeedFirst: the mash left from pressing fruit).</summary>
+    public bool IsFirstFeed(ItemStack stack) => stack.Collectible?.Code is { } code
+        && (Config.FeedFirst ?? Array.Empty<string>()).Any(p => Vintagestory.API.Util.WildcardUtil.Match(new AssetLocation(p), code));
+
+    /// <summary>What to take for the trough from these containers: only the feed used first while they hold any that fits, else any feed that fits.</summary>
+    public ItemMatch FeedMatch(IEnumerable<BlockEntityContainer> containers, BlockEntityTrough trough, List<EntityProperties> eaters)
+    {
+        bool first = containers.Any(c => c.Inventory.Any(s => !s.Empty && IsFirstFeed(s.Itemstack) && FeedFits(trough, s.Itemstack, eaters)));
+        return s => FeedFits(trough, s, eaters) && (!first || IsFirstFeed(s));
+    }
+
     /// <summary>How much more of its current feed the trough takes; 0 when full. An empty trough counts as wanting feed.</summary>
     public bool TroughWantsFeed(BlockEntityTrough trough)
     {
@@ -198,7 +249,7 @@ public partial class ColonyManager
         int moved = 0;
         for (int i = 0; i < 64; i++)
         {
-            var feed = PackItems(citizen).FirstOrDefault(s => FeedFits(trough, s, eaters));
+            var feed = PackItems(citizen).OrderBy(s => IsFirstFeed(s) ? 0 : 1).FirstOrDefault(s => FeedFits(trough, s, eaters));
             if (feed == null || TroughConfig(trough, feed) is not { } cfg) break;
             var slot = trough.Inventory[0];
             int room = cfg.QuantityPerFillLevel * cfg.MaxFillLevels - (slot.Itemstack?.StackSize ?? 0);
@@ -217,7 +268,13 @@ public partial class ColonyManager
 
     /// <summary>Feed for the trough in these containers, the nearest first; null when there is none.</summary>
     public BlockEntityContainer? FeedIn(IEnumerable<BlockEntityContainer> containers, BlockEntityTrough trough, List<EntityProperties> eaters) =>
-        containers.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && FeedFits(trough, s.Itemstack, eaters)));
+        FeedIn(containers.ToList(), trough, eaters);
+
+    BlockEntityContainer? FeedIn(List<BlockEntityContainer> containers, BlockEntityTrough trough, List<EntityProperties> eaters)
+    {
+        var match = FeedMatch(containers, trough, eaters);
+        return containers.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && match(s.Itemstack)));
+    }
 
     // ---- Nest boxes -------------------------------------------------------------------------
 

@@ -61,7 +61,7 @@ public class AiTaskSettlerRecover : SettlerTaskBase
             if (bedPos != null && (Arrived || NearBed(bedPos)))
             {
                 (spot, spotYaw) = manager.BedSpot(colony, citizen, bedPos);
-                entity.TeleportToDouble(spot.X, spot.Y, spot.Z);
+                SettlerJump.To(entity, spot.X, spot.Y, spot.Z);
             }
             PlayAnimation("sleep");
             lyingDown = true;
@@ -98,7 +98,8 @@ public class AiTaskSettlerRecover : SettlerTaskBase
     public override void FinishExecute(bool cancelled)
     {
         StopAnimation("sleep");
-        if (lyingDown && bedPos != null && spot != null) entity.TeleportToDouble(bedPos.X + 0.5, bedPos.Y + 1, bedPos.Z + 0.5);
+        if (lyingDown && bedPos != null && spot != null) SettlerJump.To(entity, bedPos.X + 0.5, bedPos.Y + 1, bedPos.Z + 0.5);
+        if (lyingDown && Citizen is { } rested) manager?.MarkFreshStart(rested, "rested after being hurt");
         lyingDown = false;
         if (Citizen is { } citizen) manager?.EndRest(citizen);
         base.FinishExecute(cancelled);

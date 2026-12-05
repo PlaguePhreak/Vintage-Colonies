@@ -115,9 +115,32 @@ public partial class ColonyManager
         int r = Config.CookFirepitRadius;
         var h = hut.HutPos;
         var area = new Cuboidi(h.X - r, h.Y - 4, h.Z - r, h.X + r, h.Y + 4, h.Z + r);
-        return FindBlockEntities<BlockEntityFirepit>(area)
-            .Where(p => !p.Block.Code.Path.Contains("construct") && !IsOvenFire(p))
-            .OrderBy(p => p.Pos.DistanceSqTo(h.X, h.Y, h.Z))
+        // With several fire pits in reach (0.209.10, Aaron: a finished stew sat in a second campfire the cook never
+        // looked at): first one with cooked food waiting, then one with a pot or food cooking, then a free one, each
+        // nearest first. One holding something the cook cannot cook (a player's) comes last.
+        // 0.210.0 (Aaron): a pit that is already cooking comes after a free one, so the cook runs every pit she has
+        // instead of standing by one.
+        int Rank(BlockEntityFirepit p)
+        {
+            if (!p.outputSlot.Empty) return 0;
+            if (RenderedWaiting(p)) return 0;
+            if (p.inputSlot.Empty) return 2;
+            var input = p.inputSlot.Itemstack;
+            bool hers = input.Block is BlockCookingContainer ? PotWillCook(p) : IsGrillable(input);
+            if (!hers) return 4;
+            return p.IsBurning ? 3 : 1;
+        }
+        var pits = FindBlockEntities<BlockEntityFirepit>(area)
+            .Where(p => !p.Block.Code.Path.Contains("construct") && !IsOvenFire(p)).ToList();
+        // 0.210.0 (Aaron): only fire pits inside her hut. A hut with no building around it (a bare hut block) keeps
+        // the old reach of CookFirepitRadius blocks.
+        var (min, max) = BuildingBox(hut);
+        if (max.X - min.X >= 3 && max.Z - min.Z >= 3)
+            pits = pits.Where(p => p.Pos.X >= min.X - 1 && p.Pos.X <= max.X + 1 && p.Pos.Z >= min.Z - 1 && p.Pos.Z <= max.Z + 1
+                && p.Pos.Y >= min.Y - 1 && p.Pos.Y <= max.Y + 1).ToList();
+        return pits
+            .OrderBy(Rank)
+            .ThenBy(p => p.Pos.DistanceSqTo(h.X, h.Y, h.Z))
             .FirstOrDefault();
     }
 
@@ -135,7 +158,13 @@ public partial class ColonyManager
     /// <summary>Adds firewood to the fire pit if it has none, and lights it if it is not burning.</summary>
     public void FuelFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit)
     {
-        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, IsFirewood, Config.CookFirewood) is { } wood)
+        // A pot of stew cooks far longer than a grilled piece (0.213.22, Aaron): it gets more wood in one go.
+        int load = pit.inputSlot.Itemstack?.Collectible is BlockCookingContainer ? Math.Max(Config.CookFirewood, Config.CookMealFirewood) : Config.CookFirewood;
+        // Fuel per cook (0.213.26): the hut's own fuel and number, when set on its Requests tab.
+        var workHut = WorkHutOf(colony, cook);
+        load = FuelPer(workHut, load);
+        var burns = CookFuel(workHut);
+        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, s => burns(s), load) is { } wood)
         {
             pit.fuelSlot.Itemstack = wood;
             pit.fuelSlot.MarkDirty();
@@ -196,7 +225,8 @@ public partial class ColonyManager
                 if (!slot.Empty && kind.IsRaw(slot.Itemstack)) return slot.Itemstack;
             }
         }
-        return null;
+        // 0.210.0 (bug 208): the harvest still at the Farmer's or Gatherer's Hut counts too, so the cook asks for it.
+        return SpareInHuts(colony, kind.IsRaw, colony.Buildings.FirstOrDefault(b => b.Type == BuildingTypes.Cook));
     }
 
     /// <summary>A line about the fire pit for the hut window.</summary>

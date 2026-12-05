@@ -88,7 +88,8 @@ public partial class ColonyManager
     /// <summary>Fuel that burns hot enough to melt this; charcoal or coal for copper, firewood is enough for tin and lead.</summary>
     public static bool IsSmeltFuel(ItemStack s, int temperature) =>
         s.Collectible.CombustibleProps is { BurnDuration: > 0 } props && props.BurnTemperature >= temperature && s.Block == null
-        && !IsSmeltableStatic(s);
+        // Rot burns in the game (400 degrees, 6 seconds) but is no fuel for a smelter (0.213.21).
+        && s.Collectible.Code.Path != "rot" && !IsSmeltableStatic(s);
 
     static bool IsSmeltableStatic(ItemStack s) => s.Collectible.CombustibleProps?.SmeltedStack != null && s.Collectible.CombustibleProps.RequiresContainer;
 
@@ -144,7 +145,8 @@ public partial class ColonyManager
     }
 
     /// <summary>How many ingots the molds set out can take right now.</summary>
-    public int FreeMoldSides(Building hut) => SmelterMolds(hut).Sum(m => FreeSides(m).Count());
+    public int FreeMoldSides(Building hut) => SmelterMolds(hut).Sum(m => FreeSides(m).Count())
+        + (ColonyOfBuilding(hut) is { } colony ? OpenCastMolds(colony, hut).Count : 0);
 
     /// <summary>A mold with a cooled, full ingot in it to take out.</summary>
     public BlockEntityIngotMold? MoldWithIngot(Building hut) => SmelterMolds(hut)
@@ -323,8 +325,9 @@ public partial class ColonyManager
     /// <summary>Adds fuel hot enough for this if the fire pit has none, and lights it.</summary>
     public void FuelSmelterFire(Colony colony, CitizenRecord smelter, BlockEntityFirepit pit, int temperature)
     {
+        var workHut = WorkHutOf(colony, smelter);
         if ((pit.fuelSlot.Empty || !IsSmeltFuel(pit.fuelSlot.Itemstack, temperature))
-            && TakeFromPack(colony, smelter, s => IsSmeltFuel(s, temperature), Config.SmelterFuel) is { } fuel)
+            && TakeFromPack(colony, smelter, s => IsSmeltFuel(s, temperature) && FuelChoiceOk(workHut, s), FuelPer(workHut, Config.SmelterFuel)) is { } fuel)
         {
             if (!pit.fuelSlot.Empty) AddToPack(colony, smelter, pit.fuelSlot.Itemstack);
             pit.fuelSlot.Itemstack = fuel;
@@ -363,6 +366,8 @@ public partial class ColonyManager
         if (metal == null || units <= 0) return 0;
         float temp = crucible.Collectible.GetTemperature(sapi.World, crucible);
         int poured = 0;
+        // Tool molds first (the copper tool chain, 0.205.0).
+        units = PourIntoToolMolds(colony, hut, metal, units, temp, ref poured);
         foreach (var mold in SmelterMolds(hut))
         {
             foreach (bool right in FreeSides(mold).ToList())
@@ -387,6 +392,15 @@ public partial class ColonyManager
             slot.Itemstack = null;
             slot.MarkDirty();
             if (empty != null) AddToPack(colony, smelter, new ItemStack(empty));
+            // The melt is done (0.213.22, Aaron): fuel not yet burnt comes back out, so the fire does not burn on for nothing.
+            if (Config.TakeSpareFuelBack && pit.inputSlot.Empty && !pit.fuelSlot.Empty)
+            {
+                var spare = pit.fuelSlot.Itemstack;
+                pit.fuelSlot.Itemstack = null;
+                AddToPack(colony, smelter, spare, toolBar: false);
+                if (spare.StackSize > 0) pit.fuelSlot.Itemstack = spare;
+                pit.fuelSlot.MarkDirty();
+            }
         }
         else
         {
@@ -442,7 +456,7 @@ public partial class ColonyManager
     }
 
     /// <summary>At a Smelter's Hut ore, fuel, crucibles and molds stay; ingots and everything else go to the warehouse.</summary>
-    ItemMatch SmelterHutJunk() => s => !IsSmeltable(s) && !IsEmptyCrucible(s) && !IsFullCrucible(s) && !IsIngotMold(s)
+    ItemMatch SmelterHutJunk() => s => !IsSmeltable(s) && !IsCrushable(s) && !IsCrushHammer(s) && !IsToolMold(s) && !IsEmptyCrucible(s) && !IsFullCrucible(s) && !IsIngotMold(s)
         && !IsSmeltFuel(s, Config.SmelterKeepFuelTemperature) && !IsFirewood(s);
 
     /// <summary>A line about the fire pit and molds for the hut window.</summary>

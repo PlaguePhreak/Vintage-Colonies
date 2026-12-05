@@ -103,7 +103,7 @@ public static class SettlerSeats
             entity.ServerPos.Yaw = entity.Pos.Yaw = yaw;
             entity.BodyYaw = entity.BodyYawServer = yaw;
         }
-        entity.TeleportToDouble(seat.X + 0.5, seat.Y + height, seat.Z + 0.5);
+        SettlerJump.To(entity, seat.X + 0.5, seat.Y + height, seat.Z + 0.5);
         entity.AnimManager.StartAnimation(SettlerAnimations.SitSeat);
         return true;
     }

@@ -18,7 +18,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerTanner : AiTaskSettlerWorker
 {
-    enum Work { None, Unload, Load, Scrape, Draw, Pour }
+    enum Work { None, Unload, Load, Scrape, Draw, Pour, WaxLoad, WaxUnload }
 
     Work work;
     ColonyManager.TanStep? tanStep;
@@ -27,6 +27,9 @@ public class AiTaskSettlerTanner : AiTaskSettlerWorker
     /// <summary>Barrels being filled with water for a liquid step: how many litres each should hold.</summary>
     readonly Dictionary<BlockPos, float> waterWanted = new();
     BlockPos? pourInto;
+    ColonyManager.WaxRecipe? waxRecipe;
+    int waxShort;
+    WaxSoak? waxSoak;
 
     public AiTaskSettlerTanner(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
@@ -38,7 +41,8 @@ public class AiTaskSettlerTanner : AiTaskSettlerWorker
     protected override bool WorkNeedsTool => work == Work.Scrape;
 
     /// <summary>Keeps a bucket, and the hides and other things it takes to the barrels.</summary>
-    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsBucket(stack) || manager!.IsTanSolid(stack);
+    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsBucket(stack) || manager!.IsTanSolid(stack)
+        || Colony is { } colony && manager.IsWaxSoakInput(colony, stack);
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
@@ -46,6 +50,18 @@ public class AiTaskSettlerTanner : AiTaskSettlerWorker
         work = Work.None;
         var barrels = m.TannerBarrels(hut).Where(b => !IsUnreachable(b.Pos)).ToList();
         m.RequestTanSupplies(colony, hut, storage, citizen);
+        m.RequestWaxSupplies(colony, hut, storage, citizen);
+        // The bucket is asked for with the rest, not only once a barrel waits for water (0.208.2).
+        if (!HasBucket(citizen) && !storage.Any(c => c.Inventory.Any(sl => !sl.Empty && ColonyManager.IsBucket(sl.Itemstack)))
+            && m.CodeInWarehouse(colony, s => ColonyManager.IsEmptyBucket(s)) is { } bucketCode) m.EnsureCraftRequest(colony, hut, bucketCode, 1);
+        // A beeswax soak that is done (0.214.0): Langstroth sides or waxed linen out of the barrel.
+        if (!m.PackFull(citizen) && m.WaxSoakDone(colony, hut) is { } soaked && !IsUnreachable(soaked.Pos))
+        {
+            work = Work.WaxUnload;
+            waxSoak = soaked;
+            SetStatus("tanner-unloading");
+            return GoWork(soaked.Pos);
+        }
         if (barrels.Count == 0)
         {
             SetStatus("tanner-no-barrel");
@@ -105,6 +121,9 @@ public class AiTaskSettlerTanner : AiTaskSettlerWorker
             return FetchSupplies(hides.Pos, scrapable, m.Config.TannerHideTake);
         }
 
+        // Beeswax soaks some hut waits for (0.214.0): an empty barrel, the planks or linen and the wax.
+        if (PlanWax(colony, citizen, hut, storage, out bool waxWalk)) return waxWalk;
+
         // A new liquid: water first, then the solid (the step above loads it once the water is in).
         foreach (var barrel in barrels.Where(b => !b.Sealed && b.Inventory[0].Empty))
         {
@@ -159,6 +178,42 @@ public class AiTaskSettlerTanner : AiTaskSettlerWorker
         return false;
     }
 
+    /// <summary>Starts a beeswax soak, or fetches what it takes from the Tannery storage. True when there is one to do (walks is then the plan).</summary>
+    bool PlanWax(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, out bool walks)
+    {
+        var m = manager!;
+        walks = false;
+        foreach (var (recipe, shortBy) in m.WaxWants(colony))
+        {
+            if (m.FreeWaxBarrel(hut, entity.Pos.XYZ, p => waterWanted.ContainsKey(p) || IsUnreachable(p)) is not { } barrel)
+            {
+                SetStatus("tanner-wax-no-barrel");
+                return false;
+            }
+            if (m.WaxUnits(citizen, recipe, shortBy) > 0)
+            {
+                work = Work.WaxLoad;
+                waxRecipe = recipe;
+                waxShort = shortBy;
+                workRange = 2.5f;
+                SetStatus("tanner-waxing");
+                walks = GoWork(barrel.Pos);
+                return true;
+            }
+            if (m.PackFull(citizen)) continue;
+            int units = System.Math.Max(1, (int)System.Math.Ceiling(shortBy / (double)System.Math.Max(1, recipe.Output.StackSize)));
+            foreach (var (fits, want, least) in new (ItemMatch, int, int)[] { (s => ColonyManager.IsBeeswax(s), units * recipe.WaxQ, recipe.WaxQ), (recipe.IsOther, units * recipe.OtherQ, recipe.OtherQ) })
+            {
+                if (m.PackCount(citizen, fits) >= least) continue;
+                if (storage.FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(sl => !sl.Empty && fits(sl.Itemstack))) is not { } chest) break;
+                SetStatus("tanner-fetching");
+                walks = FetchSupplies(chest.Pos, fits, want);
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool HasBucket(CitizenRecord citizen) => ColonyManager.IsBucket(Hand?.Itemstack) || manager!.PackCount(citizen, s => ColonyManager.IsBucket(s)) > 0;
 
     protected override string WorkAnimation(ItemSlot? hand) => work == Work.Scrape ? "knifecut"
@@ -179,6 +234,12 @@ public class AiTaskSettlerTanner : AiTaskSettlerWorker
                 break;
             case Work.Scrape:
                 if (Hand is { } hand && m.ScrapeHide(colony, citizen, hut, entity, hand)) SyncHand();
+                break;
+            case Work.WaxLoad:
+                if (be != null && waxRecipe != null) m.StartWaxSoak(colony, citizen, hut, be, waxRecipe, waxShort);
+                break;
+            case Work.WaxUnload:
+                if (waxSoak != null) m.FinishWaxSoak(colony, citizen, hut, waxSoak);
                 break;
             case Work.Draw:
                 water = m.Config.TannerBucketLitres;

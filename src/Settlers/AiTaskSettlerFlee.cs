@@ -27,6 +27,9 @@ public class AiTaskSettlerFlee : SettlerTaskBase
     bool runningAway;
     bool hiding;
 
+    /// <summary>Never given up, however often the walk fails (0.200.0).</summary>
+    protected override bool CanGiveUp => false;
+
     public AiTaskSettlerFlee(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
     public override bool ShouldExecute() =>
@@ -84,6 +87,7 @@ public class AiTaskSettlerFlee : SettlerTaskBase
         if (m.FleeState(entity) is not { } state || Colony is not { } colony || Citizen is not { } citizen || !m.FleesWhenHurt(citizen)) return false;
         if (m.FightsBack(colony, citizen, entity)) return false; // hands over to AiTaskSettlerDefend
         attacker = state.Attacker;
+        m.KeepFleeing(entity, attacker);
         bool hitAgain = state.Hits != seenHits;
         seenHits = state.Hits;
 
@@ -94,6 +98,7 @@ public class AiTaskSettlerFlee : SettlerTaskBase
             if (entity.Pos.SquareDistanceTo(attacker.Pos.XYZ) > safe * safe)
             {
                 m.StopFleeing(entity);
+                m.MarkFreshStart(citizen, "fled from " + attacker.GetName());
                 return false;
             }
             // Found and hit where it hid: run on. Next to a guard it stays, the guard is fighting for it.

@@ -163,6 +163,12 @@ public class CitizenRecord
     [ProtoMember(110)] public string? HomeJob;
     [ProtoMember(111)] public BlockPos? HomeWorkplacePos;
     [ProtoMember(112)] public double LentUntilTotalDays;
+    /// <summary>True when a player gave this job by hand (0.201.0): the Bailiff leaves it alone until the player changes it.</summary>
+    [ProtoMember(115)] public bool JobSetByPlayer;
+    /// <summary>When the Bailiff or the Mayor last gave this settler a job or lent them out (total days): not again within BailiffMoveAgainDays.</summary>
+    [ProtoMember(116)] public double LastMovedTotalDays;
+    /// <summary>A lent worker whose own hut was waiting for a delivery: they go back as soon as it has come.</summary>
+    [ProtoMember(117)] public bool LentWaiting;
     /// <summary>The settler's coins: wages in, taxes out (ColonyManager.Economy.cs).</summary>
     [ProtoMember(113)] public int Purse;
     /// <summary>True when their last wage could not be paid in full; cleared on the next payday they are paid.</summary>
@@ -204,6 +210,42 @@ public class CitizenRecord
 /// officers create them with /colony request. A courier leases a request while carrying it so two
 /// couriers never fetch the same thing; a lease that runs out (courier died, got stuck) frees it again.
 /// </summary>
+/// <summary>Colony.MayorMode: what the Mayor does about buildings.</summary>
+public static class MayorModes
+{
+    public const int Off = 0;
+    /// <summary>The Mayor shows the plan and waits for Approve, Other spot or Skip this one.</summary>
+    public const int Ask = 1;
+    /// <summary>The Mayor builds without asking (Town Hall upgrades still ask).</summary>
+    public const int OnOwn = 2;
+}
+
+/// <summary>
+/// Something the Mayor wants to do (ColonyManager.Mayor.cs): put a new hut down at Pos, turned by Rotation, or, with
+/// BuildingId set, order the next level of that building. Reason is a lang key with ReasonArgs ("@" args are lang keys).
+/// </summary>
+[ProtoContract]
+public class MayorPlan
+{
+    [ProtoMember(1)] public string Type = "";
+    [ProtoMember(2)] public BlockPos Pos = new BlockPos(0);
+    [ProtoMember(3)] public int Rotation;
+    [ProtoMember(4)] public string Style = "";
+    [ProtoMember(5)] public string Variant = "";
+    /// <summary>The building to upgrade; 0 for a new building.</summary>
+    [ProtoMember(6)] public int BuildingId;
+    [ProtoMember(7)] public string Reason = "";
+    [ProtoMember(8)] public List<string> ReasonArgs = new();
+    /// <summary>A Courier's Station: a single block put in the Warehouse, with no building of its own.</summary>
+    [ProtoMember(9)] public bool Station;
+    /// <summary>The level the upgrade goes to.</summary>
+    [ProtoMember(10)] public int Level;
+    /// <summary>Approved (or the Mayor builds on their own): carried out as soon as there is a hut block.</summary>
+    [ProtoMember(11)] public bool Approved;
+    /// <summary>Huts work at level 0 (0.205.0): the hut block is put down and given a worker, without a build.</summary>
+    [ProtoMember(12)] public bool Unbuilt;
+}
+
 [ProtoContract]
 public class DeliveryRequest
 {
@@ -235,12 +277,33 @@ public class Building
     [ProtoMember(2700, IsRequired = true)] public bool KeepLastColony = true;
     /// <summary>An Apiary: empty skeps its beekeeper set out by wild hives, to catch their swarms and bring them home.</summary>
     [ProtoMember(2701)] public List<BlockPos> WildSkeps = new();
+    /// <summary>A Hunter's Hut: the basket traps its hunter set out (0.208.0, ColonyManager.Trapping.cs).</summary>
+    [ProtoMember(5100)] public List<BlockPos> Traps = new();
     /// <summary>A Graveyard: graves its undertaker has dug and not yet filled, with the blocks that came out of them.</summary>
     [ProtoMember(3300)] public List<OpenGrave> OpenGraves = new();
     /// <summary>A Charcoal Burner's Hut: its charcoal pits, burning or waiting for wood (ColonyManager.Charcoal.cs).</summary>
     [ProtoMember(3700)] public List<CharcoalPit> CharcoalPits = new();
     /// <summary>Auto hiring (ColonyManager.AutoTown.cs): false when this hut's places are filled by hand only.</summary>
     [ProtoMember(3701, IsRequired = true)] public bool TakesAutoHires = true;
+    /// <summary>
+    /// Keep spare fuel (0.202.0): a hut that burns fuel (Potter, Cook, Bakery, Smelter, Blacksmith) keeps one more full
+    /// firing in its storage and asks again when it drops below that. On by default. The hut's Requests tab.
+    /// </summary>
+    [ProtoMember(4910, IsRequired = true)] public bool KeepSpareFuel = true;
+    /// <summary>Fuel per cook (0.213.26): how many pieces of fuel this hut's worker puts on the fire in one go. 0 = the mod's own number.</summary>
+    [ProtoMember(4912)] public int FuelPerUse;
+    /// <summary>Fuel per cook (0.213.26): the one fuel this hut burns (firewood, peat, charcoal, coke, blackcoal, browncoal). Empty = the worker chooses.</summary>
+    [ProtoMember(4913)] public string FuelKind = "";
+    /// <summary>Hive type (0.213.32, Aaron): the hive an Apiary puts its bees in: "" any (by hut level, as before), "skep", "ceramic" or "langstroth" (From Golden Combs).</summary>
+    [ProtoMember(4915)] public string HiveType = "";
+    /// <summary>Forges and anvils the smith set down beside the hut block before the hut had its own (0.214.0): taken back once it does.</summary>
+    [ProtoMember(4917)] public List<BlockPos> SetDownStations = new();
+    /// <summary>What a Gatherer's Hut has found to gather (0.214.0, test 5 bug 11): kept over a restart, checked again before use.</summary>
+    [ProtoMember(4918)] public List<BlockPos> GatherFound = new();
+    /// <summary>Barrels the tanner soaks with beeswax (0.214.0, Langstroth parts): planks into hive sides, linen into waxed linen.</summary>
+    [ProtoMember(4919)] public List<WaxSoak> WaxSoaks = new();
+    /// <summary>The wood an Apiary's Langstroth hives are made of (0.214.0): picked once from the planks the colony has.</summary>
+    [ProtoMember(4920)] public string HiveWood = "";
     /// <summary>Auto housing: false when this home's beds are given out by hand only.</summary>
     [ProtoMember(3702, IsRequired = true)] public bool TakesAutoResidents = true;
     /// <summary>A Composter's Hut: its compost heap, how much rot and dry grass is on it (ColonyManager.Composting.cs).</summary>
@@ -248,6 +311,15 @@ public class Building
     [ProtoMember(3704)] public int CompostGrass;
     /// <summary>The in-game day the compost heap is ready to turn soil into compost.</summary>
     [ProtoMember(3705)] public double CompostReadyDay;
+    /// <summary>A Residence with Garden markers (0.211.0, ColonyManager.Gardens.cs): what the family grows or keeps there (GardenUses), and a second use on a big plot.</summary>
+    [ProtoMember(5200)] public string GardenUse = "";
+    [ProtoMember(5201)] public string GardenUse2 = "";
+    /// <summary>True once the family has set something up in the garden (the happy thought).</summary>
+    [ProtoMember(5202)] public bool GardenReady;
+    /// <summary>The in-game day the garden's herbs were last picked.</summary>
+    [ProtoMember(5203)] public double GardenHerbDay;
+    /// <summary>True when a player chose the garden: the family does not choose again.</summary>
+    [ProtoMember(5204)] public bool GardenSetByPlayer;
     [ProtoMember(1)] public int BuildingId;
     /// <summary>Building type, also the blueprint folder name: "builder", "townhall", "warehouse".</summary>
     [ProtoMember(2)] public string Type = "";
@@ -276,6 +348,8 @@ public class Building
     [ProtoMember(15)] public Dictionary<string, int> PotteryKeep = new();
     /// <summary>An officer has set PotteryKeep; until then the config defaults apply.</summary>
     [ProtoMember(16)] public bool PotteryChosen;
+    /// <summary>A Potter's Hut with its own list was given the prospecting pick mold once (0.212.8, ColonyManager.Prospecting.cs).</summary>
+    [ProtoMember(7300)] public bool PickMoldOffered;
     /// <summary>The pit a potter dug for its pit kiln.</summary>
     [ProtoMember(17)] public BlockPos? KilnPos;
     /// <summary>More pit kilns the potter dug beside the first (see ColonyManager.KilnsAllowed).</summary>
@@ -376,6 +450,14 @@ public class Building
     [ProtoMember(112)] public double ExploreStartedTotalDays;
     /// <summary>A Gatherer's Hut: whether its gatherer picks things, only looks around and marks the map, or both (GatherModes).</summary>
     [ProtoMember(113, IsRequired = true)] public string GatherMode = GatherModes.Both;
+    /// <summary>An Explorer's Hut: whether its explorer walks the land or goes into caves (ExploreModes).</summary>
+    [ProtoMember(115, IsRequired = true)] public string ExploreMode = ExploreModes.Land;
+    /// <summary>An Explorer's Hut: cave mouths its explorer saw and has not been through yet.</summary>
+    [ProtoMember(116)] public List<BlockPos> CaveSpots = new();
+    /// <summary>An Explorer's Hut: cave mouths whose cave it has been all through.</summary>
+    [ProtoMember(117)] public List<BlockPos> CavesDone = new();
+    /// <summary>An Explorer's Hut: the parts of caves its explorer has seen (ColonyManager.CaveCell keys).</summary>
+    [ProtoMember(118)] public List<long> CaveSeen = new();
     /// <summary>A Gatherer's Hut: the kinds of thing its gatherer goes for first (ColonyManager.GatherCategories); empty is the usual order.</summary>
     [ProtoMember(114)] public List<string> GatherOrder = new();
     /// <summary>A gathering hut: what its worker is set not to collect (ColonyManager.CollectKinds keys). Empty is everything.</summary>
@@ -396,6 +478,11 @@ public class Building
     [ProtoMember(270)] public bool Upkeep;
     /// <summary>The work order is a repair players asked for: the building is put back as its blueprint has it (ColonyManager.Repair.cs).</summary>
     [ProtoMember(271)] public bool Repairing;
+    /// <summary>
+    /// Fill in later (0.205.0): the last build left out blocks the colony couldn't get yet (boards before a saw, things
+    /// no hut makes). The Mayor sends a builder back to put them in once it can (ColonyManager.FillLater.cs).
+    /// </summary>
+    [ProtoMember(5050)] public bool LaterBlocks;
 
     /// <summary>A Miner's Hut working a Mineshaft Entrance's mine: that entrance. Not saved; see Colony.LinkMines.</summary>
     public Building? Entrance;
@@ -439,17 +526,46 @@ public class Building
 /// One charcoal pit of a Charcoal Burner's Hut: the ground block at its top (Pos), whether it burns, and the blocks
 /// dug out of it, top first, so they go back once the charcoal is taken out.
 /// </summary>
+/// <summary>A barrel the tanner filled for a beeswax soak (0.214.0): what comes out, how many and when.</summary>
+[ProtoContract]
+public class WaxSoak
+{
+    [ProtoMember(1)] public BlockPos Pos = new BlockPos(0);
+    /// <summary>The code of what goes in with the beeswax (game:plank-oak), so a barrel emptied by hand is noticed.</summary>
+    [ProtoMember(2)] public string Input = "";
+    [ProtoMember(3)] public string Output = "";
+    [ProtoMember(4)] public int Count;
+    /// <summary>In-game hours when it is done.</summary>
+    [ProtoMember(5)] public double ReadyHours;
+    /// <summary>How many went in (0.214.2), so taking some out by hand gives less out. 0 in older saves: Count is used.</summary>
+    [ProtoMember(6)] public int InputCount;
+}
+
 [ProtoContract]
 public class CharcoalPit
 {
     [ProtoMember(1)] public BlockPos Pos = new BlockPos(0);
-    /// <summary>0 waiting for wood, 1 burning.</summary>
+    /// <summary>0 waiting for wood, 1 burning, 2 digging, 3 stacking firewood, 4 covering (0.214.0).</summary>
     [ProtoMember(2)] public int Stage;
     [ProtoMember(3)] public List<string> Dug = new();
     /// <summary>The block put over the pit to seal it (the top block that was dug out).</summary>
     [ProtoMember(4)] public string Cover = "";
     /// <summary>In-game hours when it was lit.</summary>
     [ProtoMember(5)] public double LitHours;
+    /// <summary>
+    /// 0.214.0 (pits sized to need): the box of firewood piles, Width x Width across and Depth deep, with Pos at the
+    /// middle of its top layer. 0 for a pit from before (one block wide, Dug.Count deep).
+    /// </summary>
+    [ProtoMember(6)] public int Width;
+    [ProtoMember(7)] public int Depth;
+    /// <summary>How many blocks of the current step (digging, stacking, covering) are done.</summary>
+    [ProtoMember(8)] public int Done;
+    /// <summary>Where the game's charcoal pit block went (Pos, or lower down when the pit was made smaller).</summary>
+    [ProtoMember(9)] public BlockPos? LitPos;
+    /// <summary>In-game hours since it has waited for firewood while stacking, or 0.</summary>
+    [ProtoMember(10)] public double WaitingSince;
+    /// <summary>How many cells hold firewood (for the window and the log).</summary>
+    [ProtoMember(11)] public int Piles;
 }
 
 /// <summary>A grave an undertaker dug at a grave plot: the plot's spot and the blocks taken out below it, top first.</summary>
@@ -519,12 +635,34 @@ public static class GuardTasks
 
 /// <summary>What a miner fills holes in its mineshaft floor with (Building.FillBlock), and the block placed for each.</summary>
 /// <summary>What a Gatherer's Hut's gatherer does: picks and looks around, only looks around (marking the map), or only picks.</summary>
+public static class ExploreModes
+{
+    public const string Land = "land";
+    public const string Caves = "caves";
+    public static readonly string[] All = { Land, Caves };
+}
+
+/// <summary>What a family does with its home's garden (0.211.0).</summary>
+public static class GardenUses
+{
+    public const string Crops = "crops";
+    public const string Berries = "berries";
+    public const string Hens = "hens";
+    public const string Wood = "wood";
+    public const string Herbs = "herbs";
+    public static readonly string[] All = { Crops, Berries, Hens, Wood, Herbs };
+    /// <summary>Hens eat crops, so the two never share a garden (Aaron).</summary>
+    public static bool Clash(string a, string b) => (a == Crops && b == Hens) || (a == Hens && b == Crops);
+}
+
 public static class GatherModes
 {
     public const string Both = "both";
     public const string Look = "look";
     public const string Gather = "gather";
-    public static readonly string[] All = { Both, Look, Gather };
+    /// <summary>Pans sand and gravel beside water with a wooden pan (ColonyManager.Panning.cs).</summary>
+    public const string Pan = "pan";
+    public static readonly string[] All = { Both, Look, Gather, Pan };
 }
 
 public static class MineFillBlocks
@@ -717,6 +855,35 @@ public class OreSite
     public bool Unread => Ores.Count == 0 && HintOre.Length > 0;
 }
 
+public static class NestStates
+{
+    public const int Found = 0;
+    /// <summary>A party is out to clear it.</summary>
+    public const int Out = 1;
+    public const int Cleared = 2;
+    /// <summary>The party failed; it goes again after RetryTotalDays, once healed.</summary>
+    public const int Failed = 3;
+}
+
+/// <summary>A place with locust nests the cave explorer found (ColonyManager.Nests.cs).</summary>
+[ProtoContract]
+public class NestSite
+{
+    [ProtoMember(1)] public int SiteId;
+    [ProtoMember(2)] public BlockPos Pos = new BlockPos(0);
+    /// <summary>The most nests seen there at once.</summary>
+    [ProtoMember(3)] public int Nests;
+    [ProtoMember(4)] public int State;
+    /// <summary>CitizenIds of the guards sent.</summary>
+    [ProtoMember(5)] public List<int> Party = new();
+    [ProtoMember(6)] public double FoundTotalDays;
+    [ProtoMember(7)] public double SentTotalDays;
+    [ProtoMember(8)] public double RetryTotalDays;
+    [ProtoMember(9)] public double ClearedTotalDays;
+    [ProtoMember(10)] public int Tries;
+    [ProtoMember(11)] public int Broken;
+}
+
 /// <summary>A spot where ore bits lay on the ground ("nativecopper"), so a deposit is likely right below.</summary>
 [ProtoContract]
 public class OreHint
@@ -765,6 +932,8 @@ public class QuestRecord
     [ProtoMember(6)] public bool Checked;
     /// <summary>How many times the quest was claimed (more than once only for a quest that repeats).</summary>
     [ProtoMember(7)] public int Times;
+    /// <summary>Every task was done once (0.209.0), so the quest stays ready to claim even if the items are gone again.</summary>
+    [ProtoMember(8)] public bool Done;
 }
 
 /// <summary>One player's own quests (the base game groups and the Story prologue), saved on the world under the player's uid.</summary>
@@ -931,6 +1100,10 @@ public class Colony
     [ProtoMember(80)] public bool? SelfDefence;
     /// <summary>Colony militia: settlers with a weapon come to help a nearby settler who is attacked. Null until changed, so the server config decides.</summary>
     [ProtoMember(81)] public bool? SupportAllies;
+    /// <summary>Colony militia (0.214.0): armed settlers gather at the Town Hall and fight raiders. Null until changed, so the server config decides.</summary>
+    [ProtoMember(82)] public bool? MilitiaFightsRaids;
+    /// <summary>Torches players put up on the colony's land outside any building (0.214.0, test 5 bug 12), looked after like the rest.</summary>
+    [ProtoMember(83)] public List<BlockPos> HandTorches = new();
     /// <summary>Raids (Town Hall Settings tab): 0 on, 1 off, 2 only when an officer presses Start raid.</summary>
     [ProtoMember(3200)] public int RaidMode;
     /// <summary>Raid size: 0 smaller, 1 normal, 2 bigger.</summary>
@@ -947,6 +1120,9 @@ public class Colony
     [ProtoMember(90)] public List<Building> DerelictMines = new();
     /// <summary>Where the gatherer picked up ore bits: likely a deposit below, for the prospectors to check.</summary>
     [ProtoMember(91)] public List<OreHint> OreHints = new();
+    /// <summary>Locust nests the cave explorer found, and the parties sent to clear them (ColonyManager.Nests.cs).</summary>
+    [ProtoMember(6200)] public List<NestSite> NestSites = new();
+    [ProtoMember(6201)] public int NextNestSiteId;
     /// <summary>The Bailiff tab (ColonyManager.Bailiff.cs): what the bailiff does with wanderers (BailiffWanderers), whether
     /// they give jobless settlers work, and whether they collect rent. 110-119 are the bailiff's.</summary>
     [ProtoMember(110, IsRequired = true)] public int WandererRule = BailiffWanderers.IfBed;
@@ -974,6 +1150,48 @@ public class Colony
     [ProtoMember(3711)] public bool AutoHiring;
     /// <summary>Settlers with no home move into homes with free beds by themselves.</summary>
     [ProtoMember(3712)] public bool AutoHousing;
+    // 4500-4509: test settings (0.196.0, ColonyManager.TestSafety.cs).
+    /// <summary>Settlers take no damage, so none can die.</summary>
+    [ProtoMember(4500)] public bool SettlersUnhurt;
+    /// <summary>No hostile creatures spawn anywhere, and no raids come.</summary>
+    [ProtoMember(4501)] public bool NoEnemies;
+    /// <summary>Saves a colony report every Config.TimedReportMinutes (0.204.0, ColonyReport.cs), for Odin or a bug report.</summary>
+    [ProtoMember(4502)] public bool AutoReport;
+    // 4800-4819: the Mayor (0.199.0, ColonyManager.Mayor.cs).
+    /// <summary>What the Mayor does about buildings: MayorModes.Off, Ask (asks first) or OnOwn.</summary>
+    [ProtoMember(4800, IsRequired = true)] public int MayorMode = MayorModes.Ask;
+    /// <summary>The Mayor's build order, hut types first to last; empty means config MayorBuildOrder.</summary>
+    [ProtoMember(4801)] public List<string> MayorOrder = new();
+    /// <summary>Hut types unticked on the Mayor tab: the Mayor never builds them from the build order.</summary>
+    [ProtoMember(4802)] public List<string> MayorSkip = new();
+    /// <summary>Test switch: the Mayor puts huts down without a hut block from storage.</summary>
+    [ProtoMember(4803)] public bool MayorFreeHuts;
+    /// <summary>What the Mayor wants to do next and is waiting for a yes on (Ask first), or null.</summary>
+    [ProtoMember(4804)] public MayorPlan? MayorPlan;
+    /// <summary>When (total hours) the Mayor last looked at the colony.</summary>
+    [ProtoMember(4805)] public double MayorLastLookHours;
+    /// <summary>Since when (total hours) each delivery request has been short, by request id.</summary>
+    [ProtoMember(4806)] public Dictionary<int, double> MayorShortSince = new();
+    /// <summary>Spots turned down with Other spot or Skip, as "type|x|z", so the Mayor does not ask about them again.</summary>
+    [ProtoMember(4807)] public List<string> MayorRefused = new();
+    /// <summary>
+    /// A Mayor who also works a job (0.209.0, Aaron): in a colony of MayorWorksUpToSettlers or fewer the Mayor keeps
+    /// planning but is free to be hired into a hut. The citizen id, or 0.
+    /// </summary>
+    [ProtoMember(4812)] public int WorkingMayorId;
+    /// <summary>The game day the Mayor last moved a worker into a hut that held the colony up (0.214.0).</summary>
+    [ProtoMember(4813)] public int MayorLastMoveDay;
+    /// <summary>The game day the Mayor last laid (or looked to lay) a new field (0.214.0).</summary>
+    [ProtoMember(4814)] public int MayorLastFieldDay;
+    /// <summary>Hut types skipped with Skip this one, until the next day (type|day).</summary>
+    [ProtoMember(4808)] public List<string> MayorSkipToday = new();
+    /// <summary>Why the Mayor did nothing at the last look (a lang key and its args), shown on the Mayor tab.</summary>
+    /// <summary>The tools of the colony's starting kit already handed out ("axe", "shovel", "hoe", "knife"), ColonyManager.Tools.cs (0.201.0).</summary>
+    [ProtoMember(4900)] public List<string> StarterToolsGiven = new();
+    /// <summary>Game days the Bailiff leaves a worker who waits for a delivery at their hut (0 = config BailiffWaitDays). Bailiff tab.</summary>
+    [ProtoMember(4811)] public int BailiffWaitDays;
+    [ProtoMember(4809)] public string MayorIdle = "";
+    [ProtoMember(4810)] public List<string> MayorIdleArgs = new();
     [ProtoMember(3713, IsRequired = true)] public int LastAutoHireDay = -1;
     [ProtoMember(3714)] public List<ColonyRank> Ranks = new();
     [ProtoMember(3715, IsRequired = true)] public int NextRankId = 1;

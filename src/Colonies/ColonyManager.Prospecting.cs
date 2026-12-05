@@ -1,3 +1,4 @@
+using Vintagestory.API.Util;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +44,27 @@ public partial class ColonyManager
         const string code = "game:prospectingpick-*";
         string tag = RequestTag(hut);
         if (!colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == code)) AddRequest(colony, code, 1, chest.Pos, tag);
+        EnsurePickMoldKept(colony);
     }
+
+    /// <summary>
+    /// A hut wants a prospecting pick (0.212.8): every Potter's Hut whose list was set by hand keeps one prospecting
+    /// pick mold too, unless the list already names it. A hut still on the defaults gets it from PotteryDefaultKeep.
+    /// Before this nothing in a colony made the mold, so a Prospector never got a pick without the player.
+    /// </summary>
+    void EnsurePickMoldKept(Colony colony)
+    {
+        var kind = PotteryKinds().FirstOrDefault(k => WildcardUtil.Match(PickMoldPattern, k.Key));
+        if (kind == null) return;
+        foreach (var potter in colony.Buildings.Where(b => b.Type == BuildingTypes.Potter && b.PotteryChosen && !b.PickMoldOffered))
+        {
+            potter.PickMoldOffered = true; // once: an officer who takes it off the list keeps it off
+            if (!potter.PotteryKeep.ContainsKey(kind.Key)) potter.PotteryKeep[kind.Key] = 1;
+            MarkDirty(colony);
+        }
+    }
+
+    public const string PickMoldPattern = "*toolmold*-prospectingpick";
 
     /// <summary>Where each Prospector's Hut's prospector is headed, so it keeps to one spot until it has read there.</summary>
     readonly Dictionary<int, BlockPos> prospectTargets = new();
@@ -85,6 +106,38 @@ public partial class ColonyManager
     bool ReadNear(Colony colony, double x, double z, double near) =>
         colony.OreSites.Any(s => !s.Unread && (s.Pos.X - x) * (s.Pos.X - x) + (s.Pos.Z - z) * (s.Pos.Z - z) < near * near);
 
+    /// <summary>The ore a colony ore marker stands for ("nativecopper"), or null for any other marker.</summary>
+    string? MarkerOre(ColonyMarker marker)
+    {
+        if (MarkerGroup(marker.Kind) != "ore") return null;
+        if (marker.Icon.Length > 0)
+            return Map.MarkerSubjects.All(sapi).FirstOrDefault(s => s.Category == Map.MarkerSubjects.Ore && s.Icon == marker.Icon)?.Key;
+        foreach (var (orePart, kind) in OreParts)
+        {
+            if (kind == marker.Kind) return orePart;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Every ore marker of the colony is a spot for the prospectors (0.213.6, Aaron): also the ones a gatherer or an
+    /// explorer put down for ore bits it only saw ("Native copper"), not just where bits were picked up. Ore bits lie
+    /// right over their deposit. A spot that was read already is not taken again.
+    /// </summary>
+    void SeenOreToHints(Colony colony)
+    {
+        bool added = false;
+        foreach (var marker in colony.Markers)
+        {
+            if (MarkerOre(marker) is not { } ore) continue;
+            if (colony.OreHints.Any(h => (h.Pos.X - marker.X) * (h.Pos.X - marker.X) + (h.Pos.Z - marker.Z) * (h.Pos.Z - marker.Z) < HintReadRange * HintReadRange)) continue;
+            if (ReadNear(colony, marker.X, marker.Z, HintReadRange)) continue;
+            colony.OreHints.Add(new OreHint { Pos = new BlockPos((int)Math.Floor(marker.X), (int)Math.Floor(marker.Y), (int)Math.Floor(marker.Z)), Ore = ore, TotalDays = marker.TotalDays });
+            added = true;
+        }
+        if (added) MarkDirty(colony);
+    }
+
     /// <summary>
     /// The next spot to take a reading at, where the prospector stands (the air above the ground), or null
     /// when the work area is read all over. Like a player with a pick, the prospector walks on from its last
@@ -101,12 +154,17 @@ public partial class ColonyManager
         var rand = sapi.World.Rand;
         int radius = Math.Max(1, GatherRadius(hut));
 
+        SeenOreToHints(colony);
         // Ore bits the gatherer found come first: a reading right there, nearest first. A hint is done once read
         // right there; readings further off (even within ProspectorNearReading) do not count.
         if (colony.OreHints.RemoveAll(h => ReadNear(colony, h.Pos.X, h.Pos.Z, HintReadRange)) > 0) MarkDirty(colony);
-        foreach (var hint in colony.OreHints.OrderBy(h => h.Pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z)))
+        // 0.213.5 (Aaron): a hint of an ore that is turned off on the hut's Allowed to collect tab is left alone,
+        // and the hints that are left are taken nearest to where the prospector last stood, not nearest to the hut.
+        var from0 = lastReadings.GetValueOrDefault(hut.BuildingId) ?? hut.HutPos;
+        foreach (var hint in colony.OreHints.OrderBy(h => h.Pos.HorDistanceSqTo(from0.X, from0.Z)))
         {
-            if (hint.Pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z) > (double)radius * radius) break;
+            if (hint.Pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z) > (double)radius * radius) continue;
+            if (!MayCollect(hut, "ore-" + hint.Ore)) continue;
             var at = hint.Pos.Copy();
             if (ba.GetChunkAtBlockPos(at) != null)
             {

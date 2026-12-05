@@ -23,6 +23,23 @@ public partial class ColonyManager
     public static List<string> GatherOrder(Building hut) =>
         hut.GatherOrder.Where(GatherCategories.Contains).Distinct().Concat(GatherCategories.Where(c => !hut.GatherOrder.Contains(c))).ToList();
 
+    /// <summary>
+    /// The order the gatherer works by (0.207.0, bug 159): the hut's collecting order, but with food first while the
+    /// colony has less than MayorFoodDaysLow days of food in storage. Requests no longer starve the colony.
+    /// </summary>
+    public List<string> GatherOrderNow(Colony colony, Building hut)
+    {
+        var order = GatherOrder(hut);
+        // Since 0.209.0 (Aaron): food first, but every third thing it picks serves what was asked for (sticks and so
+        // on), so the Craftsman is not left without while food is low.
+        bool requestTurn = Config.GathererRequestEvery > 0 && gatherPicks.GetValueOrDefault(hut.BuildingId) % Config.GathererRequestEvery == Config.GathererRequestEvery - 1;
+        if (FoodDays(colony) < Config.MayorFoodDaysLow && !requestTurn && order.Remove("food")) order.Insert(0, "food");
+        return order;
+    }
+
+    /// <summary>How many things each Gatherer's Hut's gatherer has picked since the world loaded.</summary>
+    readonly Dictionary<int, int> gatherPicks = new();
+
     /// <summary>Moves one kind up, down or to the top of the hut's collecting order. Returns a lang key on failure.</summary>
     public string? MoveGatherPriority(Colony colony, Building hut, string category, int move)
     {
@@ -41,6 +58,7 @@ public partial class ColonyManager
         return kind switch
         {
             "fruit" or "mushroom" or "crop" or "root" => "food",
+            "leaf" => GatherRequests,
             "herb" => "herbs",
             "cutting" => "cuttings",
             "reed" => "reeds",

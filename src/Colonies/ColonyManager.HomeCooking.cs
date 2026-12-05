@@ -101,7 +101,40 @@ public partial class ColonyManager
         carcass.WatchedAttributes["harvestableInv"] = tree;
         carcass.WatchedAttributes.MarkPathDirty("harvestableInv");
         carcassClaims.Remove(carcass.EntityId);
-        if (inv.Empty) carcass.GetBehavior<EntityBehaviorDeadDecay>()?.DecayNow();
+        if (inv.Empty && carcass.GetBehavior<EntityBehaviorDeadDecay>() is { } decay)
+        {
+            // The game leaves a carcass block where the skinned animal lay, as for a player. The settler breaks it
+            // for the bones (0.209.8, Aaron). The block is found by looking at what changed around the body.
+            var ba = sapi.World.BlockAccessor;
+            var at = carcass.Pos.AsBlockPos;
+            var before = new Dictionary<BlockPos, int>();
+            for (int dx = -2; dx <= 2; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dz = -2; dz <= 2; dz++)
+            {
+                var p = at.AddCopy(dx, dy, dz);
+                before[p] = ba.GetBlock(p).Id;
+            }
+            decay.DecayNow();
+            foreach (var (p, was) in before)
+            {
+                var block = ba.GetBlock(p);
+                if (block.Id == was || block.Id == 0) continue;
+                var bones = DropsOf(block, p);
+                if (bones.Length == 0) break;
+                ba.SetBlock(0, p);
+                ba.MarkBlockDirty(p);
+                foreach (var bone in bones)
+                {
+                    string code = bone.Collectible.Code.ToString();
+                    if (AddToPack(colony, citizen, bone, false) > 0) taken.Add(code);
+                    if (bone.StackSize > 0) sapi.World.SpawnItemEntity(bone, p.ToVec3d().Add(0.5, 0.3, 0.5));
+                }
+                Tally(citizen, "carcasses broken for bones");
+                Diary(citizen, "broke the carcass of " + carcass.GetName() + " for " + StackList(bones));
+                break;
+            }
+        }
         return taken;
     }
 

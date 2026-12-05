@@ -209,8 +209,11 @@ public partial class ColonyManager
 
         // The offhand item shows in the left hand, or a torch in the dark; a shield raised in a fight shows even then.
         var offhand = ToolBarItems(citizen)[OffhandSlot];
+        // Tongs a Blacksmith or Smelter carries show in the off hand (0.213.28).
+        if (offhand == null && Config.SmithsNeedTongs) offhand = CarriedItems(citizen).FirstOrDefault(s => IsTongs(s));
         var left = offhand != null && IsShield(offhand) && ShieldIsUp(settler) ? offhand
             : (Config.CarryTorches ? TorchToHold(citizen, settler) : null) ?? offhand;
+        if (left?.Block is BlockLantern && !left.Attributes.HasAttribute("material")) left = WithLanternParts(left.Clone());
         if (settler.LeftHandItemSlot is { } leftHand && SetIfDifferent(leftHand, left))
         {
             settler.GetBehavior<EntityBehaviorVillagerInv>()?.storeInv();
@@ -320,6 +323,21 @@ public partial class ColonyManager
         if (!CanCollectItems(colony, citizen) || PackFull(citizen)) return null;
         return sapi.World.GetEntitiesAround(settler.Pos.XYZ, range, 4, e => e is EntityItem).OfType<EntityItem>()
             .Where(i => Collectible(i) && GetAt(i.Pos.AsBlockPos) == colony)
+            .OrderBy(i => i.Pos.SquareDistanceTo(settler.Pos.XYZ))
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// For a courier with nothing to carry (0.200.0): the nearest thing lying on dry ground inside the colony, within
+    /// range of the courier. Things in skip (walked to before, no way there) are left.
+    /// </summary>
+    public EntityItem? LooseItemInColony(Colony colony, CitizenRecord citizen, EntityAgent settler, float range, ICollection<long> skip)
+    {
+        if (range <= 0 || !CanCollectItems(colony, citizen) || PackFull(citizen)) return null;
+        var ba = sapi.World.BlockAccessor;
+        return sapi.World.GetEntitiesAround(settler.Pos.XYZ, range, 24, e => e is EntityItem).OfType<EntityItem>()
+            .Where(i => !skip.Contains(i.EntityId) && Collectible(i) && GetAt(i.Pos.AsBlockPos) == colony
+                && !ba.GetBlock(i.Pos.AsBlockPos, BlockLayersAccess.Fluid).IsLiquid())
             .OrderBy(i => i.Pos.SquareDistanceTo(settler.Pos.XYZ))
             .FirstOrDefault();
     }

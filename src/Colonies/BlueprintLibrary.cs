@@ -47,11 +47,25 @@ public class Blueprint
     /// the Miner's Hut's shaft or the Quarry's pit goes.
     /// </summary>
     public Dictionary<string, (int Dx, int Dy, int Dz)> Waypoints = new();
+    /// <summary>"Pit kiln marker" blocks (waypoint-kiln, 0.209.14) as offsets from the hut block: where the potter digs its pit kilns.</summary>
+    public List<(int Dx, int Dy, int Dz)> KilnSpots = new();
+    /// <summary>"Garden marker" blocks (waypoint-garden, 0.211.0) as offsets from the hut block: the ground of a home's garden.</summary>
+    public List<(int Dx, int Dy, int Dz)> GardenSpots = new();
+    /// <summary>"Beehive marker" blocks (waypoint-beehive, 0.213.31) as offsets from the hut block: the ground a hive stands on.</summary>
+    public List<(int Dx, int Dy, int Dz)> HiveSpots = new();
     /// <summary>
     /// The lowest solid block of each column the building stands on (at or below the hut block's level), as offsets:
     /// builders fill any gap under these down to the ground (ColonyManager.Foundations.cs).
     /// </summary>
     public List<(int Dx, int Dy, int Dz)> Footing = new();
+    /// <summary>
+    /// How many blocks the hut block stands above the ground of the build (0.201.0): the height of the "Ground floor
+    /// marker", else of the "Front of build marker", against the hut block. 1 for a house whose floor is one step up
+    /// from its yard. The wand and the Mayor set the hut block this much above the land, so the yard meets the land.
+    /// </summary>
+    public int GroundRise;
+    /// <summary>Whether the build carries a "Front of build" and a "Ground floor" marker, for the report.</summary>
+    public bool HasFrontMarker, HasGroundMarker;
 }
 
 /// <summary>
@@ -264,6 +278,7 @@ public class BlueprintLibrary
     {
         if (type == BuildingTypes.MineshaftEntrance) return EntranceBlueprint(style, level, rotation);
         string? json = FindJson(style, type, variant, level);
+        string packStyle = style; // the pack alone, for looking up level 1 of the same build
         if (variant != "") style += "/" + variant;
         if (json == null) return null;
 
@@ -307,7 +322,8 @@ public class BlueprintLibrary
             if (blocks.TryGetValue(at, out var withData) && KeepsDetails(withData)) saved[at] = new SavedBlockEntity { Data = data, Source = schematic };
         }
 
-        int? front = rotation == 0 ? EntranceSide(schematic, blocks) : null;
+        // The front: the side a "Front of build" marker is on (0.199.0), else the first door's side.
+        int? front = rotation == 0 ? MarkedFront(schematic, blocks) ?? EntranceSide(schematic, blocks) : null;
 
         // The lowest and highest block of each column, and the lowest built one (not natural ground). Empty space
         // below the hut's floor is dug out when it is a cellar (blocks under and over it), or when part of the
@@ -337,11 +353,28 @@ public class BlueprintLibrary
         // Waypoints mark where a mine shaft or a quarry pit goes. The builder only clears their spot, and
         // leaves out the blueprint's blocks where the miner or quarrier will dig, so the two never fight.
         var waypoints = new Dictionary<string, (int Dx, int Dy, int Dz)>();
+        var kilnSpots = new List<(int Dx, int Dy, int Dz)>();
+        var gardenSpots = new List<(int Dx, int Dy, int Dz)>();
+        var hiveSpots = new List<(int Dx, int Dy, int Dz)>();
         foreach (var ((x, y, z), b) in blocks)
         {
-            if (IsWaypoint(b)) waypoints[b.Variant["type"] ?? b.Code.Path] = (x - ax, y - ay, z - az);
+            if (!IsWaypoint(b)) continue;
+            if (b.Variant["type"] == "kiln") kilnSpots.Add((x - ax, y - ay, z - az));
+            else if (b.Variant["type"] == "garden") gardenSpots.Add((x - ax, y - ay, z - az));
+            else if (b.Variant["type"] == "beehive") hiveSpots.Add((x - ax, y - ay, z - az));
+            else waypoints[b.Variant["type"] ?? b.Code.Path] = (x - ax, y - ay, z - az);
         }
         var dugOut = DugOut(waypoints);
+        // The ground of the build (0.207.0, Aaron): its "Ground floor marker", else its "Front of build marker", is
+        // BURIED in the build's ground layer, taking the place of one ground block, so the first layer above the
+        // land is one over the marker. Before 0.207.0 the marker was taken to stand on the land, which put every
+        // marked build one block too high (test 4, bug 161). Only level 1 needs the markers: a higher level without
+        // its own takes level 1's height, and a build with none has its ground at the hut block as before.
+        int groundY;
+        if (waypoints.TryGetValue("ground", out var groundMark)) groundY = ay + groundMark.Dy + 1;
+        else if (waypoints.TryGetValue("front", out var frontMark)) groundY = ay + frontMark.Dy + 1;
+        else if (level > 1 && Get(packStyle, type, 1, 0, variant) is { } first) groundY = ay - first.GroundRise;
+        else groundY = ay;
 
         // Items lying on the ground (ground storage) are left out too: an empty one is nothing, and a full one would come free.
         bool IsMeta(Block b) => b.Id == BlockSchematic.FillerBlockId || b.Id == BlockSchematic.PathwayBlockId
@@ -361,6 +394,20 @@ public class BlueprintLibrary
                 if (IsMeta(block)) continue;
                 if (IsWaypoint(block))
                 {
+                    // A Ground floor or Front of build marker buried in the ground layer (0.209.2, Aaron, bug 194): the land
+                    // there is left as it is. The builder dug each one out, which left a trench along the front of the
+                    // Builder's Hut that no settler could cross to the doorway, and upkeep dug it out again when filled in.
+                    if ((block.Variant["type"] ?? block.Code.Path) is "ground" or "front" && dy < groundY) continue;
+                    // A Pit kiln marker (0.209.14): the land there is the potter's to dig, the builder leaves it alone.
+                    if (block.Variant["type"] is "kiln" or "garden") continue;
+                    // A Beehive marker (0.213.31): in the ground it leaves the land alone. Standing above the ground
+                    // (0.213.34, Aaron: "the beehives sit on blocks") the builder puts a soil block there for the hive.
+                    if (block.Variant["type"] == "beehive")
+                    {
+                        if (dy >= groundY && ba.GetBlock(new AssetLocation("game:soil-medium-none")) is { } hiveSoil)
+                            solid.Add(new BuildStep(dx - ax, dy - ay, dz - az, hiveSoil.Id));
+                        continue;
+                    }
                     clear.Add(new BuildStep(dx - ax, dy - ay, dz - az, 0));
                     continue;
                 }
@@ -378,9 +425,9 @@ public class BlueprintLibrary
                 else decor.Add(step);
             }
             else if (dugOut.Contains((dx - ax, dy - ay, dz - az))) continue;
-            else if (dy >= ay || InCellar(dx, dy, dz))
+            else if (dy >= groundY || InCellar(dx, dy, dz))
             {
-                // Empty space at or above the hut's floor is cleared. Below it, only in a cellar or over a sunken
+                // Empty space at or above the build's ground (the hut's floor when it has no marker) is cleared. Below it, only in a cellar or over a sunken
                 // part of the building; elsewhere the ground is left alone.
                 clear.Add(new BuildStep(dx - ax, dy - ay, dz - az, 0));
             }
@@ -388,7 +435,7 @@ public class BlueprintLibrary
 
         // What the building stands on: the lowest solid block of each column, where it is at or below the hut block,
         // except over a mine shaft or a quarry pit.
-        var openColumns = dugOut.Select(d => (d.Item1, d.Item3)).Concat(waypoints.Values.Select(w => (w.Dx, w.Dz))).ToHashSet();
+        var openColumns = dugOut.Select(d => (d.Item1, d.Item3)).Concat(waypoints.Where(w => w.Key is "mine" or "quarry").Select(w => (w.Value.Dx, w.Value.Dz))).ToHashSet();
         var footing = solid
             .Where(s => !openColumns.Contains((s.Dx, s.Dz)))
             .GroupBy(s => (s.Dx, s.Dz))
@@ -399,7 +446,11 @@ public class BlueprintLibrary
 
         // Clear from the top down so nothing is left floating, then walls bottom-up, then torches, doors and the like.
         clear.Reverse();
-        return new Blueprint { Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, Footing = footing };
+        return new Blueprint
+        {
+            Type = type, Level = level, Steps = clear.Concat(solid).Concat(decor).ToList(), Front = front, Waypoints = waypoints, KilnSpots = kilnSpots, GardenSpots = gardenSpots, HiveSpots = hiveSpots, Footing = footing,
+            GroundRise = ay - groundY, HasFrontMarker = waypoints.ContainsKey("front"), HasGroundMarker = waypoints.ContainsKey("ground")
+        };
     }
 
     // ---- Mineshaft pieces ------------------------------------------------------------------
@@ -818,6 +869,25 @@ public class BlueprintLibrary
             var (x, _, z) = at;
             if (facing.Axis == EnumAxis.X) return x <= schematic.SizeX - 1 - x ? BlockFacing.WEST.HorizontalAngleIndex : BlockFacing.EAST.HorizontalAngleIndex;
             return z <= schematic.SizeZ - 1 - z ? BlockFacing.NORTH.HorizontalAngleIndex : BlockFacing.SOUTH.HorizontalAngleIndex;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The side of the build a "Front of build" marker (waypoint-front) is nearest to, as BlockFacing's
+    /// HorizontalAngleIndex; null when the build has none.
+    /// </summary>
+    static int? MarkedFront(BlockSchematic schematic, Dictionary<(int, int, int), Block> blocks)
+    {
+        foreach (var ((x, _, z), block) in blocks)
+        {
+            if (!IsWaypoint(block) || block.Variant["type"] != "front") continue;
+            int west = x, east = schematic.SizeX - 1 - x, north = z, south = schematic.SizeZ - 1 - z;
+            int least = Math.Min(Math.Min(west, east), Math.Min(north, south));
+            if (least == south) return BlockFacing.SOUTH.HorizontalAngleIndex;
+            if (least == north) return BlockFacing.NORTH.HorizontalAngleIndex;
+            if (least == east) return BlockFacing.EAST.HorizontalAngleIndex;
+            return BlockFacing.WEST.HorizontalAngleIndex;
         }
         return null;
     }

@@ -51,6 +51,18 @@ public class CitizenView
     [ProtoMember(30)] public string Weapon = "";
     /// <summary>Colony militia tab: a guard set to fight with a bow or sling.</summary>
     [ProtoMember(32)] public bool GuardRanged;
+    /// <summary>The job the settler really has while the Bailiff has lent it out (0.203.0), else empty; Job is what it does now.</summary>
+    [ProtoMember(40)] public string HomeJob = "";
+    /// <summary>
+    /// Town Hall job panel (0.203.0): for every job skill, the settler's level, its passion (0-2) and the trait that
+    /// rules the skill out ("" for none), as lists side by side. Only for grown colony members.
+    /// </summary>
+    [ProtoMember(41)] public List<string> SkillCodes = new();
+    [ProtoMember(42)] public List<int> SkillLevels = new();
+    [ProtoMember(43)] public List<int> SkillPassions = new();
+    [ProtoMember(44)] public List<string> SkillBlocks = new();
+    /// <summary>Jobs the settler has the job trait for.</summary>
+    [ProtoMember(45)] public List<string> JobTraits = new();
 }
 
 /// <summary>One person in a family list: who, how they are related, and what they do.</summary>
@@ -504,6 +516,18 @@ public class HutSnapshot
     [ProtoMember(133)] public int RemovedMarkerCount;
     /// <summary>A Gatherer's Hut: what its gatherer does (GatherModes); empty for other huts.</summary>
     [ProtoMember(134)] public string GatherMode = "";
+    /// <summary>An Explorer's Hut: land or caves (ExploreModes), and how many caves it knows and has finished; empty for other huts.</summary>
+    [ProtoMember(4920)] public string ExploreMode = "";
+    /// <summary>A Barracks: the Military plan (locust nest sites) and how many guards are free to send.</summary>
+    [ProtoMember(4923)] public bool IsBarracks;
+    [ProtoMember(4924)] public List<NestSiteView> NestSites = new();
+    [ProtoMember(4925)] public int FreeGuards;
+    /// <summary>A Residence with a garden (0.211.0): its plots, and what the family uses it for (GardenUses; empty until chosen).</summary>
+    [ProtoMember(4930)] public int GardenPlots;
+    [ProtoMember(4931)] public string GardenUse = "";
+    [ProtoMember(4932)] public string GardenUse2 = "";
+    [ProtoMember(4921)] public int CavesKnown;
+    [ProtoMember(4922)] public int CavesDone;
     /// <summary>A Gatherer's Hut: its collecting order (ColonyManager.GatherCategories), for the Priorities tab; empty for other huts.</summary>
     [ProtoMember(135)] public List<string> GatherOrder = new();
     /// <summary>A Mineshaft Entrance: the colony's Miner's Huts, those working its mine first.</summary>
@@ -584,6 +608,16 @@ public class HutSnapshot
     /// <summary>The hut's Take auto hires and Take auto residents switches (0.185.0).</summary>
     [ProtoMember(3700)] public bool TakesAutoHires;
     [ProtoMember(3701)] public bool TakesAutoResidents;
+    /// <summary>Huts that burn fuel have a Keep spare fuel switch on their Requests tab (0.202.0).</summary>
+    [ProtoMember(4910)] public bool BurnsFuel;
+    [ProtoMember(4911)] public bool KeepSpareFuel;
+    /// <summary>Fuel per cook (0.213.26): the number in use (0 = this hut has no such setting), the fuel picked ("" = any) and the fuels to pick from.</summary>
+    [ProtoMember(4912)] public int FuelPer;
+    [ProtoMember(4913)] public string FuelKind = "";
+    [ProtoMember(4914)] public List<string> FuelKinds = new();
+    /// <summary>Hive type of an Apiary (0.213.32): the pick ("" = any) and the types to pick from (empty = not an Apiary).</summary>
+    [ProtoMember(4915)] public string HiveType = "";
+    [ProtoMember(4916)] public List<string> HiveTypes = new();
 }
 
 /// <summary>One row of a hut's Requests tab.</summary>
@@ -775,6 +809,10 @@ public class ColonySnapshot
     [ProtoMember(3701)] public bool AutoHousing;
     [ProtoMember(3702)] public bool EnterMessages;
     [ProtoMember(3703)] public bool TellOutsiders;
+    /// <summary>Test settings (0.196.0).</summary>
+    [ProtoMember(4500)] public bool SettlersUnhurt;
+    [ProtoMember(4501)] public bool NoEnemies;
+    [ProtoMember(4502)] public bool AutoReport;
     [ProtoMember(3704)] public string EnterText = "";
     [ProtoMember(3705)] public string LeaveText = "";
     [ProtoMember(3706)] public List<RankView> Ranks = new();
@@ -793,7 +831,13 @@ public class ColonySnapshot
     [ProtoMember(4209)] public int WinterPeople;
     [ProtoMember(4210)] public bool WinterPrep;
     [ProtoMember(4211)] public bool WinterPrepping;
+    [ProtoMember(4212)] public int WinterFoodWorkers;
+    [ProtoMember(4213)] public int WinterFoodDays;
+    [ProtoMember(4214)] public bool WinterHasForester;
+    [ProtoMember(4215)] public int WinterFoodWorkerFeeds;
+    [ProtoMember(4216)] public int WinterFirewoodDays;
     [ProtoMember(61)] public bool SupportAllies;
+    [ProtoMember(62)] public bool MilitiaFightsRaids;
     /// <summary>The Bailiff tab (110-119): the bailiff's name ("" for none) and whether they are on duty (BailiffState), the rules, the ledger and the estate report.</summary>
     [ProtoMember(110)] public string BailiffName = "";
     [ProtoMember(111)] public int BailiffState;
@@ -819,6 +863,29 @@ public class ColonySnapshot
     /// <summary>The Town Hall level taxes and wages start at, and whether the colony has reached it.</summary>
     [ProtoMember(127)] public int EconomyLevel;
     [ProtoMember(128)] public bool EconomyOpen;
+    /// <summary>The Mayor tab (4800-4819, 0.199.0): the mayor (BailiffState for their state), the mode, the plan, the build order.</summary>
+    [ProtoMember(4800)] public string MayorName = "";
+    [ProtoMember(4801)] public int MayorState;
+    [ProtoMember(4802)] public int MayorMode;
+    [ProtoMember(4803)] public bool MayorFreeHuts;
+    /// <summary>What the Mayor wants to build or upgrade ("" for nothing), why, and where.</summary>
+    [ProtoMember(4804)] public string MayorPlan = "";
+    [ProtoMember(4805)] public string MayorPlanReason = "";
+    [ProtoMember(4806)] public string MayorPlanWhere = "";
+    /// <summary>True when the plan was approved and waits for a hut block.</summary>
+    [ProtoMember(4807)] public bool MayorPlanApproved;
+    /// <summary>What the Mayor is waiting on, in words.</summary>
+    [ProtoMember(4808)] public string MayorIdle = "";
+    [ProtoMember(4809)] public List<string> MayorOrder = new();
+    [ProtoMember(4810)] public List<int> MayorOrderFrom = new();
+    [ProtoMember(4811)] public List<string> MayorSkip = new();
+    /// <summary>The plan is a new building (so it can be shown), not an upgrade.</summary>
+    [ProtoMember(4812)] public bool MayorPlanNew;
+    /// <summary>Game days the Bailiff leaves a worker who waits for a delivery at their hut (0.201.0).</summary>
+    [ProtoMember(4813)] public int BailiffWaitDays;
+    /// <summary>Town Hall job panel (0.203.0): each job and the skill it uses ("" for none), side by side.</summary>
+    [ProtoMember(4820)] public List<string> JobSkillJobs = new();
+    [ProtoMember(4821)] public List<string> JobSkillCodes = new();
 }
 
 /// <summary>ColonySnapshot.BailiffState: none, on duty, knocked out, or too unhappy to work.</summary>
@@ -1034,9 +1101,20 @@ public enum ColonyAction
     /// <summary>Lets the worker of the hut with BuildingId mark the spots players took markers off again.</summary>
     MarkRemovedAgain = 123,
     SetGatherMode = 124,
+    /// <summary>An Explorer's Hut: Text is the ExploreModes value (land or caves).</summary>
+    SetExploreMode = 125,
+    /// <summary>Barracks, Military plan: sends guards to a locust nest site; Text is "siteId:guards".</summary>
+    SendNestParty = 126,
+    /// <summary>Barracks, Military plan: calls the party of the nest site with id Text home.</summary>
+    RecallNestParty = 127,
+    /// <summary>A Residence's garden: Text is the GardenUses value for its main use.</summary>
+    SetGardenUse = 128,
+    /// <summary>A Residence's garden: Text is the GardenUses value for its second use, or "none".</summary>
+    SetGardenMix = 129,
     /// <summary>Colony militia switches (officers); Text is "1" or "0".</summary>
     SetSelfDefence = 140,
     SetSupportAllies = 141,
+    SetMilitiaRaids = 142,
     /// <summary>Colony militia tab (officers): the guard with CitizenId fights with a bow or sling ("1") or up close ("0").</summary>
     SetGuardRanged = 3100,
     /// <summary>Town Hall Settings (officers): raids on ("0"), off ("1") or only when sent ("2"), in Text.</summary>
@@ -1094,7 +1172,11 @@ public enum ColonyAction
     /// <summary>Text "on|1", "outsiders|1", "enter|text" or "leave|text".</summary>
     SetEnterMessages = 3704,
     /// <summary>Winter (0.190.0): settlers get ready in autumn by themselves, "1" or "0"; officers.</summary>
-    SetWinterPrep = 4200
+    SetWinterPrep = 4200,
+    /// <summary>Test settings (0.196.0), officers: Text "unhurt|1" or "enemies|1" (0 turns off).</summary>
+    SetTestSafety = 4500,
+    /// <summary>The Mayor tab (0.199.0), officers: Text as ColonyManager.MayorAction, or "show" / "hide" for the plan's outline.</summary>
+    MayorAction = 4800
 }
 
 /// <summary>One kind a Market sells, for its For sale tab.</summary>
@@ -1192,6 +1274,19 @@ public class PlacementSnapshot
 }
 
 /// <summary>A change requested from the Town Hall window. The server checks permissions before applying it.</summary>
+/// <summary>A locust nest site on the Barracks' Military plan.</summary>
+[ProtoContract]
+public class NestSiteView
+{
+    [ProtoMember(1)] public int SiteId;
+    [ProtoMember(2)] public int X;
+    [ProtoMember(3)] public int Y;
+    [ProtoMember(4)] public int Z;
+    [ProtoMember(5)] public int Nests;
+    [ProtoMember(6)] public int State;
+    [ProtoMember(7)] public int Party;
+}
+
 [ProtoContract]
 public class ColonyActionPacket
 {

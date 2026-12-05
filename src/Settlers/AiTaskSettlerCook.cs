@@ -22,7 +22,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerCook : AiTaskSettlerWorker
 {
-    enum Work { Load, LoadMeal, Fuel, Empty, Shelve, OvenLoad, OvenFuel, OvenEmpty, Wash, Brew, Serve, Ladle, Clear, Water, Station, ClayFuel, ClayCold }
+    enum Work { Load, LoadMeal, Fuel, Empty, Shelve, OvenLoad, OvenFuel, OvenEmpty, Wash, Brew, Press, Rack, Pour, Serve, Ladle, Clear, Water, Station, ClayFuel, ClayCold, TakeFat }
 
     Work work;
     ColonyManager.KitchenKind? kind;
@@ -50,18 +50,34 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     /// into, and rotten crocks and pots it takes to wash.
     /// </summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
-        ColonyManager.IsFirewood(stack) || ColonyManager.IsCleanPot(stack) || meal?.Uses(stack) == true || bake?.Uses(stack) == true
+        (ColonyManager.IsFirewood(stack) || fuel(stack)) || ColonyManager.IsCleanPot(stack) || meal?.Uses(stack) == true || bake?.Uses(stack) == true
         || manager!.IsEmptyCrock(stack) || manager.IsRottenMeal(stack)
+        // Rendered fat, to seal crocks with (ColonyManager.Fat.cs), and raw fat on its way to the pot.
+        || ColonyManager.IsRenderedFat(stack) || rendering && ColonyManager.IsRawFat(stack)
+        || candleFetch && (ColonyManager.IsBeeswax(stack) || ColonyManager.IsFlaxFibers(stack))
         // Juice or honey and what goes with it, for the brewing barrels (ColonyManager.Brewing.cs).
         || brewing && (manager.HoldsBrewLiquid(stack) || manager.IsBrewSolid(stack))
+        // Fruit for the press, the juice from it and a barrel for the rack (ColonyManager.Juice.cs).
+        || juicing && (manager.IsLooseBrewLiquid(stack) || manager.IsJuiceable(stack) || ColonyManager.IsEmptyBarrel(stack))
+        // Honeycomb for the press and a bucket for its honey, while the colony is short of beeswax (ColonyManager.Beeswax.cs).
+        || waxing && (ColonyManager.IsHoneycomb(stack) || ColonyManager.IsBucket(stack))
         // Bowls to set out on the tables at meal times, and a bucket of water for the meal (ColonyManager.Serving.cs).
         || ColonyManager.IsBowl(stack) && (manager.IsFilledBowl(stack) || manager.MealTimeNow() >= 0)
         || meal?.Water > 0 && ColonyManager.IsWaterVessel(stack)
         // What a food station recipe takes (ColonyManager.FoodStations.cs).
         || stationRecipe != null && (stationRecipe.IsInput(stack) || stationRecipe.Water > 0 && ColonyManager.IsWaterVessel(stack));
 
+    /// <summary>Whether the cook is fetching or loading raw fat to render, so it keeps the fat it carries.</summary>
+    bool rendering;
+    bool candleFetch;
+
     /// <summary>Whether the cook is brewing now, so it keeps what it fetched for the barrels.</summary>
     bool brewing;
+    /// <summary>Whether the cook is pressing fruit or carrying juice now, so it keeps the fruit, the juice and a barrel for the rack.</summary>
+    bool juicing;
+    bool waxing;
+    /// <summary>What this cook burns under her pots: firewood, or the fuel the hut is set to (Fuel per cook, 0.213.26).</summary>
+    System.Func<ItemStack, bool> fuel = ColonyManager.IsFirewood;
 
     protected override string WorkAnimation(ItemSlot? hand) => "interactstatic";
 
@@ -82,6 +98,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         // Pot meals go into crocks: they keep there and the pot is free for the next meal (ColonyManager.Crocks.cs).
         crockAtHand = m.CrockAtHand(colony, hut, citizen);
         if (m.FillCrocks(colony, citizen) > 0) SetStatus("filling-crocks");
+        // A full crock gets a seal of rendered fat when the cook has some: the meal keeps far longer.
+        m.SealCrocks(colony, citizen);
         if (PlanServe(colony, citizen, hut)) return true;
         if (PlanCrocks(colony, citizen, hut)) return true;
         // Food fetched to keep cool goes down to the cool chest it was fetched for.
@@ -127,9 +145,13 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
+        fuel = m.CookFuel(hut);
         m.UpgradeKitchenList(colony, hut);
         // Ingredients on the kitchen shelves (a vegetable basket, an egg shelf) are used as well as the hut storage.
         storage = storage.Concat(m.KitchenShelves(colony, hut)).ToList();
+        // Firewood is asked for ahead, with the food, not only once a meal is ready for the fire (0.208.2).
+        if (m.PackCount(citizen, fuel) == 0 && !storage.Any(c => c.Inventory.Any(s => !s.Empty && fuel(s.Itemstack))))
+            m.EnsureCookRequest(colony, hut, m.FuelRequestCode(hut, "game:firewood"), m.FuelPer(hut, m.Config.CookFirewood) * 4);
         // The oven first: baked bread burns if it is left in too long.
         if (PlanOven(colony, citizen, hut, storage) is { } baking) return baking;
         // Expanded Foods: dough at the mixing bowl, boiled food at the saucepan, as the Crafting recipes tab asks.
@@ -139,6 +161,13 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         {
             if (m.CookOven(colony, hut) == null) SetStatus("no-firepit");
             return false;
+        }
+
+        // Rendered fat is done: the game leaves it in the pot, in the fire pit's input slot.
+        if (m.RenderedWaiting(pit))
+        {
+            if (m.PackFull(citizen)) return false;
+            return Go(Work.TakeFat, pit, "firepit-emptying");
         }
 
         // Cooked food waiting in the fire pit comes out first.
@@ -161,11 +190,58 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             {
                 // While it cooks, food goes down to the cellar.
                 if (CoolFood(colony, citizen, hut)) return true;
+                // 0.214.0 (test 5): rotten crocks are washed while the pot cooks too. Before, washing came last, so a
+                // kitchen that always had a meal on the fire left rotten crocks in the cellar for days.
+                if (PlanWash(colony, citizen, hut, storage)) return true;
+                // 0.213.26 (Aaron): with every pot on the fire she presses fruit and sees to the barrels instead of
+                // standing by. Before, juice came last, and a kitchen that always has a meal to cook never got to it.
+                if (PlanWax(colony, citizen, hut) || PlanJuice(colony, citizen, hut)) return true;
                 SetStatus("cooking");
                 return false;
             }
-            if (!pit.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0) return Go(Work.Fuel, pit, "firepit-lighting");
+            if (!pit.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0) return Go(Work.Fuel, pit, "firepit-lighting");
             return FetchFirewood(colony, hut, storage);
+        }
+
+        // Raw fat first: it rots in a few days, and rendered fat never does (ColonyManager.Fat.cs).
+        rendering = false;
+        if (m.RenderedFatStock(colony, hut, citizen) < m.Config.CookRenderedFatKeep)
+        {
+            if (m.RenderPlan(colony, hut, citizen, storage) is { } render)
+            {
+                rendering = true;
+                meal = render;
+                if (PlanMeal(colony, citizen, hut, storage, pit, render) is { } renders) return renders;
+                rendering = false;
+            }
+            else if (!m.PackFull(citizen) && m.RawFatToFetch(colony) is { } fatChest && !IsUnreachable(fatChest))
+            {
+                rendering = true;
+                SetStatus("fetching-food");
+                return FetchSupplies(fatChest, ColonyManager.IsRawFat, 24);
+            }
+        }
+
+        // Candles (0.210.2): a pot of beeswax and flax fibres, while the colony has fewer than CookCandleKeep.
+        candleFetch = false;
+        int candlesShort = m.Config.CookCandleKeep - m.CandleStock(colony, hut, citizen);
+        // Hives first, then candles (0.214.0, Aaron): while a beeswax soak for the Langstroth hives waits, the wax is left for it.
+        if (candlesShort > 0 && !m.BeeswaxForHives(colony))
+        {
+            if (m.CandlePlan(colony, hut, citizen, storage, candlesShort) is { } candles)
+            {
+                candleFetch = true;
+                meal = candles;
+                if (PlanMeal(colony, citizen, hut, storage, pit, candles) is { } candlePot) return candlePot;
+                candleFetch = false;
+            }
+            else if (!m.PackFull(citizen) && m.CandleStuffToFetch(colony, hut, citizen, storage) is { } stuff && !IsUnreachable(stuff.Pos))
+            {
+                candleFetch = true;
+                SetStatus("fetching-food");
+                ItemMatch want = s => stuff.Match(s);
+                return FetchSupplies(stuff.Pos, want, System.Math.Min(12, candlesShort * 3));
+            }
         }
 
         // Pot meals first: they feed more for the same food.
@@ -181,7 +257,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             if (pack.Any(wanted.IsRaw))
             {
                 kind = wanted;
-                if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0) return Go(Work.Load, pit, "cooking");
+                if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0) return Go(Work.Load, pit, "cooking");
                 return FetchFirewood(colony, hut, storage);
             }
             var chest = m.SoonestToSpoil(storage, wanted.IsRaw);
@@ -200,6 +276,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
 
         if (CoolFood(colony, citizen, hut)) return true;
         if (PlanWash(colony, citizen, hut, storage)) return true;
+        if (PlanWax(colony, citizen, hut)) return true;
+        if (PlanJuice(colony, citizen, hut)) return true;
         if (PlanBrew(colony, citizen, hut)) return true;
         SetStatus(wantedFood.Count > 0 ? "needs-raw-food" : "kitchen-stocked");
         return false;
@@ -301,18 +379,33 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     /// A crock or pot of rotten food in the kitchen is taken to water and washed out, as a player does by dropping
     /// it in water. False when there is none, or no water within WashWaterRadius.
     /// </summary>
+    long nextRottenLookMs;
+
     bool PlanWash(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
         bool carries = m.PackItems(citizen).Any(s => m.IsRottenMeal(s, update: true));
-        var chest = carries || m.PackFull(citizen) ? null : storage.FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack)));
+        var chest = carries || m.PackFull(citizen) ? null : storage.FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack, update: true)));
+        // Rotten bowls, crocks and pots in the Warehouse, the Tavern and the other huts too (0.211.0, Aaron), looked for twice a minute.
+        if (!carries && chest == null && !m.PackFull(citizen) && entity.World.ElapsedMilliseconds >= nextRottenLookMs)
+        {
+            nextRottenLookMs = entity.World.ElapsedMilliseconds + 30_000;
+            chest = colony.Buildings.Where(b => b.BuildingId != hut.BuildingId && b.Level > 0 && !ColonyManager.IsHome(b.Type))
+                .SelectMany(b => m.HutStorage(colony, b)).Concat(m.WarehouseContainers(colony))
+                .FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && m.IsRottenMeal(s.Itemstack, update: true)));
+        }
         if (!carries && chest == null) return false;
-        var water = m.WashWater(colony, hut.HutPos);
-        if (water == null || IsUnreachable(water)) return false;
         if (!carries)
         {
             SetStatus("fetching-rotten");
             return FetchSupplies(chest!.Pos, s => m.IsRottenMeal(s), 1);
+        }
+        var water = m.WashWater(colony, hut.HutPos);
+        if (water == null || IsUnreachable(water))
+        {
+            // No water near (0.211.0): scraped out on the spot instead, so rotten food never stays for good.
+            m.WashCarried(colony, citizen, entity.Pos.XYZ);
+            return false;
         }
         work = Work.Wash;
         SetStatus("washing");
@@ -393,7 +486,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             return false;
         }
 
-        if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0) return Go(Work.LoadMeal, pit, "cooking-meal");
+        if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0) return Go(Work.LoadMeal, pit, "cooking-meal");
         return FetchFirewood(colony, hut, storage);
     }
 
@@ -426,7 +519,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         if (oven.Tops.Any(m.OvenIsBaking))
         {
             if (oven.Fire.IsBurning || IsUnreachable(oven.Fire.Pos)) return null;
-            if (!oven.Fire.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0)
+            if (!oven.Fire.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0)
             {
                 work = Work.OvenFuel;
                 SetStatus("oven-lighting");
@@ -454,7 +547,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             return null;
         }
         // Firewood comes along, so the cook can light the oven straight after loading it.
-        if (!oven.Fire.IsBurning && oven.Fire.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsFirewood) == 0) return FetchFirewood(colony, hut, storage);
+        if (!oven.Fire.IsBurning && oven.Fire.fuelSlot.Empty && m.PackCount(citizen, fuel) == 0) return FetchFirewood(colony, hut, storage);
         var free = tops.FirstOrDefault(t => plan.Kind.IsPie ? t.Inventory.All(s => s.Empty) : t.Inventory.Any(s => s.Empty));
         if (free == null) return null;
         work = Work.OvenLoad;
@@ -590,13 +683,13 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     bool FetchFirewood(Colony colony, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
-        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsFirewood(s.Itemstack)));
+        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && fuel(s.Itemstack)));
         if (chest != null)
         {
             SetStatus("fetching-firewood");
-            return FetchSupplies(chest.Pos, ColonyManager.IsFirewood, m.Config.CookFirewood * 2);
+            return FetchSupplies(chest.Pos, fuel, System.Math.Max(m.Config.CookFirewood * 2, m.FuelPer(hut, m.Config.CookMealFirewood)));
         }
-        m.EnsureCookRequest(colony, hut, "game:firewood", m.Config.CookFirewood * 4);
+        m.EnsureCookRequest(colony, hut, m.FuelRequestCode(hut, "game:firewood"), m.FuelPer(hut, m.Config.CookFirewood) * 4);
         SetStatus("needs-firewood");
         return false;
     }
@@ -663,9 +756,147 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         return false;
     }
 
+    /// <summary>
+    /// Beeswax (ColonyManager.Beeswax.cs, 0.214.1; Aaron: "press if there is one"): while the colony is short of wax and
+    /// the kitchen has a fruit press, the cook presses honeycomb there. The honey goes into a bucket it carries (or the
+    /// racks and barrels when mead is brewed from it); with no bucket it fetches one, else asks for one.
+    /// </summary>
+    bool PlanWax(Colony colony, CitizenRecord citizen, Building hut)
+    {
+        var m = manager!;
+        waxing = false;
+        if (!m.Config.CookPresses || m.BeeswaxWanted(colony) <= 0) return false;
+        if (m.FruitPressOf(hut) is not { } press || IsUnreachable(press.Pos)) return false;
+        if (m.HoneycombKind() is not { Return: not null } kind) return false;
+        var pack = m.PackItems(citizen);
+        bool hasComb = pack.Any(ColonyManager.IsHoneycomb);
+        if (!hasComb && m.HoneycombChest(colony, hut, IsUnreachable) == null) return false;
+        waxing = true;
+        workRange = 2.5f;
+        float room = pack.Sum(s => ColonyManager.BucketRoom(s, kind.Liquid)) + (kind.Brew ? m.JuiceRoom(colony, hut, kind.Liquid) : 0);
+        if (room < kind.LitresPerItem - 0.001f)
+        {
+            if (!m.PackFull(citizen) && m.BucketChest(colony, hut, kind.Liquid, IsUnreachable) is { } bucketChest)
+            {
+                SetStatus("wax-bucket");
+                return FetchSupplies(bucketChest.Pos, s => ColonyManager.BucketRoom(s, kind.Liquid) >= 0.2f, 1);
+            }
+            m.EnsureCookRequest(colony, hut, "game:woodbucket", 1);
+            waxing = false;
+            return false;
+        }
+        if (hasComb)
+        {
+            work = Work.Press;
+            SetStatus("wax-pressing");
+            return GoWork(press.Pos);
+        }
+        if (!m.PackFull(citizen) && m.HoneycombChest(colony, hut, IsUnreachable) is { } chest)
+        {
+            SetStatus("wax-fetching");
+            return FetchSupplies(chest.Pos, ColonyManager.IsHoneycomb, System.Math.Max(1, System.Math.Min(m.Config.CookWaxPressBatch, m.BeeswaxWanted(colony))));
+        }
+        waxing = false;
+        return false;
+    }
+
+    /// <summary>
+    /// Juice and cider (ColonyManager.Juice.cs), when the kitchen has nothing else to do: a cup for unhappy settlers,
+    /// a barrel for an empty rack, juice it carries into a rack or barrel, fruit it carries to the press, else it
+    /// fetches fruit while a rack or barrel has room.
+    /// </summary>
+    bool PlanJuice(Colony colony, CitizenRecord citizen, Building hut)
+    {
+        var m = manager!;
+        juicing = false;
+        if (!m.Config.CookPresses) return false;
+        workRange = 2.5f;
+        if (m.SettlersWantingDrink(colony).Count > 0 && m.DrinkSource(hut, IsUnreachable) is { } source)
+        {
+            work = Work.Pour;
+            SetStatus("pouring-drinks");
+            return GoWork(source.Pos);
+        }
+        var racks = m.BarrelRacks(hut).Where(r => !IsUnreachable(r.Pos)).ToList();
+        var barrels = m.JuiceBarrels(colony, hut).Where(b => !IsUnreachable(b.Pos)).ToList();
+        if (racks.Count == 0 && barrels.Count == 0) return false;
+        var pack = m.PackItems(citizen);
+        juicing = true;
+
+        // A rack with no barrel in it.
+        if (racks.FirstOrDefault(r => r.Inventory[0].Empty) is { } bare)
+        {
+            if (pack.Any(ColonyManager.IsEmptyBarrel))
+            {
+                work = Work.Rack;
+                SetStatus("juice-barrel");
+                return GoWork(bare.Pos);
+            }
+            if (!m.PackFull(citizen) && m.BrewSupplyChest(colony, hut, ColonyManager.IsEmptyBarrel, IsUnreachable) is { } barrelChest)
+            {
+                SetStatus("juice-barrel");
+                return FetchSupplies(barrelChest.Pos, ColonyManager.IsEmptyBarrel, 1);
+            }
+            m.EnsureCookRequest(colony, hut, "game:barrel", 1);
+        }
+        // Carrying juice: into a rack or a barrel.
+        foreach (var juice in pack.Where(m.IsLooseBrewLiquid))
+        {
+            if (racks.FirstOrDefault(r => m.RackRoom(r, juice) > 0.01f) is { } rack)
+            {
+                work = Work.Rack;
+                SetStatus("juice-pouring");
+                return GoWork(rack.Pos);
+            }
+            if (m.BarrelForLiquid(barrels, juice) is { } barrel)
+            {
+                work = Work.Brew;
+                SetStatus("juice-pouring");
+                return GoWork(barrel.Pos);
+            }
+        }
+        // Fruit to the press, while its juice has somewhere to go.
+        if (m.FruitPressOf(hut) is { } press && !IsUnreachable(press.Pos))
+        {
+            ItemMatch pressable = s => m.JuiceOf(s) is { Brew: true } kind && m.JuiceRoom(colony, hut, kind.Liquid) >= 1f;
+            if (pack.Any(s => pressable(s)))
+            {
+                work = Work.Press;
+                SetStatus("pressing");
+                return GoWork(press.Pos);
+            }
+            if (!m.PackFull(citizen) && m.MayPressFruit(colony) && m.BrewSupplyChest(colony, hut, pressable, IsUnreachable) is { } fruitChest)
+            {
+                SetStatus("press-fetching");
+                return FetchSupplies(fruitChest.Pos, pressable, System.Math.Max(1, m.Config.CookPressBatch));
+            }
+        }
+        // Juice put down in a chest (the cook was called away): fetch it again.
+        ItemMatch loose = s => m.IsLooseBrewLiquid(s) && (racks.Any(r => m.RackRoom(r, s) > 0.01f) || m.BarrelForLiquid(barrels, s) != null);
+        if (!m.PackFull(citizen) && m.BrewSupplyChest(colony, hut, loose, IsUnreachable) is { } juiceChest)
+        {
+            SetStatus("juice-pouring");
+            return FetchSupplies(juiceChest.Pos, loose, 10000);
+        }
+        juicing = false;
+        return false;
+    }
+
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
     {
         var m = manager!;
+        switch (work)
+        {
+            case Work.Press:
+                if (m.PressFruit(colony, citizen, hut, target) <= 0) MarkUnreachable(target);
+                return;
+            case Work.Rack:
+                if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityContainer rack || !m.TendRack(colony, citizen, hut, rack)) MarkUnreachable(target);
+                return;
+            case Work.Pour:
+                if (entity.World.BlockAccessor.GetBlockEntity(target) is not { } drinks || m.PourDrinks(colony, citizen, hut, drinks) == 0) MarkUnreachable(target);
+                return;
+        }
         switch (work)
         {
             case Work.Serve:
@@ -745,6 +976,9 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
                 break;
             case Work.Empty:
                 m.EmptyFirepit(colony, citizen, pit);
+                break;
+            case Work.TakeFat:
+                m.TakeRendered(colony, citizen, pit);
                 break;
         }
     }

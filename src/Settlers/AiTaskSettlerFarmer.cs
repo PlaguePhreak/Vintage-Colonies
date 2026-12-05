@@ -33,6 +33,8 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
     /// <summary>Soil better than this grade is kept for laying on the fields; -1 when no bare spot needs it.</summary>
     int keepSoilAbove = -1;
     long pestId;
+    /// <summary>True while walking to plant a berry cutting (0.209.17).</summary>
+    bool plantingBush;
     long chaseStartMs;
     readonly Dictionary<long, long> letGo = new();
 
@@ -57,7 +59,11 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         FieldWork.Refill => stack != null && ColonyManager.IsWateringCan(stack),
         _ => base.WantsInHand(stack)
     };
-    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsWateringCan(stack) || ColonyManager.IsFertilizer(stack)
+    /// <summary>A crop she went to get to cut into seeds (0.210.0); kept until it is cut.</summary>
+    ItemMatch? seedCrop;
+
+    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsWateringCan(stack) || ColonyManager.IsFertilizer(stack) || manager!.IsCutting(stack)
+        || seedCrop?.Invoke(stack) == true
         || (keepSoilAbove >= 0 && manager!.SoilRank(stack) > keepSoilAbove);
 
     protected override string WorkAnimation(ItemSlot? hand) => work switch
@@ -128,6 +134,7 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
+        plantingBush = false;
         if (PlanChase(colony, citizen, hut)) return true;
 
         // Pick up a watering can and fertilizer from the hut once; the farmer keeps them.
@@ -141,6 +148,9 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         }
 
         var fields = m.FieldsFor(colony, citizen, hut);
+        // 0.210.0: crops in the pack become seeds while she is short of that seed.
+        m.CutSeeds(colony, hut, citizen);
+        seedCrop = null;
         var (hasCan, water) = m.FireWater(citizen, Hand);
         var here = entity.Pos.XYZ;
         (FieldWork Work, FieldRecord? Field, BlockPos Pos)? best = null;
@@ -185,13 +195,16 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
                 if (w == FieldWork.Sow && why != null)
                 {
                     noSowing ??= why;
-                    continue;
+                    if (!m.BareAndDry(ground)) continue;
+                    w = FieldWork.Water;
                 }
-                if (w == FieldWork.Sow && !hasSeed)
+                else if (w == FieldWork.Sow && !hasSeed)
                 {
                     shortOfSeeds ??= f;
                     shortAt ??= ground;
-                    continue;
+                    // Bare farmland with no seeds for it yet is kept wet (0.210.0, Aaron).
+                    if (!m.BareAndDry(ground)) continue;
+                    w = FieldWork.Water;
                 }
                 if (w == FieldWork.Water)
                 {
@@ -228,13 +241,28 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         {
             var match = m.SowableNow(shortAt!, m.SeedMatcher(shortOfSeeds));
             if (Supplies(storage, match) is { } chest) return FetchSupplies(chest, match, m.SeedReserve(Job));
+            // 0.210.0 (Aaron): no seeds anywhere near: cut a crop into seeds. From the hut first, then the Warehouse.
+            if (m.Config.FarmerSeedsPerCrop > 0 && !m.PackFull(citizen))
+            {
+                var crop = m.CropForSeed(match);
+                seedCrop = crop;
+                if (Supplies(storage, crop) is { } cropChest) return FetchSupplies(cropChest, crop, 2);
+                if (m.SeedCropToFetch(colony, match) is { } far && !IsUnreachable(far))
+                {
+                    SetStatus("farmer-fetching-crop");
+                    return FetchSupplies(far, crop, 2);
+                }
+            }
             m.EnsureSeedRequest(colony, hut, shortOfSeeds, shortAt);
         }
 
         // The watering can is empty and crops are dry: fill it at the nearest water first.
-        if (thirsty && (best == null || best.Value.Work > FieldWork.Water) && m.FindWater(colony, hut) is { } waterPos && !IsUnreachable(waterPos))
+        bool noWater = false;
+        if (thirsty && (best == null || best.Value.Work > FieldWork.Water))
         {
-            best = (FieldWork.Refill, null, waterPos);
+            if (m.FindWater(colony, hut) is { } waterPos && !IsUnreachable(waterPos)) best = (FieldWork.Refill, null, waterPos);
+            // Dry crops and nowhere to fill the can: say so (0.202.0).
+            else noWater = true;
         }
 
         if (best == null && farFruit.Count > 0)
@@ -242,16 +270,35 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
             best = (FieldWork.Pick, null, farFruit.OrderBy(p => p.DistanceSqTo(here.X, here.Y, here.Z)).First());
         }
 
+        // Nothing to do on the fields: plant berry cuttings the Gatherer brought, along the field edges or by the hut.
+        if (best == null && PlanBush(colony, citizen, hut, storage, fields)) return true;
+
         if (best == null)
         {
-            SetStatus(fields.Count == 0 ? "no-fields" : shortOfSeeds != null ? "needs-seeds" : noSowing != null ? "no-sowing-" + noSowing : "growing");
+            SetStatus(fields.Count == 0 ? "no-fields" : noWater ? "farmer-no-water" : shortOfSeeds != null ? "needs-seeds" : noSowing != null ? "no-sowing-" + noSowing : "growing");
             return false;
         }
         work = best.Value.Work;
         field = best.Value.Field;
         workRange = work is FieldWork.Pick or FieldWork.Refill ? FruitReach : FieldReach;
-        SetStatus(work == FieldWork.Pick ? "picking" : "farming");
+        SetStatus(work == FieldWork.Pick ? "picking" : noWater ? "farmer-no-water" : "farming");
         return GoWork(best.Value.Pos);
+    }
+
+    bool PlanBush(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, IEnumerable<FieldRecord> fields)
+    {
+        var m = manager!;
+        bool carries = m.PackCount(citizen, m.IsCutting) > 0;
+        var chest = carries ? null : Supplies(storage, m.IsCutting) ?? m.CuttingsToFetch(colony);
+        if (!carries && (chest == null || IsUnreachable(chest))) return false;
+        if (m.FarmerBushSpot(colony, hut, fields, IsUnreachable) is not { } spot) return false;
+        if (!carries) return FetchSupplies(chest!, m.IsCutting, 4);
+        plantingBush = true;
+        work = FieldWork.None;
+        field = null;
+        workRange = 2.5f;
+        SetStatus("planting-berries");
+        return GoWork(spot);
     }
 
     static BlockPos? Supplies(List<BlockEntityContainer> storage, ItemMatch match) =>
@@ -260,6 +307,12 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
     {
         var m = manager!;
+        if (plantingBush)
+        {
+            plantingBush = false;
+            if (!m.PlantCutting(colony, hut, citizen, target)) MarkUnreachable(target);
+            return;
+        }
         switch (work)
         {
             case FieldWork.Chase:
@@ -296,6 +349,13 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
                 m.Weed(colony, hut, citizen, target);
                 break;
             case FieldWork.Water:
+                {
+                    // 0.209.7: the number the farmer went by, for the report.
+                    var soil = entity.World.BlockAccessor.GetBlockEntity(target) as Vintagestory.GameContent.BlockEntityFarmland
+                        ?? entity.World.BlockAccessor.GetBlockEntity(target.DownCopy()) as Vintagestory.GameContent.BlockEntityFarmland;
+                    m.Tally(citizen, "spots watered");
+                    m.Diary(citizen, $"watered soil at moisture {soil?.MoistureLevel ?? -1:0.0} (waters below {m.Config.FarmerWaterBelow:0.00})");
+                }
                 m.Water(colony, citizen, target, Hand);
                 break;
             case FieldWork.Sow:
@@ -310,5 +370,5 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         }
     }
 
-    protected override string DescribeWork() => Lang.Get("createacolony:activity-farmer-" + work.ToString().ToLowerInvariant());
+    protected override string DescribeWork() => plantingBush ? Lang.Get("createacolony:activity-gatherer-plant") : Lang.Get("createacolony:activity-farmer-" + work.ToString().ToLowerInvariant());
 }

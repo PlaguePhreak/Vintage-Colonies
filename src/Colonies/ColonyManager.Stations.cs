@@ -38,10 +38,16 @@ public partial class ColonyManager
     {
         if (!StationHosts.TryGetValue(stationType, out var hostTypes)) return null;
         // A Warehouse with no building of its own: anywhere its storage counts (WarehouseRadius).
-        if (hostTypes.Contains(BuildingTypes.Warehouse) && colony.WarehousePos is { } w && GetBuilding(colony, w) is { Removing: false } warehouse
-            && System.Math.Abs(pos.X - w.X) <= WarehouseRadius && System.Math.Abs(pos.Z - w.Z) <= WarehouseRadius && System.Math.Abs(pos.Y - w.Y) <= WarehouseHeight)
+        if (hostTypes.Contains(BuildingTypes.Warehouse))
         {
-            return warehouse;
+            foreach (var w in WarehouseSpots(colony))
+            {
+                if (GetBuilding(colony, w) is { Removing: false } warehouse
+                    && System.Math.Abs(pos.X - w.X) <= WarehouseRadius && System.Math.Abs(pos.Z - w.Z) <= WarehouseRadius && System.Math.Abs(pos.Y - w.Y) <= WarehouseHeight)
+                {
+                    return warehouse;
+                }
+            }
         }
         return colony.Buildings
             .Where(b => !b.IsStation && !b.Removing && hostTypes.Contains(b.Type))

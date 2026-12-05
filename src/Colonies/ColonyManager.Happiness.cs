@@ -27,6 +27,9 @@ public partial class ColonyManager
         ["meal"] = (4, 12),
         ["skillup"] = (3, 24),
         ["raidwon"] = (5, 48),
+        // Locust nests (ColonyManager.Nests.cs): a site cleared, a party beaten.
+        ["nestcleared"] = (6, 72),
+        ["nestfailed"] = (-5, 48),
         ["parent"] = (12, 72),
         ["knockedout"] = (-12, 48),
         ["death"] = (-6, 72),
@@ -38,6 +41,8 @@ public partial class ColonyManager
         ["requestdone"] = (3, 48),
         // A meal served at a Cook's Hut table (ColonyManager.Serving.cs).
         ["ateattable"] = (2, 24),
+        // A cup of cider from the cook for a settler in low spirits (ColonyManager.Juice.cs).
+        ["cookdrink"] = (6, 24),
         ["childatschool"] = (2, 24),
         ["childbored"] = (-2, 24),
         ["newhome"] = (8, 48),
@@ -154,6 +159,7 @@ public partial class ColonyManager
         if (c.HomeBedPos == null) Standing("nobed", -10);
         else if (ResidenceAt(colony, c.HomeBedPos) is { } home)
         {
+            if (home.GardenReady && Config.HomeGardens) Standing("garden", Config.GardenMood);
             if (home.Type == BuildingTypes.BoardingHouse) Standing("boarding", BoardingMood(home));
             else Standing("bed", 3 + Math.Max(0, home.Level - 1));
         }
@@ -198,6 +204,7 @@ public partial class ColonyManager
         if (hours < 0.1) return;
         colony.LastMoodTotalHours = nowHours;
         WearClothes(colony, hours);
+        TickCold(colony, hours);
         CheckDanger(colony);
 
         foreach (var c in colony.Citizens)
@@ -210,7 +217,9 @@ public partial class ColonyManager
             float step = (float)(Math.Max(0, Config.HappinessPerHour) * hours);
             c.Happiness = mood < target ? Math.Min(target, mood + step) : Math.Max(target, mood - step);
 
-            if (c.Happiness <= Config.HappinessBreakAt && c.BreakdownUntilTotalDays <= now)
+            // No strikes in a colony's first days (Aaron, 0.203.0): a builder stopped work on day 2 after seeing a death.
+            bool settlingIn = now - colony.FoundedTotalDays < Config.NoBreakdownFirstDays;
+            if (!settlingIn && c.Happiness <= Config.HappinessBreakAt && c.BreakdownUntilTotalDays <= now)
             {
                 double min = Math.Max(0, Config.HappinessBreakHoursMin);
                 double max = Math.Max(min, Config.HappinessBreakHoursMax);

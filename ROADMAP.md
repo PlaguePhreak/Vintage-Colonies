@@ -102,10 +102,95 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Research tree: a Research tree button on the Archive opens the research as a full-screen map like the quest book (tiers left to right, a row per branch, lines between them), with Start, Pause and Resume; the quest book's Research chapter uses the same layout and now has a quest for all 32 pieces (0.189.0, not tested yet)
 - Winter readiness: a Winter tab on the Town Hall counts food, firewood and warm clothes against the coming winter with a plain verdict for each, warns 30 and 10 days before the first frost when something is short, and settlers get ready in autumn (foresters keep more firewood, tailors make warm clothes first, cooks save food that keeps), with a switch to turn that off (0.190.0, not tested yet). Home fires: homes with a fire pit get firewood in the cold months, the people living there light it in the evening, and nobody inside is cold; farmers with nothing to grow in winter help the couriers (0.191.0, not tested yet)
 - School: a Teacher gives the colony's children a lesson each morning (6, 12 or 20 children by level), children follow a parent at a safe job in the afternoon, and schooled children grow up with 2 to 4 extra skill levels (0.193.0, placeholder model, not tested yet)
+- The Mayor and a self-building settlement: the Mayor picks, places and staffs huts; Front of build and Ground floor markers in builds (0.199.0 and 0.201.0, not tested yet)
+- Fixes after the overnight settlement test (fix plan of 25 Nov 2026, 0.200.0 to 0.203.0, not tested yet): settlers give up on places they can't reach and say why, couriers return loads they can't deliver, whole hut storage for deliveries, builds lined up by the Ground floor marker, starting flint tools, the Mayor's start order, hut chain and materials check, the Bailiff waits 3 days for deliveries, Potter fuel in one go with spare fuel and kiln covers, the Primitive Craftsman makes reed baskets, reed chests, crude doors and torches, settlers keep baskets, skinning without a home, every job works while players are away, a job panel in the Town Hall, and reasons after "Taking a break"
+- Fixes after the second overnight test (fix plan of 26 Nov 2026, 0.205.0, not tested yet): the Mayor puts food first by days of food left and one home per family, maker huts before the buildings that need them, huts working from their hut block at level 0, boards and anything nobody makes left to fill in later, the Potter, Craftsman and Stonemason make mudbrick, daub, wattle, cobblestone and the forge, hunters and foresters go further out, berry gardens, herders catch wild animals, the copper tool chain at level 0 (tool molds, cast pickaxe, hammer and anvil, a smithed saw), far-out settlers brought home, and Aaron's 9 builds with markers
+- Fixes after the third test (fix plan of 2 Dec 2026, 0.206.0, not tested yet): couriers and workers stand beside hut blocks, tools on the tool bar are seen, auto hiring and housing on in a new colony, the Mayor staffs huts that can start now, one build per builder, a Courier's Station at 4 settlers, a plain Warehouse with chests, packed dirt from the Craftsman, no more deposit loops, settlers reach food and beds, tools before wattle, flint requests, Gatherer and warehouse limits, quest hand-ins go to the settler. Supply camp and starting kit turned off for now.
+- A colony that can start (one big document of 3 Dec 2026, 0.207.0, not tested yet): one job picker for the Mayor, Bailiff and auto hiring, start order Builder, Gatherer, Craftsman, Warehouse, helper huts first, buried Ground floor marker with markers on level 1 only, builder reaches raised huts and fetches from any hut with no Courier, food number counts stored food only, Gatherer brings food first when food is low, Recall keeps settlers home, Town Hall desk faces the player.
+- Traps, bigger work areas and building without designs (0.208.0, 3 Dec 2026, not tested yet): the Hunter sets, baits and checks basket traps 60 to 100 blocks out; roaming workers get a 200 block work area; the Mayor places buildings that have no design as plain blocks, homes with beds; Test Builds1 pack with 9 of Aaron's level 1 builds.
+- Ask for everything at once (0.208.1, 3 Dec 2026, not tested yet): Craftsman, Smelter and recipe huts ask for all inputs together; roofs take cattails or flax for binding; gatherers dig soil 30 blocks or more from colony buildings. NOT APPROVED by Aaron and not installed (he asked on 3 Dec 2026 for fixes as a document only; fix list https://claude.ai/artifact/FTPrtH5tSRSjv1C9XBLczL).
+- Ask for everything, rest of the huts (0.208.2, 3 Dec 2026, not tested yet): Blacksmith, Baker, Cook, Tanner and Sawyer ask ahead too. Approved with 0.209.0.
+- Test 5 fixes in one patch (0.209.0, 3 Dec 2026, not tested yet): workers fetch from other huts when there is no Courier, old requests close, makers store what they make, gatherer soil at the claim edge, leaves for sticks, own fire pit, swimming across water, stuck settlers brought home after 2 game hours, builder digs by hand, small colony Mayor also works, quests stay ready to claim, pack renamed Default Test1 and made the starting pack. Includes 0.208.1 and 0.208.2 (approved with it).
+- Small fix patch during test 5 (0.209.1, 3 Dec 2026, not tested yet): full hut no longer means endless making, workers empty their own full hut when there is no Courier, fetched things are used from the pack, settlers never give up on getting home, long jumps home should no longer leave invisible settlers, Craftsman makes reed chests, baskets, ladders and crude doors.
+- Marker fix (0.209.2, 4 Dec 2026, not tested yet): builders leave the land under buried build markers alone (no more trench in front of the door).
+- Settlers hanging part-way on a ladder are set down at its end (0.209.12, 4 Dec 2026, not tested yet).
+- Workers keep stock they fetched for a job instead of putting it back and fetching it again, every hut (0.209.13, 4 Dec 2026, not tested yet).
+- Pit kiln marker block for Potter's Hut designs: the potter digs its pit kilns at the markers (0.209.14, 4 Dec 2026, not tested yet).
+- Default Test1 pack: Cook's Hut 2, Warehouse 2 and 3, Potter, Smelter and Hunter level 1; Primitive Craftsman makes cobblestone and thatch; chest contents are moved before an upgrade replaces the chest (0.209.15, 4 Dec 2026, not tested yet).
+- Roofs take the wood or stone the builder paid with; clay storage vessels in a design may be any clay colour (0.209.16, 4 Dec 2026, not tested yet).
+- Farmers plant the Gatherer's berry cuttings along their field edges or by their hut, no limit (0.209.17, 4 Dec 2026, not tested yet).
+- Default Test1 pack: Guard Tower level 1 (0.209.18, 4 Dec 2026, not tested yet).
+- Hunters check the line of sight again before they shoot (0.209.19, 4 Dec 2026, not tested yet).
+- The Cook renders raw fat in a pot and seals crocks of meal with it (0.209.20, 4 Dec 2026, not tested yet).
+- The Town Hall block repairs its link to the colony after a world was opened without the mod (0.209.21, 4 Dec 2026, not tested yet).
+- Part 1 of the 4 December patch: arrows and crude bow, Cook fire pits, farmer seeds, workers fetch for themselves, group hunts, forester spare seeds, lanterns, Explorer digs out ruins and marks cliff ore (0.210.0, 4 Dec 2026, not tested yet).
+- Part 2: Caves mode for the Explorer, locust nests and the Military plan tab, Pan for copper, resin, recipe search (0.210.1, 4 Dec 2026, not tested yet).
+- The Cook makes candles in a pot; locust nest count fixed (0.210.2, 4 Dec 2026, not tested yet).
+- Winter tab counts Hunters, Fishers and the Forester, shows food as days, says what to do (0.210.3, 4 Dec 2026, not tested yet).
+- Cold hurts in stages, settlers warm up at fires, grass clothes (Craftsman), hide and fur clothes (Tanner), firewood piles in homes, family pantry (0.210.4, 4 Dec 2026, not tested yet).
+- Home gardens: Garden marker, each family chooses crops, berries, hens, a wood yard or herbs and tends it after work; rotten food washed everywhere (0.211.0, 4 Dec 2026, not tested yet)
+- Pathfinding step 1: walks line and blocker list in the report, workers learn from failed walks, Explorer avoids lake beds, crude ladders only (0.211.1, 4 Dec 2026, not tested yet)
+- Pathfinding, rest of the plan: ladders by the goal, trapdoors, straight short walks, shore then swim, work from nearby, shared memory, near home after a run of failures (0.212.0, 4 Dec 2026, not tested yet)
+- Vanishing and gliding roamers: first try, all settler jumps note the new land, land list check, resend on return (0.212.1, 4 Dec 2026, not tested yet, cause not proven)
+- Ladders that run past a floor: get on and off at the floor in the middle; no more up-and-down loops (0.212.2, 4 Dec 2026, not tested yet)
+- Mayor: a colony with no Mayor picks one; the Mayor works a hut while any hut has no worker (0.212.3, 4 Dec 2026, not tested yet)
+- Upgrades swap old storage for the new design's storage, contents moved first (0.212.4, 4 Dec 2026, not tested yet)
+- Any free settler swaps torches that went out or burned out; settlers fetch a torch before dark from any hut (0.212.4, 4 Dec 2026, not tested yet)
+- Gatherer: one on/off row per ore on Allowed to collect; a requested ore is always taken (0.212.5, 4 Dec 2026, not tested yet)
+- Settlers on an upper floor or in a cellar take the ladder first on a long walk (0.212.6, 4 Dec 2026, not tested yet)
+- Charcoal Burner takes every layer of charcoal from a pit, not 1 per pile (0.212.7, 4 Dec 2026, not tested yet)
+- The Sawyer makes the fruit press (0.213.10, 5 Dec 2026, not tested yet)
+- Juice and cider at the Cook's Hut: the cook presses fruit, ripens it in the barrel rack and pours a cup for unhappy settlers (0.213.11, 5 Dec 2026, not tested yet)
+- Pressed mash goes to the animals before grain; Residence level 1 with Garden markers (0.213.12, 5 Dec 2026, not tested yet)
+- Smelter stops casting endless hoes and stops breaking its own ingots into bits (0.213.13, 5 Dec 2026, not tested yet)
+- Smithing Plus support: settlers bring broken tools home and the Blacksmith repairs them (0.213.14, 5 Dec 2026, not tested yet)
+- Blacksmith keeps the ingots it fetched instead of putting them back (0.213.15, 5 Dec 2026, not tested yet)
+- Once a Blacksmith works, it smiths the colony's tools and the Smelter only pours ingots (0.213.16, 5 Dec 2026, not tested yet)
+- Tool repairs at the anvil now finish (0.213.17, 5 Dec 2026, not tested yet)
+- A tool repair done with an ingot gives the 16 spare bits back (0.213.18, 5 Dec 2026, not tested yet)
+- Blacksmith finishes heads and blades that had no handle (0.213.19, 5 Dec 2026, not tested yet)
+- Blacksmith's Hut level 1 added to the Default Test1 pack (0.213.20, 5 Dec 2026)
+- Smelter no longer takes rot for fuel; a hammer is cast for each Smelter and Blacksmith (0.213.21, 5 Dec 2026, not tested yet)
+- Smelter and Blacksmith take unburnt fuel back out; Cook loads 8 firewood for a pot meal (0.213.22, 5 Dec 2026, not tested yet)
+- Kitchen tab names the kind of pot meal, with a "Now:" line for the mix (0.213.23, 5 Dec 2026, not tested yet)
+- The Smelter hands the spare hammer over to the Blacksmith (0.213.24, 5 Dec 2026, not tested yet)
+- Builds take burned roof shingles in any colour; the Potter makes them on request (0.213.25, 5 Dec 2026, not tested yet)
+- Fuel per cook setting on fuel huts, Cook presses while pots cook, rendered fat taken from the dirty pot, builders leave finished buildings alone (0.213.26, 5 Dec 2026, not tested yet)
+- The Blacksmith's work shows on the anvil and changes shape with each strike (0.213.27, 5 Dec 2026, not tested yet)
+- Blacksmith and Smelter need tongs for hot metal; the Craftsman makes wooden ones (0.213.28, 5 Dec 2026, not tested yet)
+- Fix: the Blacksmith no longer loses its anvil to its own shown piece (0.213.29, 5 Dec 2026, not tested yet)
+- The Blacksmith uses the forge and anvil inside its design first; report lists forges and anvils (0.213.30, 5 Dec 2026, not tested yet)
+- Beehive marker for Apiary designs: the Beekeeper sets hives on those spots first (0.213.31, 5 Dec 2026, not tested yet)
+- Hive type setting on the Apiary: skeps, ceramic or Langstroth hives, at any hut level (0.213.32, 5 Dec 2026, not tested yet)
+- The Beekeeper sets up ceramic hives itself; the Potter makes the parts (0.213.33, 5 Dec 2026, not tested yet). Langstroth hives still to do.
+- A Beehive marker above the ground is built as a soil block for the hive to sit on (0.213.34, 5 Dec 2026, not tested yet).
+- Any flower will do where a design has one; Default Test1 gets Aaron's Apiary (0.213.35, 5 Dec 2026, not tested yet).
+- Patch after test 5: test 5 fixes, fewer step-ins, fresh start, charcoal pits by size, militia in raids, Langstroth hives, Smelter Molds tab, report lines (0.214.0, 5 Dec 2026, not tested yet).
+- Making beeswax: the Cook presses honeycomb at a fruit press, or the Beekeeper squeezes it into a bucket (0.214.1, 5 Dec 2026, not tested yet).
+- Code review fixes: Blacksmith ingot loop, raiders through walls, Farmer puts in a gate, settlers keep going home at night, anvil show, and 10 more (0.214.2, 5 Dec 2026, not tested yet).
+- The game's shelves in a Cook's Hut hold filled crocks and bowl meals (0.213.9, 5 Dec 2026, not tested yet)
+- Fix: filling in a mine on a hillside no longer fills the open air beside it (0.213.8, 4 Dec 2026, not tested yet)
+- Fix: workers take a tool from the tool bar into the hand again (0.213.7, 4 Dec 2026, not tested yet)
+- Prospectors go to every colony ore marker, also ore bits that were only seen (0.213.6, 4 Dec 2026, not tested yet)
+- The ore finder skips markers of ores turned off on Allowed to collect, takes the rest nearest first (0.213.5, 4 Dec 2026, not tested yet)
+- The Smelter tops up a part-full mould (anvil 900 units), melts up to 9 ingots at once for a cast (0.213.4, 4 Dec 2026, not tested yet)
+- The Smelter breaks ore chunks into nuggets with a hammer (0.213.1, 4 Dec 2026, not tested yet)
+- The Smelter keeps one of every mould, casts copper tools when a hut needs one, replaces stone tools (0.213.0, 4 Dec 2026, not tested yet)
+- The Smelter puts a stored cast head on a stick, sticks from any hut (0.212.9, 4 Dec 2026, not tested yet)
+- The colony makes its own prospecting pick: Potter keeps the mold, Smelter casts it after the pickaxe (0.212.8, 4 Dec 2026, not tested yet)
+- Cook fills all the pot's slots for bigger meals while food is plentiful (0.209.11, 4 Dec 2026, not tested yet).
+- Cook makes pot meals again, tends every fire pit near the hut; Hunter breaks old carcasses for bones (0.209.10, 4 Dec 2026, not tested yet).
+- Kitchen part in the colony report (0.209.9, 4 Dec 2026, not tested yet): every pot meal and why it can or cannot be made.
+- Hunter takes dead animals first and breaks carcasses for bones (0.209.8, 4 Dec 2026, not tested yet): no wait, also on a long walk; strongest weapon in hand; picks up arrows off colony land.
+- More detail in the report and log (0.209.7, 4 Dec 2026, not tested yet): a diary and counts for each settler, why walks and climbs failed, changed settings, the mod's own log lines, report-latest.txt, and a report every 15 minutes.
+- Hunter stays on one animal (0.209.6, 4 Dec 2026, not tested yet): chases for 2.5 minutes, each hit restarts the count, and it turns on an animal that attacks it.
+- Hunter uses a bow (0.209.5, 4 Dec 2026, not tested yet): shoots from a distance, finishes hurt animals up close, keeps and picks up its arrows.
+- More than one Warehouse (0.209.4, 4 Dec 2026, not tested yet): a colony can place several, stock counts across all, and the Mayor adds one when storage is nearly full.
+- Potter clay loop (0.209.3, 4 Dec 2026, not tested yet): the potter keeps the clay his next piece needs and fires a full load before fetching more clay.
 
 ## Partly done
 
-- **Cook's Hut**: baking comes from the Stone Bake Oven mod (0.55.0) *(tested)*; the cook serves meals at tables twice a day and cooks pot recipes that need water (0.192.0, not tested yet); still no food-mod cooking stations (Expanded Foods next)
+- **Cook's Hut**: baking comes from the Stone Bake Oven mod (0.55.0) *(tested)*; the cook serves meals at tables twice a day and cooks pot recipes that need water (0.192.0, not tested yet); with A Culinary Artillery / Expanded Foods it kneads at a mixing bowl, boils at a saucepan and bakes in a clay oven (0.194.0, not tested yet)
 - **Town Hall window**: alliances and reordering work orders are still to do; custom ranks, the permission log, auto hiring and housing, and enter and leave messages came in 0.185.0 *(not tested yet)*
 - **Permissions**: custom ranks and the permission log came in 0.185.0; still no hostile or neutral list *(not tested yet)*
 - **Guards**: ranged guards and the Rally Banner came in 0.178.0, raids (outlaws, wolves, drifters) in 0.183.0; still no other bandit groups, no Combat Academy or archery range, and the Rally Banner does not show the colony's Heraldry design yet *(not tested yet)*
@@ -125,6 +210,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 **Later**
 - **More bandit groups for raids**: Hill Raiders, River Reavers, Rust Brigands, Storm Cultists and Deserters, each with their own look and way of fighting (written up 22 Nov 2026)
 - **More monster races for raids**: goblins (old-world metal hoarders), orcs (the Stormborn), the Ancient Dead (skeletons, new model) and Nachzehrers (new model, rise from untended graves). Design doc approved 22 Nov 2026: https://claude.ai/artifact/W5h1tzifqjBvYEoRfBR73s
+- **Colony chronicle** (idea of 3 Dec 2026, Aaron: "a really good idea", needs a design document first): settlers remember small stories, such as "Orla was chased by a wolf at the berry patch in spring" or "Florian built the first hut", and a page in the Town Hall writes the colony's history as it grows, so a player can come back and read what happened.
 - **Economy** (design doc https://claude.ai/artifact/54wQA4dYCoNTKviikB23iN, approved 22 Nov 2026): step 1, the Market, came in 0.182.0; step 2, the Tavern Keeper and drinks, in 0.184.0 (a Brewer job comes later). Still to do: step 3 home comfort, furniture, rent and better houses, step 4 market day traders, fines and the Bailiff's money report. The Royal Mint, taxes and wages came in 0.136.0.
 - More huts from MineColonies: Plantation (reeds and cattails), Crusher and Sifter (quern and panning), Florist, Dyer and Mechanic (windmills and gears). Stonemason, Baker, Fisher, Composter and Fletcher came in 0.185.0
 - A Combat Academy and an archery range to train guards
@@ -143,7 +229,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 
 Colonies that run themselves, without a player in charge.
 
-- **The Mayor**: a settler role that does the player's job. The Mayor chooses where new buildings go, places them with the Builder's Wand, hands out jobs, hires wanderers and upgrades huts when the colony is ready.
+- **The Mayor** (first version in 0.199.0): a settler role that does the player's job. The Mayor picks the next building (what the colony is short of first, then a build order), finds a spot, puts the hut down, orders it built, hires for it and upgrades huts. Still to do: field markers, roads and walls, and colonies with no player at all.
 - **Growing on their own**: AI settlements that start from a Town Hall and grow into villages and towns over time.
 - **Living in the world**: settlements that appear in the world, so players can find them, visit them, trade with them or join them.
 - **Neighbours**: AI settlements that trade with, help or argue with the player's colony and each other.

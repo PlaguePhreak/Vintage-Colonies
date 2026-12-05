@@ -122,6 +122,15 @@ public partial class ColonyManager
         }
         if (q.Accept && record?.Accepted != true) return QuestStatus.Available;
 
+        // Done stays done (0.209.0): a quest that was ready once can be claimed even if the item has left
+        // the player's hands since. Not for quests that take the items on claiming, or colony requests.
+        bool keeps = !q.Request && !q.Objectives.Any(o => o.Type == ObjectiveTypes.Deliver);
+        if (keeps && record?.Done == true)
+        {
+            Array.Copy(needed, progress, needed.Length);
+            return QuestStatus.Complete;
+        }
+
         bool complete = true;
         for (int i = 0; i < q.Objectives.Count; i++)
         {
@@ -132,6 +141,13 @@ public partial class ColonyManager
                 : Math.Min(needed[i], Progress(player, colony, o));
             if (open != null && !IsManual(o) && CountedFromPosting.Contains(o.Type)) progress[i] = Math.Min(needed[i], RequestProgress(player, colony!, open, o, i));
             if (progress[i] < needed[i]) complete = false;
+        }
+        if (complete && keeps && (!q.PerColony || colony != null))
+        {
+            var records = q.PerColony ? colony!.Quests : QuestsOf(player.PlayerUID).Quests;
+            if (!records.TryGetValue(q.Code, out var mark)) records[q.Code] = mark = new QuestRecord();
+            mark.Done = true;
+            SaveRecords(q, player.PlayerUID, colony);
         }
         return complete ? QuestStatus.Complete : QuestStatus.Active;
     }
@@ -306,15 +322,31 @@ public partial class ColonyManager
     }
 
     /// <summary>Takes up to count matching items from what the player carries; returns how many were taken.</summary>
-    static int TakeCarried(IPlayer player, string pattern, int count)
+    /// <summary>Gives a delivered thing to the settler who asked: into its inventory, else its hut, else the warehouse, else at its feet.</summary>
+    void HandToSettler(Colony colony, CitizenRecord asker, ItemStack stack)
+    {
+        AddToPack(colony, asker, stack);
+        if (stack.StackSize <= 0) return;
+        var hut = asker.WorkplacePos != null ? GetBuilding(colony, asker.WorkplacePos) : null;
+        var chests = (hut != null ? HutStorage(colony, hut) : Enumerable.Empty<BlockEntityContainer>()).Concat(WarehouseContainers(colony)).ToList();
+        foreach (var chest in chests)
+        {
+            if (stack.StackSize <= 0) return;
+            PutItems(chest, stack);
+        }
+        if (stack.StackSize > 0 && sapi.World.GetEntityById(asker.EntityId) is { } e) sapi.World.SpawnItemEntity(stack, e.Pos.XYZ.Add(0, 0.5, 0));
+    }
+
+    static int TakeCarried(IPlayer player, string pattern, int count, List<ItemStack>? took = null)
     {
         int taken = 0;
         foreach (var slot in CarriedSlots(player).ToList())
         {
             if (taken >= count || !QuestItems.Matches(pattern, slot.Itemstack.Collectible.Code)) continue;
             int take = Math.Min(count - taken, slot.Itemstack.StackSize);
-            slot.TakeOut(take);
+            var part = slot.TakeOut(take);
             slot.MarkDirty();
+            if (part != null) took?.Add(part);
             taken += take;
         }
         return taken;
@@ -349,9 +381,13 @@ public partial class ColonyManager
         if (Evaluate(player, colony, q, out _, out _) != QuestStatus.Complete) return "createacolony:quest-not-complete";
         if (q.PerColony && colony!.RoleOf(player.PlayerUID) < ColonyRole.Member) return "createacolony:denied-member";
 
+        // Bug 129: what a settler asked for goes to that settler (else its hut, else the warehouse), not into thin air.
+        var asker = q.Request && colony != null && OpenRequestOf(colony, q) is { } open ? colony.Citizens.Find(c => c.CitizenId == open.CitizenId && c.Alive) : null;
         foreach (var o in q.Objectives.Where(o => o.Type == ObjectiveTypes.Deliver))
         {
-            TakeCarried(player, o.Code, Math.Max(1, o.Count));
+            var taken = new List<ItemStack>();
+            TakeCarried(player, o.Code, Math.Max(1, o.Count), taken);
+            if (asker != null) foreach (var stack in taken) HandToSettler(colony!, asker, stack);
         }
         foreach (var reward in q.Rewards)
         {
@@ -381,7 +417,7 @@ public partial class ColonyManager
         if (q.Repeatable)
         {
             // Start over: the tasks count from nothing again.
-            record.Notified = record.Checked = record.Accepted = false;
+            record.Notified = record.Checked = record.Accepted = record.Done = false;
             var counters = QuestsOf(player.PlayerUID).Counters;
             for (int i = 0; i < q.Objectives.Count; i++)
             {

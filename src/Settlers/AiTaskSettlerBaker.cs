@@ -72,6 +72,11 @@ public class AiTaskSettlerBaker : AiTaskSettlerWorker
             return false;
         }
 
+        // Firewood is asked for ahead, with the grain (0.208.2).
+        if (!pit.IsBurning && pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsFirewood) == 0
+            && !storage.Any(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsFirewood(s.Itemstack))))
+            m.EnsureCraftRequest(colony, hut, "game:firewood", m.Config.CookFirewood * 4);
+
         // Dough on hand: on the fire with it.
         if (m.PackItems(citizen).Any(s => ColonyManager.IsDough(s) && m.BreadFor(s) != null))
         {

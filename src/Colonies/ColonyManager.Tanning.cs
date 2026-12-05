@@ -276,8 +276,10 @@ public partial class ColonyManager
     {
         var stores = storage.ToList();
         bool hides = PackItems(citizen).Any(IsTanHide) || CountItems(stores, IsTanHide) > 0;
-        if (!hides && CodeInWarehouse(colony, IsTanHide) is { } hide) EnsureCraftRequest(colony, hut, hide, Config.TannerHideRequest);
-        if (!hides) return;
+        string? hide = hides ? null : CodeInWarehouse(colony, IsTanHide);
+        if (hide != null) EnsureCraftRequest(colony, hut, hide, Config.TannerHideRequest);
+        // The rest is asked for along with the hides (0.208.2), but not while there are no hides to be had at all.
+        if (!hides && hide == null) return;
         foreach (var step in TanSteps().Where(s => !s.IsHide))
         {
             ItemMatch fits = s => step.Solid.SatisfiesAsIngredient(s, false);
@@ -293,6 +295,6 @@ public partial class ColonyManager
     ItemMatch TannerHutJunk(Colony colony, Building hut)
     {
         var recipeInputs = HutRecipeInputs(colony, hut);
-        return s => !IsKnife(s) && !IsBucket(s) && !IsTanSolid(s) && !recipeInputs(s);
+        return s => !IsKnife(s) && !IsBucket(s) && !IsTanSolid(s) && !recipeInputs(s) && !IsWaxSoakInput(colony, s);
     }
 }

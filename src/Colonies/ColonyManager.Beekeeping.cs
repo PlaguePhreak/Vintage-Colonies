@@ -49,6 +49,9 @@ public partial class ColonyManager
         public bool EmptyBrood;
         /// <summary>Frames in a Langstroth hive: full ones, lined ones worn down to the repair point, empty (unlined) ones, and free frame spots in its supers.</summary>
         public int FullFrames, WornFrames, EmptyFrames, Room;
+        /// <summary>Langstroth (0.214.0): a base set down with nothing on it yet; a hive with no brood box on top; how many supers it has.</summary>
+        public bool BaseOnly, NoBrood;
+        public int Supers;
     }
 
     /// <summary>What a beekeeper found around its Apiary, worked out at most every few seconds.</summary>
@@ -76,9 +79,18 @@ public partial class ColonyManager
     public int ApiaryHiveLimit(Building hut) => Math.Max(1, Math.Min(Config.ApiaryMaxHives, Config.ApiaryHivesPerLevel * ApiaryLevel(hut)));
 
     public bool ApiaryCatchesSwarms(Building hut) => ApiaryLevel(hut) >= Config.ApiarySwarmLevel;
-    public bool ApiaryWorksCeramic(Building hut) => GoldenCombs && ApiaryLevel(hut) >= Config.ApiaryCeramicLevel;
+    // Hive type (0.213.32, Aaron): with a type picked on the Apiary window the hut level no longer decides which hives
+    // the beekeeper can work. Hives of every type that stand there are looked after; bees only go INTO the type picked.
+    /// <summary>The hive types an Apiary can be set to: skeps, and with From Golden Combs ceramic and Langstroth hives.</summary>
+    public string[] HiveTypes() => GoldenCombs ? new[] { "skep", "ceramic", "langstroth" } : new[] { "skep" };
+    static bool HiveTypePicked(Building hut) => !string.IsNullOrEmpty(hut.HiveType);
+    /// <summary>Bees are moved into empty ceramic hives.</summary>
+    public bool ApiaryFillsCeramic(Building hut) => ApiaryWorksCeramic(hut) && (!HiveTypePicked(hut) || hut.HiveType == "ceramic");
+    /// <summary>Bees are moved into empty Langstroth brood boxes.</summary>
+    public bool ApiaryFillsLangstroth(Building hut) => ApiaryWorksLangstroth(hut) && (!HiveTypePicked(hut) || hut.HiveType == "langstroth");
+    public bool ApiaryWorksCeramic(Building hut) => GoldenCombs && (HiveTypePicked(hut) || ApiaryLevel(hut) >= Config.ApiaryCeramicLevel);
     public bool ApiaryBringsWild(Building hut) => ApiaryLevel(hut) >= Config.ApiaryWildLevel;
-    public bool ApiaryWorksLangstroth(Building hut) => GoldenCombs && ApiaryLevel(hut) >= Config.ApiaryLangstrothLevel;
+    public bool ApiaryWorksLangstroth(Building hut) => GoldenCombs && (HiveTypePicked(hut) || ApiaryLevel(hut) >= Config.ApiaryLangstrothLevel);
 
     // ---- Skeps (the game's own) ----
 
@@ -97,7 +109,8 @@ public partial class ColonyManager
         if (IsSkepStack(s)) return true;
         if (s.Collectible.Code.Domain != GoldenCombsModId) return false;
         string first = s.Collectible.FirstCodePart();
-        return first is "hivetop" or "ceramicbroodpot" or "beeframe" or "frameliner" or "waxedflaxtwine";
+        return first is "hivetop" or "ceramicbroodpot" or "beeframe" or "frameliner" or "waxedflaxtwine"
+            or "langstrothbase" or "langstrothsuper" or "langstrothbroodtop" or "langstrothbrood" or "framerack";
     }
 
     /// <summary>True when the skep at the spot is full of honey. Read from the saved hive, so it works with From Golden Combs too.</summary>
@@ -195,6 +208,9 @@ public partial class ColonyManager
                     case "ceramicbroodpot":
                         found.Add(new ApiaryHive { Pos = new BlockPos(x, y, z) });
                         break;
+                    case "langstrothbase":
+                        found.Add(new ApiaryHive { Pos = new BlockPos(x, y, z), Langstroth = true, BaseOnly = true });
+                        break;
                     case "langstrothstack":
                         // One hive for each stack: the bottom one holds the hive.
                         if (ba.GetBlock(new BlockPos(x, y - 1, z)).FirstCodePart() != "langstrothstack") found.Add(new ApiaryHive { Pos = new BlockPos(x, y, z), Langstroth = true });
@@ -209,8 +225,8 @@ public partial class ColonyManager
                 }
             }
         }, true);
-        found = found.Where(h => !h.Langstroth || LangstrothStacks(h.Pos).Count > 0).ToList();
-        foreach (var hive in found.Where(h => h.Langstroth)) ReadLangstroth(hive);
+        found = found.Where(h => !h.Langstroth || h.BaseOnly || LangstrothStacks(h.Pos).Count > 0).ToList();
+        foreach (var hive in found.Where(h => h.Langstroth && !h.BaseOnly)) ReadLangstroth(hive);
         scan.Broods = scan.Broods.Where(b => b.EmptyBrood).OrderBy(h => h.Pos.DistanceSqTo(c.X, c.Y, c.Z)).ToList();
         found = found.Where(h => h.Skep || h.Langstroth || IsBroodPot(ba.GetBlockEntity(h.Pos))).ToList();
         foreach (var hive in found)
@@ -276,6 +292,33 @@ public partial class ColonyManager
         return best.Pos;
     }
 
+    /// <summary>
+    /// A free hive spot of the Apiary's own design (0.213.31, Aaron's "Beehive marker"): the block on top of a marker,
+    /// when it is open, stands on solid ground and holds no hive. The nearest to a place comes first; with a reach,
+    /// only spots that close to it sideways. Null when the design has none free.
+    /// </summary>
+    public BlockPos? DesignHiveSpot(Colony colony, Building hut, BlockPos? near = null, int reach = 0)
+    {
+        if (hut.Level < 1 || Blueprints.Get(hut, hut.Level)?.HiveSpots is not { Count: > 0 } spots) return null;
+        var ba = sapi.World.BlockAccessor;
+        var from = near ?? hut.HutPos;
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        foreach (var (dx, dy, dz) in spots)
+        {
+            var pos = StepPos(hut, new BuildStep(dx, dy, dz, 0)).UpCopy();
+            if (reach > 0 && Math.Max(Math.Abs(pos.X - from.X), Math.Abs(pos.Z - from.Z)) > reach) continue;
+            var here = ba.GetBlock(pos);
+            if (here.Id != 0 && (here.Replaceable < 6000 || here.IsLiquid())) continue;
+            var below = ba.GetBlock(pos.DownCopy());
+            if (below.Id == 0 || !below.SideSolid[BlockFacing.UP.Index]) continue;
+            if (HiveWithin(pos, 0)) continue;
+            double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
+            if (dist < bestDist) { best = pos; bestDist = dist; }
+        }
+        return best;
+    }
+
     /// <summary>True when a skep, wild hive or ceramic hive is within this many blocks of the spot.</summary>
     bool HiveWithin(BlockPos pos, int r)
     {
@@ -300,6 +343,32 @@ public partial class ColonyManager
     }
 
     // ---- Work ----
+
+    /// <summary>A fired From Golden Combs ceramic brood pot without bees, as an item (0.213.33).</summary>
+    public static bool IsBroodPot(ItemStack? s) =>
+        s?.Block != null && s.Collectible.Code.Domain == GoldenCombsModId && s.Collectible.FirstCodePart() == "ceramicbroodpot" && s.Block.Variant["top"] == "notop";
+
+    /// <summary>Sets a ceramic brood pot the beekeeper carries down at the spot (0.213.33). False if the spot is taken or it carries none.</summary>
+    public bool SetBroodPot(Colony colony, CitizenRecord citizen, BlockPos pos)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var here = ba.GetBlock(pos);
+        if (here.Id != 0 && here.Replaceable < 6000) return false;
+        var stack = TakeFromPack(colony, citizen, IsBroodPot, 1);
+        if (stack?.Block == null) return false;
+        try
+        {
+            ba.SetBlock(stack.Block.BlockId, pos, stack);
+            Diary(citizen, "set a ceramic hive down");
+            return true;
+        }
+        catch (Exception e)
+        {
+            sapi.Logger.Warning("[createacolony] Could not set a ceramic hive at {0}: {1}", pos, e.Message);
+            AddToPack(colony, citizen, stack);
+            return false;
+        }
+    }
 
     /// <summary>Sets a skep the beekeeper carries down at the spot. False if the spot is taken or it carries none.</summary>
     public bool SetSkep(Colony colony, CitizenRecord citizen, BlockPos pos, bool withBees)

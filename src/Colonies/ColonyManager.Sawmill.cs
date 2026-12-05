@@ -63,15 +63,40 @@ public partial class ColonyManager
     bool IsWoodPart(CraftingRecipeIngredient part) => part.Code?.Domain == "game" && Config.SawmillWoodParts.Contains(FirstPart(part.Code));
 
     /// <summary>Everything the game's crafting recipes make from wood alone, with a saw or no tool.</summary>
-    public List<SawKind> SawKinds() => sawKinds ??= ScanGridRecipes(IsWoodPart,
-        tool => Config.SawmillToolParts.Contains(FirstPart(tool.Code)), _ => true, Config.SawmillMaxInputs);
+    public List<SawKind> SawKinds()
+    {
+        if (sawKinds != null) return sawKinds;
+        var kinds = ScanGridRecipes(IsWoodPart, tool => Config.SawmillToolParts.Contains(FirstPart(tool.Code)), _ => true, Config.SawmillMaxInputs);
+        // And the few things it may make that are not wood alone (config SawmillExtraOutputs: the fruit press).
+        var extras = (Config.SawmillExtraOutputs ?? Array.Empty<string>()).Select(p => new AssetLocation(p)).ToList();
+        if (extras.Count > 0)
+        {
+            var more = ScanGridRecipes(_ => true, _ => true, o => extras.Any(p => Vintagestory.API.Util.WildcardUtil.Match(p, o.Collectible.Code)), Config.SawmillMaxInputs, maxTools: 2);
+            kinds.AddRange(more.Where(k => kinds.All(have => have.Key != k.Key)));
+        }
+        return sawKinds = kinds;
+    }
+
+    /// <summary>True for a sawyer's recipe that takes a tool other than a saw, or two tools (the fruit press).</summary>
+    public bool TakesOtherTools(SawRecipe recipe) =>
+        recipe.Tool2 != null || recipe.Tool != null && !Config.SawmillToolParts.Contains(FirstPart(recipe.Tool.Code));
+
+    readonly Dictionary<CraftingRecipeIngredient, string?> toolAskCodes = new();
+
+    /// <summary>What to ask couriers for when a recipe takes a tool named by kind, not by code ("tool:hammer:0"), or null.</summary>
+    public string? ToolAskCode(CraftingRecipeIngredient tool)
+    {
+        if (toolAskCodes.TryGetValue(tool, out var known)) return known;
+        var item = sapi.World.Items.FirstOrDefault(i => i?.Code != null && i.Tool != null && tool.SatisfiesAsIngredient(new ItemStack(i), false));
+        return toolAskCodes[tool] = item?.Tool is { } kind ? $"tool:{kind.ToString().ToLowerInvariant()}:0" : null;
+    }
 
     /// <summary>
     /// The game's crafting recipes whose inputs and output pass the tests, grouped by what they make, with
     /// at most one tool. Used by the Sawmill and the huts' Crafting recipes tab.
     /// </summary>
     List<SawKind> ScanGridRecipes(System.Func<CraftingRecipeIngredient, bool> inputOk, System.Func<CraftingRecipeIngredient, bool> toolOk,
-        System.Func<ItemStack, bool> outputOk, int maxInputs, string[]? traits = null, int maxTools = 1)
+        System.Func<ItemStack, bool> outputOk, int maxInputs, string[]? traits = null, int maxTools = 1, bool bySlots = false)
     {
         var kinds = new Dictionary<string, SawKind>();
         foreach (var recipe in sapi.World.GridRecipes)
@@ -95,7 +120,9 @@ public partial class ColonyManager
                 .Select(g => (Part: g.First(), Quantity: g.Sum(i => Math.Max(1, i.Quantity))))
                 .ToList();
             var saw = new SawRecipe { Inputs = grouped, Tool = tools.FirstOrDefault(), Tool2 = tools.ElementAtOrDefault(1), Output = output.Clone() };
-            if (saw.InputCount > maxInputs) continue;
+            // Huts count the crafting grid's slots, not the items in them (0.209.1, Aaron, bug 186): a reed chest is 8
+            // slots of 3 reeds, which is 24 items and was left out.
+            if ((bySlots ? inputs.Count : saw.InputCount) > maxInputs) continue;
             string key = output.Collectible.Code.ToString();
             if (!kinds.TryGetValue(key, out var kind))
             {
@@ -154,7 +181,7 @@ public partial class ColonyManager
         if (!SawCraftInputs(colony, sawyer, recipe)) return false;
         var made = recipe.Output.Clone();
         int count = made.StackSize;
-        StoreHarvest(colony, hut, sawyer, new[] { made }, hut.HutPos);
+        StoreMade(colony, hut, sawyer, made, hut.HutPos);
         AddStat(hut, "sawn", count);
         return true;
     }
@@ -179,7 +206,9 @@ public partial class ColonyManager
     ItemMatch SawmillHutJunk(Colony colony, Building hut)
     {
         var inputs = SawKinds().Where(k => CraftWant(colony, hut, k.Key) > 0).SelectMany(k => k.Recipes).SelectMany(r => r.Inputs).Select(i => i.Part).ToList();
-        return s => s.Collectible.Tool != EnumTool.Saw && !inputs.Any(p => p.SatisfiesAsIngredient(s, false));
+        var tools = SawKinds().Where(k => CraftWant(colony, hut, k.Key) > 0).SelectMany(k => k.Recipes).Where(TakesOtherTools)
+            .SelectMany(r => new[] { r.Tool, r.Tool2 }).OfType<CraftingRecipeIngredient>().ToList();
+        return s => s.Collectible.Tool != EnumTool.Saw && !inputs.Any(p => p.SatisfiesAsIngredient(s, false)) && !tools.Any(t => t.SatisfiesAsIngredient(s, false));
     }
 
     /// <summary>A line about what the Sawmill keeps, for the hut window.</summary>

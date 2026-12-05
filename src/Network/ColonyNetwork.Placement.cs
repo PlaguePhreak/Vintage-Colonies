@@ -32,8 +32,8 @@ public partial class ColonyNetwork
     /// <summary>The level a player picked to preview for a placed building; the highest when not set.</summary>
     readonly Dictionary<string, (string ColonyId, int BuildingId, int Level)> placementLevels = new();
 
-    /// <summary>The level to preview: the one picked if the blueprints have it, else the highest.</summary>
-    static int PreviewLevel(int picked, int max) => picked >= 1 && picked <= max ? picked : max;
+    /// <summary>The level to preview: the one picked if the blueprints have it, else level 1 (bug 121: it opened at level 4, the building a new colony gets first is level 1).</summary>
+    static int PreviewLevel(int picked, int max) => picked >= 1 && picked <= max ? picked : System.Math.Min(1, max);
 
     /// <summary>One level up or down from the shown one, kept between 1 and the highest.</summary>
     static int StepLevel(int shown, int max, string way) => GameMath.Clamp(shown + (way == "-1" ? -1 : 1), 1, System.Math.Max(1, max));
@@ -132,7 +132,7 @@ public partial class ColonyNetwork
             // Only looking: any member may flip through the levels, built or not.
             int max = Manager.Blueprints.MaxLevel(building);
             int shown = placementLevels.TryGetValue(player.PlayerUID, out var pick) && pick.ColonyId == colony.ColonyId && pick.BuildingId == building.BuildingId
-                ? PreviewLevel(pick.Level, max) : max;
+                ? PreviewLevel(pick.Level, max) : PreviewLevel(0, max);
             placementLevels[player.PlayerUID] = (colony.ColonyId, building.BuildingId, StepLevel(shown, max, packet.Text));
             SendPlacement(player, colony, building, false);
             return;

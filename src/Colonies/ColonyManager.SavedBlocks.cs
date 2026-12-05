@@ -44,7 +44,7 @@ public partial class ColonyManager
     /// Gives a just-placed block the details the blueprint saved for it. A block placed from its item
     /// (furniture, banner poles) set itself up from that item, so it only gets its banner, if any.
     /// </summary>
-    public void RestoreSavedDetails(BuildStep step, BlockPos pos, IReadOnlyList<ItemStack>? placedFrom = null)
+    public void RestoreSavedDetails(BuildStep step, BlockPos pos, IReadOnlyList<ItemStack>? placedFrom = null, IReadOnlyList<ItemStack>? paid = null)
     {
         var ba = sapi.World.BlockAccessor;
         var block = ba.GetBlock(pos);
@@ -65,7 +65,15 @@ public partial class ColonyManager
             tree.SetInt("posz", pos.Z);
             tree.SetString("blockCode", block.Code.ToShortString());
             be.FromTreeAttributes(tree, sapi.World);
-            be.OnLoadCollectibleMappings(sapi.World, saved.Source.BlockCodes, saved.Source.ItemCodes, sapi.World.Rand.Next(), false);
+            // A roof takes the wood or stone the builder paid with (0.209.16, Aaron: an oak design built with maple kept an oak fill).
+            var blockCodes = saved.Source.BlockCodes;
+            var itemCodes = saved.Source.ItemCodes;
+            if (block.Code.Domain == RoofingDomain && paid is { Count: > 0 })
+            {
+                blockCodes = SwapCodesToPaid(blockCodes, paid, code => sapi.World.GetBlock(code));
+                itemCodes = SwapCodesToPaid(itemCodes, paid, code => sapi.World.GetItem(code));
+            }
+            be.OnLoadCollectibleMappings(sapi.World, blockCodes, itemCodes, sapi.World.Rand.Next(), false);
             be.OnPlacementBySchematic(sapi, ba, pos, null, 0, null, false);
             SetUpDoor(block, ba.GetBlockEntity(pos) ?? be, pos);
             (ba.GetBlockEntity(pos) ?? be).MarkDirty(true);
@@ -74,6 +82,33 @@ public partial class ColonyManager
         {
             sapi.Logger.Warning("[createacolony] Could not copy the saved details of {0} at {1}: {2}", block.Code, pos, e.Message);
         }
+    }
+
+    /// <summary>
+    /// A blueprint's code list with each wood or stone kind changed to the kind the builder paid with, where the
+    /// builder paid for that very thing in another wood or stone (an oak log fill paid with a maple log).
+    /// </summary>
+    Dictionary<int, AssetLocation> SwapCodesToPaid(Dictionary<int, AssetLocation> codes, IReadOnlyList<ItemStack> paid, System.Func<AssetLocation, CollectibleObject?> find)
+    {
+        Dictionary<int, AssetLocation>? swapped = null;
+        foreach (var (id, code) in codes)
+        {
+            if (find(code) is not { IsMissing: false } wanted || wanted.Variant == null) continue;
+            foreach (var stack in paid)
+            {
+                foreach (string v in Swappable(wanted))
+                {
+                    string? has = VariantOf(wanted, v);
+                    string? brought = VariantOf(stack.Collectible, v);
+                    if (has == null || brought == null || has == brought) continue;
+                    if (find(wanted.CodeWithVariant(v, brought)) is not { IsMissing: false } other) continue;
+                    var carried = other is Block b && DroppedBlock(b) is { } dropped ? dropped : other;
+                    if (!carried.Code.Equals(stack.Collectible.Code)) continue;
+                    (swapped ??= new Dictionary<int, AssetLocation>(codes))[id] = other.Code;
+                }
+            }
+        }
+        return swapped ?? codes;
     }
 
     /// <summary>
@@ -230,6 +265,12 @@ public partial class ColonyManager
                 parts[^1] = (string.Join("|", bindings), sample, count);
             }
         }
+        void AddBindingBytes(byte[]? bytes)
+        {
+            if (bytes == null || bytes.Length == 0) return;
+            using var reader = new BinaryReader(new MemoryStream(bytes));
+            AddBinding(new ItemStack(reader));
+        }
         void AddBytes(byte[]? bytes)
         {
             if (bytes == null || bytes.Length == 0) return;
@@ -247,7 +288,8 @@ public partial class ColonyManager
             {
                 AddBytes(material.Primary);
                 foreach (var extra in material.Additional ?? new()) AddBytes(extra);
-                AddBytes(material.Offhand);
+                // The binding of each roof material too (0.208.1, Aaron): flax fibres, cattail tops, papyrus tops or vines all do.
+                AddBindingBytes(material.Offhand);
             }
         }
         AddStack(tree.GetItemstack("Plant"));

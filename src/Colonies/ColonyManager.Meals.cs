@@ -41,7 +41,10 @@ public partial class ColonyManager
         var all = sapi.GetCookingRecipes();
         if (all == null || all.Count == 0) return new List<CookingRecipe>();
         return mealRecipes = all
-            .Where(r => r.Enabled && r.IsFood && r.CooksInto == null && r.Code != null && r.Ingredients?.Length > 0)
+            // A meal is a recipe that does not cook into an item (glue, pitch and such do). IsFood was asked for too
+            // until 0.209.10, but the game only sets it on recipes that cook into a food item, so no stew, soup or
+            // porridge passed and the cook knew no pot meal at all (Aaron, test 5).
+            .Where(r => r.Enabled && r.CooksInto == null && r.Code != null && r.Ingredients?.Length > 0)
             .GroupBy(r => r.Code)
             .Select(g => g.First())
             .OrderBy(r => r.Code)
@@ -173,6 +176,10 @@ public partial class ColonyManager
         {
             var left = larder.ToDictionary(a => a.Key, a => a.Value.Count);
             var chosen = new List<(AssetLocation Code, ItemStack Sample, int Count)>();
+            // How many slots each ingredient of the recipe has been given. Counted per ingredient (0.209.11): an
+            // item that fits both "2 slots of vegetables" and "2 optional slots of vegetables" used to count for
+            // both, so the optional slots were never filled.
+            var given = recipe.Ingredients!.ToDictionary(i => i, _ => 0);
             bool ok = true;
             foreach (var ingredient in recipe.Ingredients!)
             {
@@ -184,16 +191,27 @@ public partial class ColonyManager
             var required = chosen.ToList();
             foreach (var ingredient in recipe.Ingredients!)
             {
-                int used = chosen.Count(c => ingredient.GetMatchingStack(c.Sample) != null);
-                while (chosen.Count < slots && used < ingredient.MaxQuantity && Pick(ingredient, servings, distinct: true)) used++;
+                while (chosen.Count < slots && given[ingredient] < ingredient.MaxQuantity && Pick(ingredient, servings, distinct: true)) { }
             }
-            if (Fits(chosen, servings) is { } rich) return rich;
-            if (chosen.Count > required.Count && Fits(required, servings) is { } plain) return plain;
+            // Bigger meals first (0.209.11, Aaron: hearty and hefty meals feed settlers better): the slots still free
+            // take an ingredient a second time, while there is plenty of it left. When it runs low the pot gets
+            // fewer slots filled again.
+            var mixed = chosen.ToList();
+            if (Config.CookFullPotSpareMeals >= 0)
+            {
+                foreach (var ingredient in recipe.Ingredients!)
+                {
+                    while (chosen.Count < slots && given[ingredient] < ingredient.MaxQuantity && Pick(ingredient, servings, distinct: false, spare: Config.CookFullPotSpareMeals)) { }
+                }
+            }
+            if (chosen.Count > mixed.Count && Fits(chosen, servings) is { } full) return full;
+            if (Fits(mixed, servings) is { } rich) return rich;
+            if (mixed.Count > required.Count && Fits(required, servings) is { } plain) return plain;
 
-            bool Pick(CookingRecipeIngredient ingredient, int n, bool distinct)
+            bool Pick(CookingRecipeIngredient ingredient, int n, bool distinct, int spare = 0)
             {
                 var best = options[ingredient]
-                    .Where(c => c.Portion * n <= SlotMax(c.Sample) && left[c.Code] >= c.Portion * n)
+                    .Where(c => c.Portion * n <= SlotMax(c.Sample) && left[c.Code] >= c.Portion * n * (1 + spare))
                     .Where(c => !distinct || !chosen.Any(x => x.Code.Equals(c.Code)))
                     .OrderBy(c => chosen.Count(x => x.Code.Equals(c.Code)))
                     .ThenByDescending(c => left[c.Code] / c.Portion)
@@ -202,6 +220,7 @@ public partial class ColonyManager
                 if (best is not { } pick) return false;
                 left[pick.Item1] -= pick.Item3;
                 chosen.Add(pick);
+                given[ingredient]++;
                 return true;
             }
         }
@@ -220,6 +239,50 @@ public partial class ColonyManager
             if (!recipe.Matches(stacks, ref q) || q != servings) return null;
             return new MealPlan { Recipe = recipe, Slots = pick.Select(p => (p.Sample, p.Count)).ToList(), Servings = servings };
         }
+    }
+
+    /// <summary>
+    /// For the report (0.209.9, Aaron: the cook made no stew): what the kitchen has to cook with, and for every pot
+    /// meal whether it can be made now, or which ingredient is missing.
+    /// </summary>
+    public List<string> KitchenLines(Colony colony, Building hut, CitizenRecord? cook)
+    {
+        var lines = new List<string>();
+        var found = cook != null ? FindCleanPot(colony, hut, cook) : null;
+        var (slots, maxSlotStack, _) = PotSize(colony, hut, cook);
+        var larder = Larder(colony, hut, cook);
+        bool water = cook != null && WaterAvailable(colony, hut, cook);
+        lines.Add("Cook: " + (cook == null ? "none" : $"{cook.Name}, Cooking {SkillLevel(cook, "cooking")}, cooks at level {CookLevel(colony, cook)} (the hut's level limits it)"));
+        lines.Add("Dishes: " + (hut.KitchenChosen ? "only the ones picked on the Kitchen tab" : $"the cook chooses, {Config.KitchenAutoMealKeep} of each pot meal"));
+        lines.Add("Cooking pot: " + (found != null ? found.GetName() : "none clean found (cook, hut storage, warehouse)") + $", {slots} slots");
+        lines.Add("Fire pit: " + (CookFirepit(colony, hut) is { } pit ? "at " + pit.Pos.ToLocalPosition(sapi) : "none found for this hut"));
+        lines.Add("Water: " + (water ? "yes" : "no (needs CookUsesWater, water nearby and a bucket or jug with the cook or in the hut)"));
+        lines.Add("Food counted: " + (larder.Count == 0 ? "none" : string.Join(", ", larder.Values.OrderByDescending(a => a.Count).Take(30).Select(a => a.Count + "x " + a.Sample.GetName()))));
+        if (water && WaterSample() is { } sample) larder[sample.Collectible.Code] = (sample, 1_000_000);
+        var recipes = MealRecipes();
+        lines.Add($"Pot meals the game knows: {recipes.Count}");
+        foreach (var recipe in recipes)
+        {
+            string head = $"{recipe.Code}: needs Cooking {MealLevel(recipe)}, keep {MealKeep(hut, recipe)}, ready {MealStock(colony, hut, recipe, cook)}";
+            if (slots > 0 && PlanMeal(recipe, larder, slots, 1, maxSlotStack) is { } plan)
+            {
+                lines.Add(head + ". CAN be made from " + string.Join(", ", plan.Slots.Select(x => x.Count + "x " + x.Sample.GetName())));
+                continue;
+            }
+            var parts = new List<string>();
+            bool allThere = true;
+            foreach (var i in recipe.Ingredients!)
+            {
+                var fits = larder.Values.Where(a => i.GetMatchingStack(a.Sample) != null).Select(a => a.Sample.GetName()).ToList();
+                if (i.MinQuantity <= 0 && fits.Count == 0) continue;
+                if (i.MinQuantity > 0 && fits.Count == 0) allThere = false;
+                parts.Add($"{i.Code} {i.MinQuantity} to {i.MaxQuantity}: " + (fits.Count == 0 ? "NOTHING on hand fits" : string.Join("/", fits.Take(4))));
+            }
+            string why = slots <= 0 ? "no cooking pot" : recipe.Ingredients!.Sum(i => i.MinQuantity) > slots ? "needs more slots than the pot has"
+                : allThere ? "every needed ingredient is on hand, but not enough of one, or the game refused the mix" : "an ingredient is missing";
+            lines.Add(head + ". Cannot be made: " + why + ". " + string.Join("; ", parts));
+        }
+        return lines;
     }
 
     /// <summary>A clean cooking pot the cook can use: one it carries, one in the hut storage or one in the warehouse.</summary>

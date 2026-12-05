@@ -25,10 +25,28 @@ public partial class ColonyManager
 
     // ---- Containers -----------------------------------------------------------------------
 
+    /// <summary>
+    /// Every Warehouse block of the colony (0.209.4: a colony can have several), the first one placed first.
+    /// </summary>
+    public List<BlockPos> WarehouseSpots(Colony colony)
+    {
+        var spots = new List<BlockPos>();
+        if (colony.WarehousePos != null) spots.Add(colony.WarehousePos);
+        foreach (var b in colony.Buildings)
+        {
+            if (b.Type == BuildingTypes.Warehouse && !b.Removing && !spots.Any(p => p.Equals(b.HutPos))) spots.Add(b.HutPos);
+        }
+        return spots;
+    }
+
+    /// <summary>
+    /// The storage of every Warehouse, the first Warehouse's chests first, so it fills up before the next one
+    /// is used and stock is counted across all of them.
+    /// </summary>
     public IEnumerable<BlockEntityContainer> WarehouseContainers(Colony colony)
     {
-        if (colony.WarehousePos == null) return Enumerable.Empty<BlockEntityContainer>();
-        var w = colony.WarehousePos;
+        var spots = WarehouseSpots(colony);
+        if (spots.Count == 0) return Enumerable.Empty<BlockEntityContainer>();
         // Drop-off and worker hut chests are never warehouse storage, or couriers would shuffle items in circles.
         var excluded = new HashSet<BlockPos>(DropOffContainers(colony).Select(c => c.Pos));
         foreach (var hut in colony.Buildings.Where(b => HasOwnStorage(b.Type)))
@@ -37,19 +55,24 @@ public partial class ColonyManager
         }
         // Nor is a work station's own small storage (the Courier's Station stands in the Warehouse).
         excluded.UnionWith(colony.Buildings.Where(b => b.IsStation).Select(b => b.HutPos));
-        // The storage within WarehouseRadius of the Warehouse block, and anywhere inside the Warehouse's own building.
-        int x1 = w.X - WarehouseRadius, y1 = w.Y - WarehouseHeight, z1 = w.Z - WarehouseRadius;
-        int x2 = w.X + WarehouseRadius, y2 = w.Y + WarehouseHeight, z2 = w.Z + WarehouseRadius;
-        if (GetBuilding(colony, w) is { } warehouse && Blueprints.Get(warehouse, Math.Max(1, warehouse.Level)) is { Steps.Count: > 0 })
+        var found = new List<BlockEntityContainer>();
+        var seen = new HashSet<BlockPos>();
+        foreach (var w in spots)
         {
-            var (min, max) = BuildingBox(warehouse);
-            x1 = Math.Min(x1, min.X); y1 = Math.Min(y1, min.Y); z1 = Math.Min(z1, min.Z);
-            x2 = Math.Max(x2, max.X); y2 = Math.Max(y2, max.Y); z2 = Math.Max(z2, max.Z);
+            // The storage within WarehouseRadius of the Warehouse block, and anywhere inside the Warehouse's own building.
+            int x1 = w.X - WarehouseRadius, y1 = w.Y - WarehouseHeight, z1 = w.Z - WarehouseRadius;
+            int x2 = w.X + WarehouseRadius, y2 = w.Y + WarehouseHeight, z2 = w.Z + WarehouseRadius;
+            if (GetBuilding(colony, w) is { } warehouse && Blueprints.Get(warehouse, Math.Max(1, warehouse.Level)) is { Steps.Count: > 0 })
+            {
+                var (min, max) = BuildingBox(warehouse);
+                x1 = Math.Min(x1, min.X); y1 = Math.Min(y1, min.Y); z1 = Math.Min(z1, min.Z);
+                x2 = Math.Max(x2, max.X); y2 = Math.Max(y2, max.Y); z2 = Math.Max(z2, max.Z);
+            }
+            found.AddRange(FindBlockEntities<BlockEntityContainer>(new Cuboidi(x1, y1, z1, x2, y2, z2))
+                .Where(c => !excluded.Contains(c.Pos) && IsStorageVessel(c) && seen.Add(c.Pos))
+                .OrderBy(c => c.Pos.DistanceSqTo(w.X, w.Y, w.Z)));
         }
-        return FindBlockEntities<BlockEntityContainer>(new Cuboidi(x1, y1, z1, x2, y2, z2))
-            .Where(c => !excluded.Contains(c.Pos) && IsStorageVessel(c))
-            .OrderBy(c => c.Pos.DistanceSqTo(w.X, w.Y, w.Z))
-            .ToList();
+        return found;
     }
 
     public IEnumerable<BlockEntityContainer> DropOffContainers(Colony colony)
@@ -80,6 +103,8 @@ public partial class ColonyManager
     /// </summary>
     public ItemStack? TakeItems(IEnumerable<BlockEntityContainer> containers, ItemMatch match, int max)
     {
+        containers = containers.ToList();
+        foreach (var c in containers) SplitOversized(c);
         var found = containers.SelectMany(c => c.Inventory.Where(s => !s.Empty && match(s.Itemstack)).Select(s => (Container: c, Slot: s))).ToList();
         if (found.Any(f => CanSpoil(f.Slot.Itemstack))) found = found.OrderBy(f => HoursUntilSpoiled(f.Slot)).ToList();
 
@@ -101,6 +126,34 @@ public partial class ColonyManager
         }
         foreach (var container in changed) container.MarkDirty(true);
         return taken;
+    }
+
+    /// <summary>
+    /// Stacks bigger than the game allows (items spawned with a command or in creative) are split into normal ones,
+    /// as far as the container has empty slots (0.200.0). In the overnight test such stacks in a trunk and in a hut
+    /// stopped the couriers until Aaron split them by hand.
+    /// </summary>
+    public void SplitOversized(BlockEntityContainer container)
+    {
+        bool changed = false;
+        foreach (var slot in container.Inventory)
+        {
+            if (slot.Empty || slot.Itemstack.Collectible == null) continue;
+            int max = Math.Max(1, slot.Itemstack.Collectible.MaxStackSize);
+            while (slot.StackSize > max)
+            {
+                var free = container.Inventory.FirstOrDefault(s => s.Empty && s.CanHold(slot));
+                if (free == null) break;
+                var part = slot.Itemstack.Clone();
+                part.StackSize = Math.Min(max, slot.StackSize - max);
+                slot.Itemstack.StackSize -= part.StackSize;
+                free.Itemstack = part;
+                free.MarkDirty();
+                slot.MarkDirty();
+                changed = true;
+            }
+        }
+        if (changed) container.MarkDirty(true);
     }
 
     /// <summary>Puts as much of the stack as fits into the container. Returns how many items moved.</summary>
@@ -203,6 +256,7 @@ public partial class ColonyManager
         foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
         {
             if (request.LeasedByCitizenId != 0 && request.LeaseUntilTotalHours > now) continue;
+            if (RequestHeld(request) != null) continue;
             if (CountItems(warehouse, Matcher(request.ItemCode)) <= 0 && SpareForRequest(colony, request) == null) continue;
 
             request.LeasedByCitizenId = courier.CitizenId;
@@ -240,6 +294,55 @@ public partial class ColonyManager
         return Math.Max(wanted, sample.Collectible.MaxStackSize);
     }
 
+    /// <summary>
+    /// Requests a courier could not deliver, until when (game hours) no courier takes them again, and why ("reach",
+    /// "full"). Kept in memory only (0.200.0).
+    /// </summary>
+    readonly Dictionary<int, (double UntilHours, string Why)> heldRequests = new();
+    /// <summary>Game hours a request rests after a courier gave up on it, so the same load is not carried back and forth.</summary>
+    const double RequestHoldHours = 3;
+
+    /// <summary>A courier gives up on a request for now: it is set free and rests for a few hours.</summary>
+    public void HoldRequest(Colony colony, DeliveryRequest request, string why)
+    {
+        heldRequests[request.RequestId] = (sapi.World.Calendar.TotalHours + RequestHoldHours, why);
+        ReleaseRequest(colony, request);
+    }
+
+    /// <summary>Why no courier takes this request right now ("reach": no way to the hut, "full": its storage is full), or null.</summary>
+    public string? RequestHeld(DeliveryRequest request)
+    {
+        if (!heldRequests.TryGetValue(request.RequestId, out var held)) return null;
+        if (held.UntilHours > sapi.World.Calendar.TotalHours) return held.Why;
+        heldRequests.Remove(request.RequestId);
+        return null;
+    }
+
+    /// <summary>
+    /// The hut whose storage a request goes to: the one whose block or chest it names. A builder's requests are
+    /// tagged with the building being built, but go to the Builder's Hut. Null for a player's request to a loose chest.
+    /// </summary>
+    public Building? RequestHut(Colony colony, DeliveryRequest request)
+    {
+        if (GetBuilding(colony, request.DestPos) is { } named) return named;
+        return colony.Buildings.FirstOrDefault(b => !b.IsStation && HasOwnStorage(b.Type) && HutStorage(colony, b).Any(c => c.Pos.Equals(request.DestPos)));
+    }
+
+    /// <summary>
+    /// Counts things a player put into a hut's storage toward the hut's open requests for them (0.200.0), oldest
+    /// first, so couriers stop bringing what is already there.
+    /// </summary>
+    public void CountTowardRequests(Colony colony, Building hut, string itemCode, int amount)
+    {
+        foreach (var request in RequestsOf(colony, hut).Where(r => r.ItemCode == itemCode).ToList())
+        {
+            if (amount <= 0) break;
+            int part = Math.Min(amount, request.Remaining);
+            RecordDelivery(colony, request, part);
+            amount -= part;
+        }
+    }
+
     public void ReleaseRequest(Colony colony, DeliveryRequest request)
     {
         request.LeasedByCitizenId = 0;
@@ -249,16 +352,97 @@ public partial class ColonyManager
     /// <summary>Records a delivery, removing the request once it is complete.</summary>
     public void RecordDelivery(Colony colony, DeliveryRequest request, int amount)
     {
+        // The Bailiff's wait starts again with every delivery to a hut (0.201.0).
+        if (amount > 0 && RequestHut(colony, request) is { } gotIt) lastDelivery[(colony.ColonyId, gotIt.BuildingId)] = sapi.World.Calendar.TotalDays;
         request.Delivered += amount;
         request.LeasedByCitizenId = 0;
         // Once what the hut needs is there, the spare only comes along on the same trip, so nobody waits for it.
-        if (request.Remaining <= 0 || amount > 0 && request.Remaining <= request.Extra) colony.Requests.Remove(request);
+        bool done = request.Remaining <= 0 || amount > 0 && request.Remaining <= request.Extra;
+        if (done) colony.Requests.Remove(request);
+        if (PathDebug) Mod.Logger.Notification("[requests] {0}: {1} x{2} for {3}, {4} more arrived ({5} of {6}){7}", request.RequestId, request.ItemCode,
+            request.Quantity, request.RequestedBy, amount, request.Delivered, request.Quantity, done ? ", closed" : "");
         MarkDirty(colony);
     }
 
-    public void CancelRequest(Colony colony, DeliveryRequest request)
+    public void CancelRequest(Colony colony, DeliveryRequest request, string why = "cancelled")
     {
         colony.Requests.Remove(request);
+        if (PathDebug) Mod.Logger.Notification("[requests] {0}: {1} x{2} for {3} dropped at {4} of {5}: {6}", request.RequestId, request.ItemCode,
+            request.Quantity, request.RequestedBy, request.Delivered, request.Quantity, why);
         MarkDirty(colony);
+    }
+
+    /// <summary>When (total days) something asked for last reached each hut. Not saved.</summary>
+    readonly Dictionary<(string Colony, int Building), double> lastDelivery = new();
+
+    readonly Dictionary<int, double> requestSeen = new();
+
+    /// <summary>
+    /// A request for the worker's own hut that he goes for himself, and the chest to take it from; null when there is
+    /// none. From the warehouse after WorkerFetchesAfterHours with no courier bringing it (0.200.0). Since 0.209.0
+    /// (Aaron, bug 174) also from another hut's storage, only what that hut can spare: straight away while the colony
+    /// has no Courier, and after WorkerFetchesFromHutsHours (a full game day) when it has one.
+    /// </summary>
+    public (DeliveryRequest Request, BlockEntityContainer Source, ItemMatch Take, bool FromHut)? OverdueOwnRequest(Colony colony, CitizenRecord worker)
+    {
+        if (worker.WorkplacePos == null) return null;
+        if (GetBuilding(colony, worker.WorkplacePos) is not { } hut) return null;
+        double now = sapi.World.Calendar.TotalHours;
+        bool courier = HasCourier(colony);
+        double warehouseWait = courier ? Config.WorkerFetchesAfterHours : 0;
+        double hutWait = courier ? Config.WorkerFetchesFromHutsHours : 0;
+        List<BlockEntityContainer>? warehouse = null;
+        foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
+        {
+            if (request.Remaining <= 0) continue;
+            if (!requestSeen.TryGetValue(request.RequestId, out double since)) requestSeen[request.RequestId] = since = now;
+            if (request.LeasedByCitizenId != 0 && request.LeasedByCitizenId != worker.CitizenId && request.LeaseUntilTotalHours > now) continue;
+            if (RequestHeld(request) == "full" || RequestHut(colony, request) != hut) continue;
+            var match = Matcher(request.ItemCode);
+            if (colony.WarehousePos != null && (!courier || Config.WorkerFetchesAfterHours > 0) && now - since >= warehouseWait)
+            {
+                warehouse ??= WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList();
+                if (SoonestToSpoil(warehouse, match) is { } chest) return (request, chest, match, false);
+            }
+            if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare) return (request, spare.Chest, spare.Spare, true);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Tidies tool requests (0.200.0): one is dropped when the hut that asked already has such a tool in its storage,
+    /// or its only worker carries one. Tools given by hand or picked up left the request open, and a second tool came.
+    /// </summary>
+    void TidyToolRequests(Colony colony)
+    {
+        // When each request was first seen, for workers who fetch for themselves after a wait (OverdueOwnRequest).
+        double hours = sapi.World.Calendar.TotalHours;
+        foreach (var r in colony.Requests) requestSeen.TryAdd(r.RequestId, hours);
+        foreach (var request in colony.Requests.Where(r => r.RequestedBy.StartsWith("building:") && r.LeasedByCitizenId == 0).ToList())
+        {
+            if (ParseToolCode(request.ItemCode) is not { } tool || RequestHut(colony, request) is not { } hut) continue;
+            bool fits(ItemStack s) => ToolFits(s, tool.Type, tool.Tier);
+            var workers = colony.Citizens.Where(c => c.Alive && c.WorkplacePos != null && c.WorkplacePos.Equals(hut.HutPos)).ToList();
+            bool inStorage = CountItems(HutStorage(colony, hut).ToList(), fits) > 0;
+            bool carried = workers.Count == 1 && (PackCount(workers[0], fits) > 0
+                || fits((sapi.World.GetEntityById(workers[0].EntityId) as EntityAgent)?.RightHandItemSlot?.Itemstack!));
+            if (inStorage || carried) CancelRequest(colony, request, inStorage ? "the hut has this tool in its storage" : workers[0].Name + " already carries this tool");
+        }
+    }
+
+    /// <summary>
+    /// Tidies hut requests (0.209.0, bug 177 family): a worker hut's own request nobody is carrying is closed once
+    /// the hut's storage already holds as many as it still asks for. Things the worker brought home himself or a
+    /// player put in left the request open (5 sticks asked for with 35 in the hut).
+    /// </summary>
+    void TidyHutRequests(Colony colony)
+    {
+        foreach (var request in colony.Requests.Where(r => r.RequestedBy.StartsWith("building:") && r.LeasedByCitizenId == 0 && r.Remaining > 0).ToList())
+        {
+            if (ParseToolCode(request.ItemCode) != null || RequestHut(colony, request) is not { } hut) continue;
+            if (hut.Type == BuildingTypes.Builder || !IsWorkerHut(hut.Type) || RequestTag(hut) != request.RequestedBy) continue;
+            if (CountItems(HutStorage(colony, hut).ToList(), Matcher(request.ItemCode)) >= request.Remaining)
+                CancelRequest(colony, request, "the hut already has it in its storage");
+        }
     }
 }

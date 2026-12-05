@@ -29,6 +29,16 @@ public partial class ColonyManager
 
     static bool WorksFarOut(string? job) => job is Jobs.Forester or Jobs.Farmer or Jobs.Guard or Jobs.Prospector or Jobs.Miner or Jobs.Quarrier or Jobs.Explorer or Jobs.Gatherer or Jobs.Hunter;
 
+    /// <summary>
+    /// True for a settler that keeps going while no player is near. The outdoor jobs always do; with config
+    /// AllJobsWorkFarOut (Aaron, 0.202.0, on by default) every grown settler with a job does: builders, couriers, cooks
+    /// and crafters too.
+    /// </summary>
+    bool KeepsWorkingFarOut(Colony colony, CitizenRecord citizen) =>
+        WorksFarOut(citizen.JobCode)
+        || Config.AllJobsWorkFarOut && !string.IsNullOrEmpty(citizen.JobCode) && !citizen.IsChild && !citizen.Visitor
+        || colony.Teardowns.Any(t => t.BuilderCitizenId == citizen.CitizenId);
+
     void OnFarWorkTick(float dt)
     {
         var players = sapi.World.AllOnlinePlayers.Select(p => p.Entity).Where(e => e != null).ToList();
@@ -39,9 +49,19 @@ public partial class ColonyManager
         {
             foreach (var colony in colonies.Values)
             {
+                // With every job working, the Town Hall and the Warehouse stay loaded too while the players are away:
+                // couriers, builders and crafters all go there.
+                if (Config.AllJobsWorkFarOut && colony.Citizens.Any(c => c.Alive && !string.IsNullOrEmpty(c.JobCode) && !c.Visitor))
+                {
+                    if (FarFromPlayers(players, colony.TownHallPos.ToVec3d(), GlobalConstants.DefaultSimulationRange)) KeepAround(want, colony.TownHallPos.ToVec3d(), size);
+                    foreach (var warehouse in WarehouseSpots(colony))
+                    {
+                        if (FarFromPlayers(players, warehouse.ToVec3d(), GlobalConstants.DefaultSimulationRange)) KeepAround(want, warehouse.ToVec3d(), size);
+                    }
+                }
                 foreach (var citizen in colony.Citizens)
                 {
-                    if (!citizen.Alive || citizen.IsDowned || !WorksFarOut(citizen.JobCode) && !colony.Teardowns.Any(t => t.BuilderCitizenId == citizen.CitizenId)) continue;
+                    if (!citizen.Alive || citizen.IsDowned || !KeepsWorkingFarOut(colony, citizen)) continue;
                     // The worker plans every trip from its hut and takes what it gathered there, so a hut no player is
                     // near stays loaded too; without it the worker finds no hut storage and stops.
                     if (citizen.WorkplacePos is { } hutPos && FarFromPlayers(players, hutPos.ToVec3d(), GlobalConstants.DefaultSimulationRange))
@@ -56,6 +76,23 @@ public partial class ColonyManager
                         continue;
                     }
                     bool far = FarFromPlayers(players, entity.Pos.XYZ, entity.SimulationRange);
+                    CheckLand(citizen, entity);
+                    // Back near a player after being far out (0.212.1, Aaron: roamers glided and vanished while working
+                    // until the game was restarted): everything about the settler is sent to the players again.
+                    if (entity.AlwaysActive && !far)
+                    {
+                        entity.WatchedAttributes.MarkAllDirty();
+                        entity.AnimManager.AnimationsDirty = true;
+                        // 0.214.0 (test 5 bug 1: settlers sit, stand and snap back after the player went far and came
+                        // back, until a restart): the position is sent again too, by a move onto the spot it stands on,
+                        // so a player's screen drops the old one. Not mid-climb or mid-jump.
+                        if (Config.ResendPositionNearPlayer && entity.OnGround && !entity.Teleporting)
+                        {
+                            var p = entity.ServerPos;
+                            entity.TeleportToDouble(p.X, p.Y, p.Z);
+                        }
+                        Mod.Logger.Notification("[createacolony] [land] {0} is back near a player at {1}: position and pose sent again", citizen.Name, entity.Pos.AsBlockPos.ToLocalPosition(sapi));
+                    }
                     if (entity.AlwaysActive != far) entity.AlwaysActive = far;
                     if (!far) continue;
                     // The game stops running a creature once no player is within its simulation range, and AlwaysActive
@@ -92,6 +129,47 @@ public partial class ColonyManager
             if (players.Any(p => HorizontalDistanceSq(p.Pos.XYZ, center) <= releaseSq)) continue;
             sapi.WorldManager.UnloadChunkColumn(column.X, column.Y);
             releasingColumns.Remove(column);
+        }
+    }
+
+    readonly Dictionary<int, int> landMismatch = new();
+
+    /// <summary>
+    /// The game lists every entity in the piece of land (chunk) it stands in, and moves it to the next list once a
+    /// second, but only while the old piece is loaded. A settler left in a wrong list is treated as being somewhere
+    /// else (0.212.1, bug 184). When a settler's list has been wrong for 3 seconds, it is put right here and the log
+    /// says so.
+    /// </summary>
+    void CheckLand(CitizenRecord citizen, EntitySettler entity)
+    {
+        try
+        {
+            const int size = GlobalConstants.ChunkSize;
+            var at = entity.Pos.AsBlockPos;
+            long real = ((long)(at.Y / size) * 2097152L + at.Z / size) * 2097152L + at.X / size;
+            if (entity.InChunkIndex3d == real || entity.Teleporting)
+            {
+                landMismatch.Remove(citizen.CitizenId);
+                return;
+            }
+            int n = landMismatch.GetValueOrDefault(citizen.CitizenId) + 1;
+            landMismatch[citizen.CitizenId] = n;
+            if (n < 3) return;
+            landMismatch.Remove(citizen.CitizenId);
+            var newChunk = sapi.World.BlockAccessor.GetChunkAtBlockPos(at);
+            if (newChunk == null) return;
+            var oldChunk = sapi.WorldManager.GetChunk(entity.InChunkIndex3d);
+            oldChunk?.RemoveEntity(entity.EntityId);
+            oldChunk?.MarkModified();
+            newChunk.RemoveEntity(entity.EntityId);
+            newChunk.AddEntity(entity);
+            newChunk.MarkModified();
+            entity.InChunkIndex3d = real;
+            Mod.Logger.Notification("[createacolony] [land] {0} at {1} was listed in the wrong piece of land ({2}); put right", citizen.Name, at, oldChunk == null ? "old piece not loaded" : "old piece loaded");
+        }
+        catch (System.Exception e)
+        {
+            Mod.Logger.Warning("[createacolony] [land] check failed for {0}: {1}", citizen.Name, e.Message);
         }
     }
 

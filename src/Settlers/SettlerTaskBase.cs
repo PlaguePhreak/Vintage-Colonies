@@ -15,6 +15,8 @@ namespace CreateAColony.Settlers;
 public abstract class SettlerTaskBase : AiTaskBase
 {
     const int MaxPathAttempts = 3;
+    /// <summary>How many spots one path search looks at on the first try; later tries look at three times as many.</summary>
+    const int SearchDepth = 2000;
     const long RetryDelayMs = 4000;
     /// <summary>A walking settler that has not moved this far in NoProgressMs plans a new path.</summary>
     const double ProgressDistance = 0.5;
@@ -63,6 +65,9 @@ public abstract class SettlerTaskBase : AiTaskBase
     Vec3d lastProgressPos = new();
     long lastProgressMs;
 
+    /// <summary>For the report (0.209.7): what last went wrong on this walk, and what became of the ladder search.</summary>
+    string? failWhy, ladderNote;
+
     enum LadderPhase { None, ToStart, Climbing }
     LadderPhase ladderPhase;
     LadderClimb? ladder;
@@ -106,10 +111,41 @@ public abstract class SettlerTaskBase : AiTaskBase
         finalRange = range;
         refreshGoal = refresh;
         arrived = false;
+        failureNoted = false;
+        arrivalNoted = false;
+        WalkRefusal = null;
+        // Back where this settler got lost before (0.198.0), or a goal it has given up for now (0.200.0): no walk
+        // there, it counts as no path.
+        if (manager != null && Citizen is { } lost)
+        {
+            if (manager.IsOffLimits(Colony, lost, target)) WalkRefusal = "off limits";
+            else if (CanGiveUp && manager.GaveUpOn(lost, target, out _)) WalkRefusal = "given up";
+            if (WalkRefusal != null)
+            {
+                failed = true;
+                failureNoted = true;
+                onLeg = false;
+                attempts = MaxPathAttempts;
+                legDone = false;
+                pathTraverser.Stop();
+                // Written to the log once per goal, not every time the task asks again (0.211.1).
+                bool firstTime = manager.NoteWalk(lost, entity, TaskName, WalkRefusal, target);
+                if (firstTime && manager.PathDebug) manager.Mod.Logger.Notification("[pathing] {0} at {1}: walk to {2} refused ({3}, {4})", lost.Name, entity.Pos.AsBlockPos, target.AsBlockPos, WalkRefusal, TaskName);
+                return;
+            }
+        }
         legTry = 0;
+        swims = 0;
+        swimLeg = false;
+        failWhy = ladderNote = null;
+        legLadderTried = false;
+        WalkStartedOffGround = OffGroundLevel();
+        ladderRescues = 0;
+        straightWalks = shoreWalks = 0;
         EndLadder();
         triedLadders.Clear();
         ladderFalls = 0;
+        doorHelps = 0;
         if (Will is { } will)
         {
             will.Heading(target, range);
@@ -127,6 +163,7 @@ public abstract class SettlerTaskBase : AiTaskBase
         stuckReplans = 0;
         failed = false;
         legDone = false;
+        swimLeg = false;
         var here = entity.Pos.XYZ;
         double dx = finalGoal!.X - here.X, dz = finalGoal.Z - here.Z;
         onLeg = System.Math.Sqrt(dx * dx + dz * dz) > LegLength + 4;
@@ -154,6 +191,8 @@ public abstract class SettlerTaskBase : AiTaskBase
             StartPath();
             return;
         }
+        // Nowhere to stand in any direction: often open water. Swim across it (0.209.0).
+        if (TrySwim()) return;
         failed = true;
         attempts = MaxPathAttempts;
         Will?.NoPathFound();
@@ -170,7 +209,15 @@ public abstract class SettlerTaskBase : AiTaskBase
         return manager.FreeSpotNear(entity, column, 2);
     }
 
-    protected bool Arrived => arrived || (finalGoal != null && entity.Pos.SquareDistanceTo(finalGoal) <= (finalRange + 0.6f) * (finalRange + 0.6f));
+    protected bool Arrived
+    {
+        get
+        {
+            bool there = arrived || (finalGoal != null && entity.Pos.SquareDistanceTo(finalGoal) <= (finalRange + 0.6f) * (finalRange + 0.6f));
+            if (there) NoteArrival();
+            return there;
+        }
+    }
 
     /// <summary>
     /// For a settler whose walk to its bed failed: true when the bed is close enough (BedFindWayRange) to get into
@@ -186,7 +233,57 @@ public abstract class SettlerTaskBase : AiTaskBase
     protected bool PathFailedOnce => failed;
 
     /// <summary>True once the target could not be reached after several attempts.</summary>
-    protected bool PathFailed => failed && attempts >= MaxPathAttempts && (!onLeg || legTry >= Legs.Length);
+    protected bool PathFailed
+    {
+        get
+        {
+            bool done = failed && attempts >= MaxPathAttempts && (!onLeg || legTry >= Legs.Length);
+            if (done) NoteFailure();
+            return done;
+        }
+    }
+
+    /// <summary>Why the last WalkTo was not even started ("off limits", "given up"), or null. For statuses.</summary>
+    protected string? WalkRefusal { get; private set; }
+
+    /// <summary>False for walks a settler must never give up: to bed, to food, to safety.</summary>
+    protected virtual bool CanGiveUp => true;
+
+    /// <summary>False when the task has its own answer to a walk that fails (the sleep task carries the settler to bed).</summary>
+    protected virtual bool HelpedWhenStuck => true;
+
+    /// <summary>This task's name in the walking history: "Courier", "Sleep".</summary>
+    string TaskName => GetType().Name.Replace("AiTaskSettler", "");
+
+    bool failureNoted;
+    bool arrivalNoted;
+
+    /// <summary>The first time a walk is seen to have failed for good: counted, helped or given up (ColonyManager.WalkTrouble.cs).</summary>
+    void NoteFailure()
+    {
+        if (failureNoted || manager == null || finalGoal == null) return;
+        failureNoted = true;
+        if (!CountsForWillpower || Citizen is not { } citizen) return;
+        string result = HelpedWhenStuck ? manager.WalkFailed(Colony, citizen, entity, finalGoal, CanGiveUp) : "no way";
+        // Why it failed, as far as the walk knows (0.209.7): what went wrong last, and a goal on another level.
+        int levels = (int)System.Math.Round(finalGoal.Y - entity.Pos.Y);
+        string detail = (failWhy != null ? " (" + failWhy : " (no reason noted")
+            + (System.Math.Abs(levels) >= 2 ? ", goal " + System.Math.Abs(levels) + (levels > 0 ? " up" : " down") + ", " + (ladderNote ?? "ladder not tried") : "") + ")";
+        string blocker = manager.NoteWalkBlocker(Colony?.ColonyId, entity, finalGoal);
+        manager.NoteWalk(citizen, entity, TaskName, result + detail + ", in the way: " + blocker, finalGoal);
+        manager.Tally(citizen, "walks failed");
+        manager.CountWalk(Colony?.ColonyId, "failed");
+    }
+
+    void NoteArrival()
+    {
+        if (arrivalNoted || manager == null || finalGoal == null) return;
+        arrivalNoted = true;
+        if (!CountsForWillpower || Citizen is not { } citizen) return;
+        manager.WalkArrived(citizen, finalGoal);
+        manager.NoteWalk(citizen, entity, TaskName, "arrived", finalGoal);
+        manager.CountWalk(Colony?.ColonyId, "arrived");
+    }
 
     /// <summary>The settler's step height as its entity file sets it, before any stair boost.</summary>
     float? baseStepHeight;
@@ -230,6 +327,18 @@ public abstract class SettlerTaskBase : AiTaskBase
             // Willpower moved the settler: plan the walk again from the new spot.
             seenRelocations = will.Relocations;
             EndLadder();
+            // Stuck here again and again (0.209.0, bug 183): the area is off limits now and the walk ends.
+            if (manager != null && finalGoal != null && CanGiveUp && Citizen is { } stuckOne && manager.NoteStuckPlace(Colony, stuckOne, entity, finalGoal))
+            {
+                pathTraverser.Stop();
+                failed = true;
+                failureNoted = true;
+                onLeg = false;
+                attempts = MaxPathAttempts;
+                return;
+            }
+            // Water straight ahead: swim across instead of trying the shore again.
+            if (TrySwim()) return;
             legTry = 0;
             StartLeg();
             return;
@@ -238,6 +347,20 @@ public abstract class SettlerTaskBase : AiTaskBase
         {
             if (!ladder!.Tick(entity, moveSpeed, out bool climbFailed)) return;
             if (climbFailed && (!ladder.Fell || ++ladderFalls > 1)) triedLadders.Add(ladder.Column);
+            // Every climb's end goes in the settler's counts, its diary and the log (0.209.7).
+            string climbEnd = ladder.Carried ? "carried to the far end" : ladder.Fell ? "fell" : climbFailed ? "failed" : "finished";
+            ladderNote = "climb " + climbEnd;
+            if (manager != null && Citizen is { } climber)
+            {
+                manager.Tally(climber, "climbs " + climbEnd);
+                manager.Diary(climber, $"climb {(ladder.Up ? "up" : "down")} the ladder at {ladder.Column}: {climbEnd}");
+                if (climbFailed || ladder.Carried) manager.Mod.Logger.Notification("[createacolony] [ladders] {0} at {1}: climb {2} the ladder at {3} {4}", climber.Name, entity.Pos.AsBlockPos, ladder.Up ? "up" : "down", ladder.Column, climbEnd);
+            }
+            if (manager?.PathDebug == true && (climbFailed || ladder.Carried))
+            {
+                manager.Mod.Logger.Notification("[pathing] settler {0} at {1}: the climb at {2} {3}", entity.EntityId, entity.Pos.AsBlockPos, ladder.Column,
+                    ladder.Carried ? "got nowhere, set down at its other end" : ladder.Fell ? "ended in a fall" : "failed");
+            }
             EndLadder();
             legTry = 0;
             StartLeg();
@@ -268,10 +391,11 @@ public abstract class SettlerTaskBase : AiTaskBase
                     legTry++;
                     StartLeg();
                 }
-                // No stretch can be walked: a cliff in the way. Climb it by ladder, or put ladders up.
+                // No stretch can be walked: water or a cliff in the way. Swim across (0.209.0), climb by ladder, or put ladders up.
                 else if (ladderPhase == LadderPhase.None && now >= retryAtMs)
                 {
                     retryAtMs = now + RetryDelayMs;
+                    if (TrySwim()) return;
                     if (TryLadder()) legTry = 0;
                 }
             }
@@ -287,10 +411,18 @@ public abstract class SettlerTaskBase : AiTaskBase
             lastProgressPos = entity.Pos.XYZ;
             lastProgressMs = now;
         }
+        else if (swimLeg && now - lastProgressMs > NoProgressMs)
+        {
+            // Not getting on in the water: plan again from here (the swim rescue sets a swimmer down on the shore).
+            OnSwimEnd();
+        }
         else if (now - lastProgressMs > NoProgressMs)
         {
             pathTraverser.Stop();
-            if (attempts < MaxPathAttempts) StartPath();
+            stuckReplans = System.Math.Max(stuckReplans, 1);
+            failWhy = "stopped moving on the way";
+            if (ThroughDoor()) StartPath();
+            else if (attempts < MaxPathAttempts) StartPath();
             else failed = true;
         }
     }
@@ -304,7 +436,10 @@ public abstract class SettlerTaskBase : AiTaskBase
         // A search still running would make the traverser ignore this one without a word.
         pathTraverser.Stop();
         // NavigateTo_Async already called OnPathFailed itself when it returns false: do not count that twice.
-        pathTraverser.NavigateTo_Async(goal!, moveSpeed, System.Math.Min(goalRange, WaypointRange), OnArrived, OnStuck, OnPathFailed, 2000, 1);
+        // A second and third try search further (0.200.0): the long way round a fenced yard ran out of search and
+        // counted as "no path" (Builder's Hut 2 in the overnight test).
+        int depth = attempts <= 1 ? SearchDepth : SearchDepth * 3;
+        pathTraverser.NavigateTo_Async(goal!, moveSpeed, System.Math.Min(goalRange, WaypointRange), OnArrived, OnStuck, OnPathFailed, depth, 1);
     }
 
     void OnArrived()
@@ -318,6 +453,12 @@ public abstract class SettlerTaskBase : AiTaskBase
     void OnStuck()
     {
         pathTraverser.Stop();
+        if (ThroughDoor())
+        {
+            attempts = System.Math.Max(0, attempts - 1);
+            StartPath();
+            return;
+        }
         if (ladderPhase != LadderPhase.ToStart && stuckReplans < MaxStuckReplans)
         {
             // Bumped into something on the way: plan again from where it stands, straight away, without
@@ -329,6 +470,60 @@ public abstract class SettlerTaskBase : AiTaskBase
             return;
         }
         OnPathFailed();
+    }
+
+    /// <summary>Swims started on this walk, and whether the stretch being walked is one.</summary>
+    int swims;
+    bool swimLeg;
+    const int MaxSwims = 3;
+
+    /// <summary>
+    /// Water straight ahead between the settler and its goal (0.209.0, Aaron, bug 183): heads straight for the far
+    /// shore, swimming, without the pathfinder (which never plans through water). False when there is no water
+    /// ahead or no shore in reach.
+    /// </summary>
+    bool TrySwim()
+    {
+        if (manager == null || !manager.Config.SwimAcross || finalGoal == null || swims >= MaxSwims || ladderPhase != LadderPhase.None) return false;
+        if (manager.FarShore(entity, finalGoal, manager.Config.SwimAcrossMaxBlocks) is not { } shore) return false;
+        swims++;
+        swimLeg = true;
+        onLeg = true;
+        legDone = false;
+        failed = false;
+        attempts = 0;
+        stuckReplans = 0;
+        goal = shore;
+        goalRange = 1.5f;
+        lastProgressPos = entity.Pos.XYZ;
+        lastProgressMs = entity.World.ElapsedMilliseconds;
+        pathTraverser.Stop();
+        pathTraverser.WalkTowards(shore, moveSpeed, 1f, OnArrived, OnSwimEnd);
+        if (Citizen is { } swimmer) manager.NoteWalk(swimmer, entity, TaskName, "swims across", shore);
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] settler {0} at {1} swims across to {2}, on the way to {3}", entity.EntityId, entity.Pos.AsBlockPos, shore.AsBlockPos, finalGoal.AsBlockPos);
+        return true;
+    }
+
+    /// <summary>The swim ended without reaching the far shore: the walk is planned again from where the settler is.</summary>
+    void OnSwimEnd()
+    {
+        pathTraverser.Stop();
+        swimLeg = false;
+        legDone = true;
+    }
+
+    /// <summary>Times this walk set the settler down beyond a door it kept bumping at (ColonyManager.HelpThroughDoor).</summary>
+    int doorHelps;
+    const int MaxDoorHelps = 3;
+
+    /// <summary>After a second bump by a door: get the settler through it. False when no door is in the way.</summary>
+    bool ThroughDoor()
+    {
+        if (manager == null || goal == null || ladderPhase != LadderPhase.None || stuckReplans < 1 || doorHelps >= MaxDoorHelps) return false;
+        if (!manager.HelpThroughDoor(entity, goal)) return false;
+        doorHelps++;
+        stuckReplans = 0;
+        return true;
     }
 
     void OnPathFailed()
@@ -345,10 +540,117 @@ public abstract class SettlerTaskBase : AiTaskBase
             StartLeg();
             return;
         }
+        failWhy = "no path found";
+        if (OffTheLadder()) return;
+        if (TryStraight()) return;
         if (!onLeg && TryLadder()) return;
+        // On an upper floor or in a cellar with the goal far away (0.212.6): the walk goes in stretches, and no
+        // stretch can start until the settler is off this floor, so the ladder comes first. Before this the ladder
+        // was only looked for after every stretch had failed, and by then the task had given the walk up.
+        if (onLeg && !legLadderTried && OffGroundLevel())
+        {
+            legLadderTried = true;
+            if (TryLadder())
+            {
+                legTry = 0;
+                return;
+            }
+        }
+        if (!onLeg && TryShoreThenSwim()) return;
         failed = true;
         retryAtMs = entity.World.ElapsedMilliseconds + RetryDelayMs * (attempts - 1);
         if (!onLeg) Will?.NoPathFound();
+    }
+
+    bool legLadderTried;
+
+    /// <summary>True when the last walk set off from a floor above or below the ground outside: an upper floor or a cellar.</summary>
+    protected bool WalkStartedOffGround { get; private set; }
+
+    /// <summary>True when the settler stands 2 or more blocks above or below the ground level of its spot.</summary>
+    bool OffGroundLevel()
+    {
+        var at = entity.Pos.AsBlockPos;
+        var ba = entity.World.BlockAccessor;
+        if (ba.GetChunkAtBlockPos(at) == null) return false;
+        return System.Math.Abs(entity.Pos.Y - (ba.GetTerrainMapheightAt(at) + 1)) >= 2;
+    }
+
+    int ladderRescues;
+    int straightWalks, shoreWalks;
+
+    /// <summary>
+    /// No path, but the goal is close, on this level, and nothing stands on the straight line to it (0.212.0, fix
+    /// 1): walk straight there. The game's search sometimes finds no way across a few clear blocks.
+    /// </summary>
+    bool TryStraight()
+    {
+        if (manager == null || goal == null || manager.Config.StraightWalkBlocks <= 0 || straightWalks >= 2 || ladderPhase != LadderPhase.None) return false;
+        if (System.Math.Abs(goal.Y - entity.Pos.Y) > 1.2 || !manager.StraightWayClear(entity, goal, manager.Config.StraightWalkBlocks)) return false;
+        straightWalks++;
+        failed = false;
+        lastProgressPos = entity.Pos.XYZ;
+        lastProgressMs = entity.World.ElapsedMilliseconds;
+        pathTraverser.WalkTowards(goal, moveSpeed, System.Math.Min(goalRange, WaypointRange), OnArrived, OnStraightStuck);
+        if (Citizen is { } walker) manager.Tally(walker, "straight walks with no path");
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] settler {0} at {1}: no path, walks straight to {2}", entity.EntityId, entity.Pos.AsBlockPos, goal.AsBlockPos);
+        return true;
+    }
+
+    void OnStraightStuck()
+    {
+        pathTraverser.Stop();
+        failWhy = "stopped on a straight walk";
+        failed = true;
+        retryAtMs = entity.World.ElapsedMilliseconds + RetryDelayMs;
+    }
+
+    /// <summary>
+    /// No path, and water is the first thing in the way further off (0.212.0, fix 6): swim if it is right ahead,
+    /// else walk to the shore first; the swim starts from there.
+    /// </summary>
+    bool TryShoreThenSwim()
+    {
+        if (manager == null || finalGoal == null || !manager.Config.SwimAcross || manager.Config.SwimShoreSearchBlocks <= 0) return false;
+        if (TrySwim()) return true;
+        if (shoreWalks >= 2 || swims >= MaxSwims) return false;
+        if (manager.ShoreBeforeWater(entity, finalGoal, manager.Config.SwimShoreSearchBlocks) is not { } shore) return false;
+        shoreWalks++;
+        onLeg = true;
+        legDone = false;
+        failed = false;
+        attempts = 0;
+        stuckReplans = 0;
+        legTry = Legs.Length - 1; // if this stretch fails, the swim is tried next (StartLeg), not other stretches
+        goal = shore;
+        goalRange = 1.5f;
+        if (Citizen is { } walker) manager.NoteWalk(walker, entity, TaskName, "walks to the shore to swim", shore);
+        StartPath();
+        return true;
+    }
+
+    /// <summary>
+    /// No path because the settler hangs part-way on a ladder (0.209.12): it is set down at the end of that ladder
+    /// nearer its goal's height and the walk is planned again from there. At most three times a walk.
+    /// </summary>
+    bool OffTheLadder()
+    {
+        if (manager == null || !manager.Config.LadderClimbing || goal == null || ladderRescues >= 3) return false;
+        if (LadderClimb.OffLadderSpot(manager, entity, finalGoal ?? goal) is not { } spot) return false;
+        ladderRescues++;
+        var from = entity.Pos.AsBlockPos;
+        entity.Controls.WalkVector.Set(0, 0, 0);
+        entity.Pos.Motion.Set(0, 0, 0);
+        SettlerJump.To(entity, spot.X, spot.Y + 0.01, spot.Z);
+        if (Citizen is { } me)
+        {
+            manager.Tally(me, "set down from the middle of a ladder");
+            manager.Diary(me, $"hung part-way on a ladder at {from}, set down at {spot.AsBlockPos}");
+            manager.Mod.Logger.Notification("[createacolony] [ladders] {0} hung part-way on a ladder at {1}, set down at {2}", me.Name, from, spot.AsBlockPos);
+        }
+        attempts = System.Math.Max(0, attempts - 1);
+        StartPath();
+        return true;
     }
 
     /// <summary>
@@ -359,14 +661,33 @@ public abstract class SettlerTaskBase : AiTaskBase
     {
         if (manager == null || !manager.Config.LadderClimbing || goal == null) return false;
         var climb = LadderClimb.Find(manager, entity, goal, System.Math.Max(2, manager.Config.LadderSearchRadius), triedLadders);
+        // None by the settler: the ladders by the goal (0.212.0, fix 2). A cellar or an upper floor is often still a
+        // room or two away when the path search fails, further than the search around the settler looks.
+        bool byGoal = false;
+        if (climb == null && manager.Config.LadderSearchRadiusAtGoal > 0 && System.Math.Abs(goal.Y - entity.Pos.Y) >= 2)
+        {
+            climb = LadderClimb.Find(manager, entity, goal, manager.Config.LadderSearchRadiusAtGoal, triedLadders, goal, 3);
+            byGoal = climb != null;
+        }
         // No ladder there: put one up against the cliff from the ladders the settler carries.
         if (climb == null && manager.Config.ScaffoldClimbing && Colony is { } colony && Citizen is { } citizen)
         {
             int have = manager.PackCount(citizen, ColonyManager.IsLadderStack);
             climb = manager.FindScaffoldSpot(colony, entity, goal, 4, have, triedLadders);
         }
-        if (climb == null) return false;
+        if (climb == null)
+        {
+            if (System.Math.Abs(goal.Y - entity.Pos.Y) >= 2)
+            {
+                ladderNote = "no ladder within " + System.Math.Max(2, manager.Config.LadderSearchRadius) + " blocks";
+                if (Citizen is { } seeker) manager.Tally(seeker, "ladder searches with none found");
+            }
+            else ladderNote = "ladder not tried, this stretch is level";
+            return false;
+        }
         ladder = climb;
+        ladderNote = "ladder at " + climb.Column + (byGoal ? " (by the goal)" : "") + " tried";
+        if (Citizen is { } starter) manager.Tally(starter, "climbs started");
         if (manager.PathDebug) manager.Mod.Logger.Notification("[pathing] settler {0} at {1} climbs the ladder at {2} towards {3}", entity.EntityId, entity.Pos.AsBlockPos, climb.Column, goal.AsBlockPos);
         if (entity.Pos.SquareDistanceTo(climb.Start) < 0.8 * 0.8)
         {
@@ -395,6 +716,7 @@ public abstract class SettlerTaskBase : AiTaskBase
             return;
         }
         ladderPhase = LadderPhase.Climbing;
+        manager?.OpenTrapdoorsFor(entity, ladder.Column);
         if (entity is EntitySettler { Body: { } body }) body.OnLadder = true;
         ladder!.Begin(entity);
         failed = false;
@@ -482,6 +804,9 @@ public abstract class SettlerTaskBase : AiTaskBase
         // The player's "smithing" swing (the prospecting pick's and the hammer's) went with prospectors
         // vanishing while taking a reading (Aaron, 0.75.4), so settlers swing those like a pickaxe.
         if (code == "smithing") code = "pickaxe";
+        // The knife's own swing is "knifestab", its stab at an animal; on a block a knife cuts (the game's
+        // knifeHitBlockAnimation), as settlers already do when skinning (0.212.0).
+        if (code == "knifestab") code = "knifecut";
         if (!SettlerAnimations.PlayerAnimations.Contains(code))
         {
             PlayAnimation(fallback);

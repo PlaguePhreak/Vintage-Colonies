@@ -49,6 +49,9 @@ public partial class GuiDialogHut : GuiDialog
     const int PrioritiesTab = 25;
     /// <summary>A Church's Church tab: Faith, services, the tithe and what the church spends it on.</summary>
     const int ChurchTab = 26;
+    /// <summary>A Barracks' Military plan tab: locust nest sites and the parties sent to them.</summary>
+    const int MilitaryTab = 60;
+    readonly Dictionary<int, int> partySizes = new();
     const int OreRowsPerPage = 6;
     const double OreRowHeight = 44;
     /// <summary>Households shown per page of a Residence's Residents tab.</summary>
@@ -76,6 +79,8 @@ public partial class GuiDialogHut : GuiDialog
     string pendingName = "";
     string hostileSearch = "";
     string collectSearch = "";
+    string recipeSearch = "";
+    bool recipeKeptOnly;
     bool settingSearch;
     int statPeriod = 4;
 
@@ -130,7 +135,8 @@ public partial class GuiDialogHut : GuiDialog
         if (snapshot.IsOreHut) tabs.Add((OreTab, "tab-ore"));
         if (snapshot.IsQuarry) tabs.Add((QuarryTab, "tab-quarry"));
         if (snapshot.MarkerGroups.Count > 0) tabs.Add((MarkersTab, "tab-markers"));
-        if (snapshot.CollectKeys.Count > 0) tabs.Add((CollectTab, "tab-collect"));
+        if (snapshot.CollectKeys.Count > 0) tabs.Add((CollectTab, snapshot.Building.Type == "smelter" ? "tab-molds" : "tab-collect"));
+        if (snapshot.IsBarracks) tabs.Add((MilitaryTab, "tab-military"));
         if (snapshot.IsGuardTower) tabs.AddRange(new[] { (ToolsTab, "tab-tools"), (HostilesTab, "tab-hostiles") });
         // The shared tabs.
         if (snapshot.IsGuardTower || snapshot.IsMiner) tabs.Add((SettingsTab, "tab-settings"));
@@ -187,6 +193,7 @@ public partial class GuiDialogHut : GuiDialog
             case OreTab: ComposeOre(composer); break;
             case QuarryTab: ComposeQuarry(composer); break;
             case MarkersTab: ComposeMarkers(composer); break;
+            case MilitaryTab: ComposeMilitary(composer); break;
             case CollectTab: ComposeCollect(composer); break;
             case ToolsTab: ComposeTools(composer); break;
             case HostilesTab: ComposeHostiles(composer); break;
@@ -214,6 +221,7 @@ public partial class GuiDialogHut : GuiDialog
         SingleComposer.GetSwitch("teachany")?.SetValue(teachAnyType);
         SingleComposer.GetSwitch("autohires")?.SetValue(snapshot.TakesAutoHires);
         SingleComposer.GetSwitch("autoresidents")?.SetValue(snapshot.TakesAutoResidents);
+        SingleComposer.GetSwitch("sparefuel")?.SetValue(snapshot.KeepSpareFuel);
         for (int i = 0; SingleComposer.GetSwitch("hostile-" + i) is { } toggle; i++) toggle.SetValue(hostileSwitchStates[i]);
         for (int i = 0; SingleComposer.GetSwitch("collect-" + i) is { } toggle; i++) toggle.SetValue(collectSwitchStates[i]);
         for (int i = 0; SingleComposer.GetSwitch("markers-" + i) is { } toggle; i++) toggle.SetValue(!snapshot.MarkersOff.Contains(snapshot.MarkerGroups[i]));
@@ -224,6 +232,14 @@ public partial class GuiDialogHut : GuiDialog
             search.SetValue(hostileSearch);
             settingSearch = false;
             if (hostileSearch.Length > 0) SingleComposer.FocusElement(search.TabIndex);
+        }
+        if (SingleComposer.GetTextInput("recipesearch") is { } recipeInput)
+        {
+            settingSearch = true;
+            recipeInput.SetValue(recipeSearch);
+            settingSearch = false;
+            if (recipeSearch.Length > 0) SingleComposer.FocusElement(recipeInput.TabIndex);
+            SingleComposer.GetSwitch("recipekept")?.SetValue(recipeKeptOnly);
         }
         if (SingleComposer.GetTextInput("collectsearch") is { } collectInput)
         {
@@ -253,9 +269,12 @@ public partial class GuiDialogHut : GuiDialog
             : LevelText(b);
         string packText = b.Variant == ""
             ? Lang.Get("createacolony:placement-style", Lang.Get("createacolony:style-" + BlueprintStyles.Normalize(b.Style)))
-            : Lang.Get("createacolony:placement-style-variant", Lang.Get("createacolony:style-" + BlueprintStyles.Normalize(b.Style)), GuiKit.VariantName(b.Variant));
+            : Lang.Get("createacolony:placement-style-variant", Lang.Get("createacolony:style-" + BlueprintStyles.Normalize(b.Style)), GuiKit.VariantName(b.Variant, b.Style));
         double levelHeight = GuiKit.TextHeight(capi, GuiKit.Detail(), levelText, Width - 20);
-        double headerHeight = 40 + levelHeight + 22 + (b.TargetLevel > 0 || b.Removing ? 22 : 0) + 6;
+        // The build's status takes the lines it needs (0.203.0: a long one was cut off after two).
+        bool building = b.TargetLevel > 0 || b.Removing;
+        double statusHeight = building ? Math.Max(22, GuiKit.TextHeight(capi, GuiKit.Detail(), StatusText(b), Width - 20) + 4) : 0;
+        double headerHeight = 40 + levelHeight + 22 + statusHeight + 6;
         composer.AddInset(ElementBounds.Fixed(0, y, Width, headerHeight), 3, 0.8f);
         if (renaming)
         {
@@ -277,7 +296,7 @@ public partial class GuiDialogHut : GuiDialog
         composer.AddStaticText(packText, GuiKit.Muted(), ElementBounds.Fixed(10, line, Width - 20, 20));
         if (b.TargetLevel > 0 || b.Removing)
         {
-            composer.AddStaticText(StatusText(b), GuiKit.Detail().WithColor(GuiStyle.ActiveButtonTextColor), ElementBounds.Fixed(10, line + 22, Width - 20, 22));
+            composer.AddStaticText(StatusText(b), GuiKit.Detail().WithColor(GuiStyle.ActiveButtonTextColor), ElementBounds.Fixed(10, line + 22, Width - 20, statusHeight));
         }
         y += headerHeight + 12;
 
@@ -841,6 +860,13 @@ public partial class GuiDialogHut : GuiDialog
             y = composer.Text(Lang.Get("createacolony:gathermode-hint-" + snapshot.GatherMode), GuiKit.Muted(), 0, y, Width, 12);
             y = composer.Section(Lang.Get("createacolony:markers-title"), y, Width);
         }
+        if (snapshot.ExploreMode.Length > 0)
+        {
+            y = composer.Section(Lang.Get("createacolony:exploremode"), y, Width);
+            y = AddStringChoice(composer, y, snapshot.ExploreMode, ColonyAction.SetExploreMode, ExploreModes.All.Select(m => (m, "createacolony:exploremode-" + m)).ToArray());
+            y = composer.Text(Lang.Get("createacolony:exploremode-hint-" + snapshot.ExploreMode, snapshot.CavesKnown, snapshot.CavesDone), GuiKit.Muted(), 0, y, Width, 12);
+            y = composer.Section(Lang.Get("createacolony:markers-title"), y, Width);
+        }
         y = composer.Text(Lang.Get("createacolony:markers-hint", snapshot.MarkerCount), GuiKit.Muted(), 0, y, Width, 8);
         if (Officer)
         {
@@ -870,6 +896,43 @@ public partial class GuiDialogHut : GuiDialog
                 composer.AddStaticText(name + ": " + Lang.Get(on ? "createacolony:on" : "createacolony:off"), GuiKit.Body(), ElementBounds.Fixed(0, y + 5, Width, 25));
             }
             y += 34;
+        }
+    }
+
+    /// <summary>
+    /// The Military plan tab of a Barracks: the locust nest sites the cave explorer found. For each one waiting,
+    /// an officer picks how many guards go (two per nest is suggested) and sends them.
+    /// </summary>
+    void ComposeMilitary(GuiComposer composer)
+    {
+        int id = BuildingId;
+        double y = composer.Section(Lang.Get("createacolony:military-title"), 30, Width);
+        y = composer.Text(Lang.Get("createacolony:military-hint", snapshot.FreeGuards), GuiKit.Muted(), 0, y, Width, 10);
+        if (snapshot.NestSites.Count == 0)
+        {
+            composer.Text(Lang.Get("createacolony:military-none"), GuiKit.Body(), 0, y, Width, 8);
+            return;
+        }
+        foreach (var site in snapshot.NestSites)
+        {
+            int siteId = site.SiteId;
+            composer.AddStaticText(Lang.Get("createacolony:military-site", Math.Max(1, site.Nests), site.X, site.Y, site.Z), GuiKit.Body(), ElementBounds.Fixed(0, y, Width, 22));
+            y += 22;
+            composer.AddStaticText(Lang.Get("createacolony:military-state-" + site.State, site.Party), GuiKit.Muted(), ElementBounds.Fixed(0, y + 5, 300, 22));
+            if (Officer && site.State == NestStates.Found)
+            {
+                int size = partySizes.TryGetValue(siteId, out int chosen) ? chosen : Math.Max(1, site.Nests) * 2;
+                size = Math.Max(1, size);
+                composer
+                    .AddSmallButton("-", () => { partySizes[siteId] = Math.Max(1, size - 1); Compose(); return true; }, ElementBounds.Fixed(Width - 250, y, 30, 28))
+                    .AddSmallButton(Lang.Get("createacolony:military-send", size), () => SendText(ColonyAction.SendNestParty, id, siteId + ":" + size), ElementBounds.Fixed(Width - 214, y, 140, 28))
+                    .AddSmallButton("+", () => { partySizes[siteId] = size + 1; Compose(); return true; }, ElementBounds.Fixed(Width - 68, y, 30, 28));
+            }
+            else if (Officer && site.State is NestStates.Out or NestStates.Failed)
+            {
+                composer.AddSmallButton(Lang.Get("createacolony:military-recall"), () => SendText(ColonyAction.RecallNestParty, id, siteId.ToString()), ElementBounds.Fixed(Width - 214, y, 140, 28));
+            }
+            y += 40;
         }
     }
 
@@ -936,7 +999,7 @@ public partial class GuiDialogHut : GuiDialog
                     new ItemstackTextComponent(capi, row.Stack, 30, 6),
                     new RichTextComponent(capi, row.Name, on ? GuiKit.Body() : GuiKit.Body().WithColor(GuiKit.MutedColor)) { VerticalAlign = EnumVerticalAlign.Middle }
                 }, ElementBounds.Fixed(50, y + 1, Width - 210, ListRowHeight - 2))
-                .AddStaticText(Lang.Get(on ? "createacolony:collect-yes" : "createacolony:collect-no"),
+                .AddStaticText(Lang.Get(snapshot.Building.Type == "smelter" ? (on ? "createacolony:mold-keep" : "createacolony:mold-leave") : on ? "createacolony:collect-yes" : "createacolony:collect-no"),
                     GuiKit.Detail().WithColor(on ? GuiKit.GoodColor : GuiKit.MutedColor).WithOrientation(EnumTextOrientation.Right), ElementBounds.Fixed(Width - 160, y + 9, 150, 22));
             y += ListRowHeight;
         }
@@ -947,6 +1010,12 @@ public partial class GuiDialogHut : GuiDialog
     static string CollectName(string key, ItemStack stack)
     {
         if (key.StartsWith("ore-") && Lang.HasTranslation(key)) return Lang.Get(key);
+        // Loose ore bits, one row per ore (0.212.5): "Native copper bits".
+        if (key.StartsWith(ColonyManager.LooseOrePrefix))
+        {
+            string ore = "ore-" + key.Substring(ColonyManager.LooseOrePrefix.Length);
+            return Lang.HasTranslation(ore) ? Lang.Get("createacolony:collect-looseore", Lang.Get(ore)) : stack.GetName();
+        }
         if (key.StartsWith("animal-")) return CreatureName(key.Substring("animal-".Length));
         if (key.StartsWith("wood-")) return TreeName(key.Substring("wood-".Length), stack);
         // A fruit tree's picture is its fruit: "Cherry tree".
@@ -1181,7 +1250,23 @@ public partial class GuiDialogHut : GuiDialog
         {
             y = composer.Section(Lang.Get("createacolony:workarea-keeplast"), y, Width);
             y = AddSetting(composer, "keeplast", ColonyAction.SetKeepLastColony, snapshot.KeepLastColony, y);
-            composer.Text(Lang.Get("createacolony:workarea-keeplast-hint"), GuiKit.Muted(), 0, y, Width);
+            y = composer.Text(Lang.Get("createacolony:workarea-keeplast-hint"), GuiKit.Muted(), 0, y, Width);
+            // Hive type (0.213.32, Aaron): which hive the bees go into.
+            if (snapshot.HiveTypes.Count > 0)
+            {
+                y = composer.Section(Lang.Get("createacolony:apiary-hivetype"), y + 6, Width);
+                string typeName = Lang.Get("createacolony:hivetype-" + (string.IsNullOrEmpty(snapshot.HiveType) ? "any" : snapshot.HiveType));
+                if (Officer)
+                {
+                    var types = new System.Collections.Generic.List<string> { "" };
+                    types.AddRange(snapshot.HiveTypes);
+                    string next = types[(types.IndexOf(snapshot.HiveType ?? "") + 1) % types.Count];
+                    composer.AddSmallButton(typeName, () => SendText(ColonyAction.SetHutAutoFlag, BuildingId, "hivetype|" + next), ElementBounds.Fixed(0, y, 220, 28));
+                }
+                else composer.AddStaticText(typeName, GuiKit.Body(), ElementBounds.Fixed(0, y + 4, 220, 25));
+                y += 34;
+                composer.Text(Lang.Get("createacolony:apiary-hivetype-hint"), GuiKit.Muted(), 0, y, Width);
+            }
         }
     }
 
@@ -1440,15 +1525,35 @@ public partial class GuiDialogHut : GuiDialog
         double y = composer.Text(Lang.Get("createacolony:residence-beds", snapshot.ResidenceBeds, snapshot.ResidenceFreeBeds), GuiKit.Body(), 0, 34, Width - 180);
         y = composer.Text(Lang.Get("createacolony:residence-hint"), GuiKit.Muted(), 0, y, Width, 10);
         y = AutoFlagSwitch(composer, "autoresidents", "home", "createacolony:hut-takes-autoresidents", snapshot.TakesAutoResidents, y);
+        // The home's garden (0.211.0): what the family chose, and buttons for officers to change it.
+        int perPage = HouseholdsPerPage;
+        if (snapshot.GardenPlots > 0)
+        {
+            perPage = Math.Max(1, HouseholdsPerPage - 1);
+            string use = snapshot.GardenUse.Length == 0 ? Lang.Get("createacolony:garden-none-yet")
+                : Lang.Get("createacolony:garden-" + snapshot.GardenUse) + (snapshot.GardenUse2.Length > 0 ? " + " + Lang.Get("createacolony:garden-" + snapshot.GardenUse2) : "");
+            y = composer.Text(Lang.Get("createacolony:garden-line", use, snapshot.GardenPlots), GuiKit.Body(), 0, y, Width, 6);
+            if (Officer)
+            {
+                y = AddStringChoice(composer, y, snapshot.GardenUse, ColonyAction.SetGardenUse, GardenUses.All.Select(u => (u, "createacolony:garden-" + u)).ToArray());
+                if (snapshot.GardenUse.Length > 0 && snapshot.GardenPlots >= 2)
+                {
+                    var mixes = new[] { ("none", "createacolony:garden-mix-none") }
+                        .Concat(GardenUses.All.Where(u => u != snapshot.GardenUse && !GardenUses.Clash(u, snapshot.GardenUse)).Select(u => (u, "createacolony:garden-" + u))).ToArray();
+                    y = AddStringChoice(composer, y, snapshot.GardenUse2.Length == 0 ? "none" : snapshot.GardenUse2, ColonyAction.SetGardenMix, mixes);
+                }
+            }
+            y += 4;
+        }
         if (snapshot.Households.Count == 0)
         {
             composer.Text(Lang.Get("createacolony:residence-empty"), GuiKit.Body(), 0, y, Width);
             return;
         }
 
-        int pages = (snapshot.Households.Count + HouseholdsPerPage - 1) / HouseholdsPerPage;
+        int pages = (snapshot.Households.Count + perPage - 1) / perPage;
         page = Math.Clamp(page, 0, pages - 1);
-        foreach (var house in snapshot.Households.Skip(page * HouseholdsPerPage).Take(HouseholdsPerPage))
+        foreach (var house in snapshot.Households.Skip(page * perPage).Take(perPage))
         {
             string title = house.Members.Count > 1 || house.Surname.Length == 0
                 ? Lang.Get("createacolony:residence-household", house.Surname.Length > 0 ? house.Surname : house.Members[0].Name)
@@ -1771,7 +1876,7 @@ public partial class GuiDialogHut : GuiDialog
             string title = number + ". " + OrderTitle(o);
             composer
                 .AddStaticText(title, GuiKit.Body(), ElementBounds.Fixed(10, y + 6, Width - 250, 25))
-                .AddStaticText(StatusText(o), GuiKit.Detail().WithColor(GuiStyle.ActiveButtonTextColor), ElementBounds.Fixed(10, y + 30, Width - 250, 22));
+                .AddStaticText(StatusText(o), GuiKit.Detail().WithColor(GuiStyle.ActiveButtonTextColor), ElementBounds.Fixed(10, y + 28, Width - 250, 32));
             if (ViewerRole >= ColonyRole.Officer)
             {
                 int id = o.TeardownId > 0 ? o.TeardownId : o.BuildingId;
@@ -1953,7 +2058,12 @@ public partial class GuiDialogHut : GuiDialog
             if (!stack.ResolveBlockOrItem(capi.World)) continue;
             bool give = canGive && r.PlayerHas > 0 && r.Have < r.Needed && r.Code.Length > 0;
             composer.AddRichtext(new RichTextComponentBase[] { new ItemstackTextComponent(capi, stack, 34, 6) }, ElementBounds.Fixed(6, y + 2, 44, 40));
-            composer.AddStaticText(ResourceName(stack, r), GuiKit.Body(), ElementBounds.Fixed(52, y + 4, Width - 240, 20));
+            // A long name (0.203.0: "Roof binding: flax fibers, cattail tops, papyrus tops or wild vines") is cut to one
+            // line so it does not run over the line under it; the whole name is on the hover.
+            string fullName = ResourceName(stack, r);
+            var (shownName, nameFont) = OneLine(fullName, Width - 240);
+            composer.AddStaticText(shownName, nameFont, ElementBounds.Fixed(52, y + 4, Width - 240, 20));
+            if (shownName != fullName) composer.AddHoverText(fullName, GuiKit.Detail(), 320, ElementBounds.Fixed(52, y + 2, Width - 240, 22));
             composer.AddStaticText(ResourceCounts(r), CountFont(r), ElementBounds.Fixed(52, y + 24, Width - 240, 18));
             composer.AddStaticText(Lang.Get("createacolony:items-count", Math.Min(r.Have, r.Needed), r.Needed),
                 CountFont(r).Clone().WithFontSize(16).WithOrientation(EnumTextOrientation.Right), ElementBounds.Fixed(Width - 190, y + 12, 130, 22));
@@ -1962,13 +2072,35 @@ public partial class GuiDialogHut : GuiDialog
                 string code = r.Code;
                 int amount = r.Needed - r.Have;
                 composer.AddSmallButton("^", () => SendText(ColonyAction.GiveResource, BuildingId, code + "|" + amount), ElementBounds.Fixed(Width - 50, y + 8, 40, 28));
-                composer.AddHoverText(Lang.Get("createacolony:resources-give", Math.Min(amount, r.PlayerHas)), GuiKit.Detail(), 220, ElementBounds.Fixed(Width - 50, y + 8, 40, 28));
+                composer.AddHoverText(Lang.Get(ViewerCreative ? "createacolony:requests-give-free" : "createacolony:resources-give", Math.Min(amount, r.PlayerHas)), GuiKit.Detail(), 220, ElementBounds.Fixed(Width - 50, y + 8, 40, 28));
             }
             y += ResourceRowHeight;
         }
         y = top + ResourceRowsPerPage * ResourceRowHeight + 16;
         composer.Text(Lang.Get("createacolony:resources-legend"), GuiKit.Muted(), 0, y, Width, 6);
         AddPager(composer, pages, y + 24);
+    }
+
+    /// <summary>
+    /// The text as it fits on one line of this width: as it is, else in the smaller font, else cut short with "...".
+    /// </summary>
+    (string Text, CairoFont Font) OneLine(string text, double width)
+    {
+        foreach (var font in new[] { GuiKit.Body(), GuiKit.Detail() })
+        {
+            double one = GuiKit.TextHeight(capi, font, "Xg", width);
+            if (GuiKit.TextHeight(capi, font, text, width) <= one + 1) return (text, font);
+        }
+        var small = GuiKit.Detail();
+        double line = GuiKit.TextHeight(capi, small, "Xg", width);
+        string cut = text;
+        while (cut.Length > 8)
+        {
+            int space = cut.LastIndexOf(' ');
+            cut = space > 8 ? cut[..space] : cut[..^4];
+            if (GuiKit.TextHeight(capi, small, cut + " ...", width) <= line + 1) break;
+        }
+        return (cut.TrimEnd(',', ' ', ':') + " ...", small);
     }
 
     /// <summary>White when the hut has enough, green when you carry some, red when nobody has it.</summary>
@@ -1980,11 +2112,11 @@ public partial class GuiDialogHut : GuiDialog
         : r.AnyOf.Length > 0 ? Lang.Get("createacolony:items-any-" + r.AnyOf, stack.GetName()) : WithWood(stack);
 
     /// <summary>"In the hut: 0. You have 100." under the item's name.</summary>
-    static string ResourceCounts(ResourceView r)
+    string ResourceCounts(ResourceView r)
     {
         if (r.Have >= r.Needed) return Lang.Get("createacolony:resources-ready");
         string line = Lang.Get("createacolony:resources-in-hut", r.Have);
-        if (r.PlayerHas > 0) return line + "   " + Lang.Get("createacolony:resources-you-have", r.PlayerHas);
+        if (r.PlayerHas > 0) return line + "   " + (ViewerCreative ? Lang.Get("createacolony:requests-free") : Lang.Get("createacolony:resources-you-have", r.PlayerHas));
         if (r.IsTool) return line;
         // On its way: in the warehouse for a courier, or another hut makes it.
         if (r.InColony > 0) return line + "   " + Lang.Get("createacolony:resources-in-warehouse", r.InColony);

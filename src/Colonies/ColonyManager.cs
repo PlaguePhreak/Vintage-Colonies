@@ -72,10 +72,12 @@ public partial class ColonyManager : ModSystem
         api.Event.OnEntityDeath += OnShotKill;
         api.Event.DidBreakBlock += OnQuestBreak;
         api.Event.DidPlaceBlock += OnQuestPlace;
+        api.Event.DidPlaceBlock += NoteHandTorch;
         api.Event.DidUseBlock += OnQuestUse;
         api.Event.RegisterGameTickListener(OnFarWorkTick, FarWorkTickMs);
         api.Event.RegisterGameTickListener(_ => SaveDirty(), DirtySaveMs, DirtySaveMs);
         StartRaids();
+        StartTestSafety();
         StartDoors();
         StartFires();
         StartEnterMessages();
@@ -149,6 +151,241 @@ public partial class ColonyManager : ModSystem
             var factions = config.RaidFactions ?? Array.Empty<string>();
             if (!factions.Contains("restless")) config.RaidFactions = factions.Append("restless").ToArray();
         }
+        if (config.ConfigVersion < 11)
+        {
+            // 0.201.0 (Aaron): a second builder from 5 settlers, each builder one build in work and one queued, and
+            // the settlement starts with Gatherer's Hut, Builder's Hut, Primitive Craftsman and Warehouse.
+            if (config.MayorSecondBuilderAt == 8) config.MayorSecondBuilderAt = 5;
+            if (config.MayorOrdersPerBuilder == 1) config.MayorOrdersPerBuilder = 2;
+            if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.OldMayorBuildOrder)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
+        }
+        if (config.ConfigVersion < 12)
+        {
+            // 0.202.0 (Aaron): the Primitive Craftsman makes reed baskets, reed chests, crude doors and torches, the
+            // Forester torches too, and helpers come from 32 blocks.
+            var fresh = new ColonyConfig();
+            config.HutRecipeOutputs ??= new();
+            config.PotteryDefaultKeep ??= new();
+            foreach (var (pattern, keep) in fresh.PotteryDefaultKeep) config.PotteryDefaultKeep.TryAdd(pattern, keep);
+            // The Gatherer never made torches; the Requests tab said it did (note 94).
+            if (config.HutRecipeOutputs.TryGetValue("gatherer", out var gathererMakes)) config.HutRecipeOutputs["gatherer"] = gathererMakes.Where(o => o != "torch").ToArray();
+            if (!config.HutRecipeOutputs.ContainsKey("craftsman")) config.HutRecipeOutputs["craftsman"] = fresh.HutRecipeOutputs["craftsman"];
+            if (config.HutRecipeOutputs.TryGetValue("forester", out var forester) && !forester.Contains("torch"))
+                config.HutRecipeOutputs["forester"] = forester.Append("torch").ToArray();
+            if (config.SupportAllyRadius == 16f) config.SupportAllyRadius = fresh.SupportAllyRadius;
+        }
+        if (config.ConfigVersion < 13)
+        {
+            // 0.205.0 (Aaron): huts make what builds need. The Potter makes mudbrick and daub, the Primitive Craftsman
+            // wattle and stone age hut blocks, the Stonemason cobblestone from the Gatherer's stones.
+            var fresh = new ColonyConfig();
+            config.HutRecipeOutputs ??= new();
+            foreach (var type in new[] { "potter", "craftsman" })
+            {
+                var have = config.HutRecipeOutputs.GetValueOrDefault(type) ?? Array.Empty<string>();
+                config.HutRecipeOutputs[type] = have.Union(fresh.HutRecipeOutputs[type]).ToArray();
+            }
+            config.HutRecipeTools ??= new();
+            config.HutRecipeTools.TryAdd("craftsman", fresh.HutRecipeTools["craftsman"]);
+            config.HutRecipeDomains ??= new();
+            config.HutRecipeDomains.TryAdd("craftsman", fresh.HutRecipeDomains["craftsman"]);
+            config.HutRecipeInputParts ??= new();
+            if (config.HutRecipeInputParts.TryGetValue("stonemason", out var parts))
+                config.HutRecipeInputParts["stonemason"] = parts.Union(fresh.HutRecipeInputParts["stonemason"]).ToArray();
+            config.MayorMakers ??= new();
+            foreach (var (type, patterns) in fresh.MayorMakers)
+            {
+                var have = config.MayorMakers.GetValueOrDefault(type) ?? Array.Empty<string>();
+                config.MayorMakers[type] = have.Union(patterns).ToArray();
+            }
+            config.MayorHutNeeds ??= new();
+            if (config.MayorHutNeeds.TryGetValue("stonemason", out var mason) && mason.SequenceEqual(new[] { "quarry" }))
+                config.MayorHutNeeds["stonemason"] = fresh.MayorHutNeeds["stonemason"];
+        }
+        if (config.ConfigVersion < 14)
+        {
+            // 0.206.0 (Aaron): the starting kit is off for now; the Gatherer is listed for what it picks up (bug 133);
+            // the Primitive Craftsman makes packed dirt (bug 127).
+            var fresh = new ColonyConfig();
+            if (config.StarterTools.SequenceEqual(new[] { "axe", "shovel", "hoe", "knife" })) config.StarterTools = fresh.StarterTools;
+            config.HutGathers ??= new();
+            var gathers = config.HutGathers.GetValueOrDefault("gatherer") ?? Array.Empty<string>();
+            config.HutGathers["gatherer"] = gathers.Union(fresh.HutGathers["gatherer"]).ToArray();
+            config.MayorMakers ??= new();
+            var crafts = config.MayorMakers.GetValueOrDefault("craftsman") ?? Array.Empty<string>();
+            config.MayorMakers["craftsman"] = crafts.Union(fresh.MayorMakers["craftsman"]).ToArray();
+            // Bug 125: one build at a time per builder.
+            if (config.MayorOrdersPerBuilder == 2) config.MayorOrdersPerBuilder = fresh.MayorOrdersPerBuilder;
+        }
+        if (config.ConfigVersion < 15)
+        {
+            // 0.207.0 (Aaron): the Builder's Hut comes first in the start order, so building never waits for it.
+            if ((config.MayorStartOrder ?? Array.Empty<string>()).SequenceEqual(new[] { "gatherer", "builder", "craftsman", "warehouse" }))
+                config.MayorStartOrder = new ColonyConfig().MayorStartOrder;
+        }
+        if (config.ConfigVersion < 16)
+        {
+            var fresh = new ColonyConfig();
+            // 0.208.0 (Aaron): roaming workers get a work area of 200 blocks; values still at their old default move up.
+            if (config.HunterRadius == 48) config.HunterRadius = fresh.HunterRadius;
+            if (config.GathererRadius == 48) config.GathererRadius = fresh.GathererRadius;
+            if (config.ProspectorRadius == 64) config.ProspectorRadius = fresh.ProspectorRadius;
+            if (config.MinerRadius == 64) config.MinerRadius = fresh.MinerRadius;
+            if (config.FisherRadius == 24) config.FisherRadius = fresh.FisherRadius;
+            if (config.ForesterMaxRadius == 64) config.ForesterMaxRadius = fresh.ForesterMaxRadius;
+            if (config.FarTripMaxRadius == 160) config.FarTripMaxRadius = fresh.FarTripMaxRadius;
+            // Trapping: the Primitive Craftsman makes basket traps.
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var crafts) && !crafts.Contains("baskettrap"))
+                config.HutRecipeOutputs["craftsman"] = crafts.Append("baskettrap").ToArray();
+        }
+        if (config.ConfigVersion < 17)
+        {
+            // 0.209.0 (Aaron): roots are only dug from big reed patches.
+            if (config.GathererRootsLeave == 2) config.GathererRootsLeave = new ColonyConfig().GathererRootsLeave;
+            // Bug 181: the Gatherer is listed for reed tops and roots too ("no hut makes it" on the roof binding request).
+            config.HutGathers ??= new();
+            var gathered = config.HutGathers.GetValueOrDefault("gatherer") ?? Array.Empty<string>();
+            config.HutGathers["gatherer"] = gathered.Union(new ColonyConfig().HutGathers["gatherer"]).ToArray();
+            // Builder first in the build order, Charcoal Burner from 4 settlers, Smelter from 6 (bug 169, Aaron).
+            if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.MayorBuildOrder208)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
+        }
+        if (config.ConfigVersion < 18)
+        {
+            // 0.209.1 (bug 186): the Craftsman makes stick ladders and, with an axe, crude doors.
+            var fresh = new ColonyConfig();
+            foreach (var (map, fromNew) in new[] { (config.HutRecipeOutputs, fresh.HutRecipeOutputs), (config.HutRecipeTools, fresh.HutRecipeTools) })
+            {
+                if (map == null) continue;
+                map["craftsman"] = (map.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fromNew["craftsman"]).ToArray();
+            }
+        }
+        if (config.ConfigVersion < 19)
+        {
+            // 0.209.6 (Aaron): a hunter stays on one animal for 2 to 3 minutes; an old file kept 45 seconds.
+            if (config.HunterChaseSeconds == 45f) config.HunterChaseSeconds = 150f;
+            // An old file kept the farmer's watering at 30% moisture (the default has been 50% since 0.98.0).
+            if (config.FarmerWaterBelow == 0.3f) config.FarmerWaterBelow = 0.5f;
+        }
+        if (config.ConfigVersion < 20)
+        {
+            // 0.209.7 (Aaron): a report of every colony every 15 minutes; an old file kept 30.
+            if (config.TimedReportMinutes == 30) config.TimedReportMinutes = 15;
+        }
+        if (config.ConfigVersion < 21)
+        {
+            // 0.209.8 (Aaron): the hunter takes dead animals at once; an old file kept a 2 minute wait.
+            if (config.HunterLeavesKillsSeconds == 120) config.HunterLeavesKillsSeconds = 0;
+        }
+        if (config.ConfigVersion < 22)
+        {
+            // 0.209.15 (Aaron): the Primitive Craftsman makes cobblestone from the Gatherer's stones too, so a start
+            // hut built with cobblestone does not wait for a Stonemason. The Stonemason keeps the finer stone work.
+            var fresh = new ColonyConfig();
+            foreach (var (map, fromNew) in new[] { (config.HutRecipeOutputs, fresh.HutRecipeOutputs), (config.MayorMakers, fresh.MayorMakers) })
+            {
+                if (map == null) continue;
+                map["craftsman"] = (map.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fromNew["craftsman"]).ToArray();
+            }
+        }
+        if (config.ConfigVersion < 23)
+        {
+            // 0.210.0 (Aaron, 4 Dec): the Primitive Craftsman keeps 32 crude arrows and makes the crude bow.
+            var fresh = new ColonyConfig();
+            config.CraftsmanDefaultKeep ??= new();
+            config.CraftsmanDefaultKeep.TryAdd("game:arrow-crude", 32);
+            config.HutRecipeOutputs ??= new();
+            config.HutRecipeOutputs["craftsman"] = (config.HutRecipeOutputs.GetValueOrDefault("craftsman") ?? Array.Empty<string>()).Union(fresh.HutRecipeOutputs["craftsman"]).ToArray();
+            config.HutRecipeTraits ??= new();
+            config.HutRecipeTraits.TryAdd("craftsman", fresh.HutRecipeTraits["craftsman"]);
+            // Crops never dip under half water (Aaron).
+            if (config.FarmerWaterBelow == 0.5f) config.FarmerWaterBelow = 0.6f;
+            // 0.210.1: the wooden pan, oiled hides, lanterns.
+            foreach (string hutType in new[] { "craftsman", "gatherer", "tannery", "blacksmith" })
+                config.HutRecipeOutputs[hutType] = (config.HutRecipeOutputs.GetValueOrDefault(hutType) ?? Array.Empty<string>()).Union(fresh.HutRecipeOutputs[hutType]).ToArray();
+            // At most 4 ladders per settler (Aaron); the cave explorer carries its own load (CaveLaddersCarried).
+            if (config.ScaffoldCarry == 16) config.ScaffoldCarry = 4;
+            // V23MORE
+        }
+        if (config.ConfigVersion < 24)
+        {
+            // 0.210.4 (winter): grass clothes at the Craftsman, hide and fur clothes at the Tanner.
+            var fresh = new ColonyConfig();
+            config.HutRecipeOutputs ??= new();
+            config.HutRecipeTools ??= new();
+            foreach (string hutType in new[] { "craftsman", "tannery" })
+                config.HutRecipeOutputs[hutType] = (config.HutRecipeOutputs.GetValueOrDefault(hutType) ?? Array.Empty<string>()).Union(fresh.HutRecipeOutputs[hutType]).ToArray();
+            config.HutRecipeTools.TryAdd("tannery", fresh.HutRecipeTools["tannery"]);
+            if (config.HomeFireKeep == 8) config.HomeFireKeep = 16;
+            // V24MORE
+        }
+        if (config.ConfigVersion < 25)
+        {
+            // 0.211.0: the 0.210.1 change missed configs already at 23.
+            if (config.ScaffoldCarry == 16) config.ScaffoldCarry = 4;
+            // V25MORE
+        }
+        if (config.ConfigVersion < 26)
+        {
+            // 0.211.1: the Craftsman makes crude (stick) ladders only; board ladders need a saw.
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var craftsmanMakes))
+                config.HutRecipeOutputs["craftsman"] = craftsmanMakes.Select(o => o == "ladder" ? "ladder-stick*" : o).Distinct().ToArray();
+            // V26MORE
+        }
+        if (config.ConfigVersion < 27)
+        {
+            // 0.212.0: the rest of the pathfinding plan; only new settings.
+            // V27MORE
+        }
+        if (config.ConfigVersion < 28)
+        {
+            // 0.212.8: the colony makes its own prospecting pick: the Potter keeps the mold, the Smelter casts it after the pickaxe.
+            config.PotteryDefaultKeep ??= new();
+            config.PotteryDefaultKeep.TryAdd("*toolmold*-prospectingpick", 1);
+            var casts = (config.SmelterCasts ?? System.Array.Empty<string>()).ToList();
+            if (!casts.Contains("prospectingpick")) casts.Insert(casts.IndexOf("pickaxe") + 1, "prospectingpick");
+            config.SmelterCasts = casts.ToArray();
+            // V28MORE
+        }
+        if (config.ConfigVersion < 31)
+        {
+            // 0.213.28: the Craftsman makes wooden tongs for the Blacksmith and the Smelter.
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var makesTongs) && !makesTongs.Contains("tongs"))
+                config.HutRecipeOutputs["craftsman"] = makesTongs.Append("tongs").ToArray();
+            if (config.MayorMakers != null && config.MayorMakers.TryGetValue("craftsman", out var mayorTongs) && !mayorTongs.Contains("game:tongs"))
+                config.MayorMakers["craftsman"] = mayorTongs.Append("game:tongs").ToArray();
+            // 0.213.33: the Potter makes From Golden Combs ceramic hive parts for the Apiary.
+            if (config.MayorMakers != null && config.MayorMakers.TryGetValue("potter", out var potterMakes) && !potterMakes.Contains("fromgoldencombs:ceramicbroodpot-*"))
+                config.MayorMakers["potter"] = potterMakes.Concat(new[] { "fromgoldencombs:ceramicbroodpot-*", "fromgoldencombs:hivetop-*" }).ToArray();
+            // V30MORE
+        }
+        if (config.ConfigVersion < 32)
+        {
+            // 0.214.0 (patch after test 5): Prospector range 500; the Craftsman makes the forge.
+            if (config.ProspectorRadius == 200) config.ProspectorRadius = 500;
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var makesForge) && !makesForge.Contains("forge"))
+                config.HutRecipeOutputs["craftsman"] = makesForge.Append("forge").ToArray();
+            if (config.MayorMakers != null && config.MayorMakers.TryGetValue("craftsman", out var mayorForge) && !mayorForge.Contains("game:forge"))
+                config.MayorMakers["craftsman"] = mayorForge.Append("game:forge").ToArray();
+            if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.MayorBuildOrder209)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
+            // Fresh start (Aaron, 3 Dec): a hurt settler goes home to recover at half its health (was 0.4).
+            if (Math.Abs(config.RecoverBelowHealth - 0.4f) < 0.001f) config.RecoverBelowHealth = 0.5f;
+            // Langstroth hives (0.214.0): the Sawmill makes the parts, the Tanner soaks the sides.
+            config.SawmillExtraOutputs = (config.SawmillExtraOutputs ?? Array.Empty<string>()).Union(ColonyConfig.LangstrothSawParts).ToArray();
+            if (config.MayorMakers != null)
+            {
+                foreach (var (type, patterns) in new ColonyConfig().MayorMakers.Where(kv => kv.Key is "sawmill" or "tannery"))
+                    config.MayorMakers[type] = (config.MayorMakers.GetValueOrDefault(type) ?? Array.Empty<string>()).Union(patterns).ToArray();
+            }
+            // V32MORE
+        }
+        if (config.ConfigVersion < 33)
+        {
+            // 0.214.2 (review W1): burned roof shingles were added to the Potter's list in 0.213.25 without an upgrade
+            // step, so worlds from before then did not know the Potter makes them.
+            if (config.MayorMakers != null && config.MayorMakers.TryGetValue("potter", out var potterShingles) && !potterShingles.Contains("game:shingle-burned-*"))
+                config.MayorMakers["potter"] = potterShingles.Append("game:shingle-burned-*").ToArray();
+            // V33MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 
@@ -190,6 +427,11 @@ public partial class ColonyManager : ModSystem
             if (own == null && ba.GetChunkAtBlockPos(citizen.HomeBedPos) == null) return citizen.HomeBedPos;
         }
 
+        if (citizen.HomeBedPos != null)
+        {
+            Mod.Logger.Notification("[createacolony] [beds] {0}'s bed at {1} is gone, looking for another", citizen.Name, citizen.HomeBedPos);
+            Diary(citizen, "bed at " + citizen.HomeBedPos + " is gone");
+        }
         citizen.HomeBedPos = null;
         var taken = BedsTaken(colony);
         var family = (PartnerOf(colony, citizen) is { Alive: true } partner ? new[] { partner } : Array.Empty<CitizenRecord>())
@@ -209,6 +451,8 @@ public partial class ColonyManager : ModSystem
             .FirstOrDefault();
         if (free == null) return null;
 
+        Mod.Logger.Notification("[createacolony] [beds] {0} takes the bed at {1}", citizen.Name, free.Pos);
+        Diary(citizen, "took the bed at " + free.Pos);
         citizen.HomeBedPos = free.Pos.Copy();
         SaveColony(colony);
         return citizen.HomeBedPos;
@@ -312,6 +556,10 @@ public partial class ColonyManager : ModSystem
             TickWanderers(colony, now);
             TickBailiff(colony, now);
             TickAutoTown(colony, now);
+            TickNests(colony, now);
+            TickRot(colony);
+            TickCider(colony);
+            TickMayor(colony, now);
             TickMoney(colony);
             TickTraders(colony);
             TickWaitingForRoom(colony);
@@ -326,10 +574,19 @@ public partial class ColonyManager : ModSystem
             TickGraveyard(colony);
             TickWinter(colony);
             TickHomeFires(colony);
+            TickPantries(colony);
+            TickGardens(colony);
             TickSchool(colony);
             TickRequests(colony, now);
             EnsureMinStock(colony);
+            TidyToolRequests(colony);
+            TidyHutRequests(colony);
+            DropStaleStatuses(colony);
+            TrackBuildWaits(colony);
+            TickSpareFuel(colony);
+            TickSettlerKit(colony);
             TickUpkeep(colony);
+            TickLostSettlers(colony, now);
 
             foreach (var citizen in colony.Citizens.ToList())
             {
@@ -355,7 +612,7 @@ public partial class ColonyManager : ModSystem
                     continue;
                 }
 
-                if (citizen.LastSeenTotalDays > 0 && now - citizen.LastSeenTotalDays > Config.RespawnMissingAfterDays)
+                if (citizen.LastSeenTotalDays > 0 && (now - citizen.LastSeenTotalDays > Config.RespawnMissingAfterDays || GoneFromLoadedLand(citizen)))
                 {
                     // A lost visitor has simply moved on.
                     if (citizen.Visitor)
@@ -368,6 +625,34 @@ public partial class ColonyManager : ModSystem
                 }
             }
         }
+    }
+
+    readonly Dictionary<long, long> missingSinceMs = new();
+
+    /// <summary>
+    /// 0.210.0: true when a settler's body has been absent for RespawnLoadedAfterSeconds while the land all around
+    /// where it was last seen is loaded, so it cannot simply be out of sight (a world opened without the mod loses
+    /// the bodies; Aaron, 4 Dec). Such a settler respawns at once instead of after half a game day.
+    /// </summary>
+    bool GoneFromLoadedLand(CitizenRecord citizen)
+    {
+        if (Config.RespawnLoadedAfterSeconds <= 0 || citizen.LastSeenPos == null) return false;
+        var ba = sapi.World.BlockAccessor;
+        var at = citizen.LastSeenPos.AsBlockPos;
+        for (int dx = -64; dx <= 64; dx += 32)
+        for (int dz = -64; dz <= 64; dz += 32)
+        {
+            if (ba.GetChunkAtBlockPos(at.AddCopy(dx, 0, dz)) == null)
+            {
+                missingSinceMs.Remove(citizen.EntityId);
+                return false;
+            }
+        }
+        long nowMs = sapi.World.ElapsedMilliseconds;
+        if (!missingSinceMs.TryGetValue(citizen.EntityId, out long since)) missingSinceMs[citizen.EntityId] = since = nowMs;
+        if (nowMs - since < Config.RespawnLoadedAfterSeconds * 1000L) return false;
+        missingSinceMs.Remove(citizen.EntityId);
+        return true;
     }
 
     public Colony? GetById(string colonyId) => colonies.GetValueOrDefault(colonyId);
@@ -402,7 +687,10 @@ public partial class ColonyManager : ModSystem
             Name = name,
             TownHallPos = townHallPos.Copy(),
             ClaimRadius = area.SizeX / 2,
-            FoundedTotalDays = sapi.World.Calendar.TotalDays
+            FoundedTotalDays = sapi.World.Calendar.TotalDays,
+            // Bug 123: a new colony hires and houses its settlers by itself; old saves keep their switches.
+            AutoHiring = true,
+            AutoHousing = true
         };
         colony.Members.Add(new ColonyMember { PlayerUid = founder.PlayerUID, LastKnownName = founder.PlayerName, Role = ColonyRole.Owner });
         colony.Events.Add(new ColonyEvent { TotalDays = colony.FoundedTotalDays, Key = "event-founded", Args = { founder.PlayerName } });
@@ -412,6 +700,16 @@ public partial class ColonyManager : ModSystem
         claim.AddArea(area);
         sapi.World.Claims.Add(claim);
 
+        // Bug 127: no hut could make packed dirt, which Aaron's builds need. The Primitive Craftsman knows it from the start (his idea: 6 soil, 6 packed dirt).
+        colony.CustomRecipes.Add(new CustomRecipe
+        {
+            Id = colony.NextCustomRecipeId++,
+            HutType = BuildingTypes.Craftsman,
+            Inputs = { new CustomRecipePart { Code = "game:soil-medium-none", IsBlock = true, Quantity = 6 } },
+            Output = new CustomRecipePart { Code = "game:packeddirt", IsBlock = true, Quantity = 6 },
+            AnyType = true,
+            TaughtBy = "Vintage Colonies"
+        });
         colonies[colony.ColonyId] = colony;
         AddBuilding(colony, BuildingTypes.TownHall, townHallPos, rotation ?? RotationFor(founder));
         SaveColony(colony);

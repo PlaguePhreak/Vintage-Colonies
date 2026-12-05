@@ -9,7 +9,7 @@ namespace CreateAColony.Settlers;
 /// <summary>
 /// A colony settler. It is built like a player: the player's seraph model with a look from the player
 /// character creator ("extraskinnable"), the player's clothing and armor slots ("seraphinventory", see
-/// ColonyManager.Gear.cs), and hand slots from the "villagerinventory" behavior. SettlerLooks fills in
+/// ColonyManager.Gear.cs), and hand slots from the "settlerhands" behavior (the game's villager inventory). SettlerLooks fills in
 /// the player's model, textures and skin parts when the game loads.
 /// </summary>
 public class EntitySettler : EntityHumanoid
@@ -86,7 +86,12 @@ public class EntitySettler : EntityHumanoid
     {
         base.OnEntityLoaded();
         // Unloaded in the middle of a meal: the food copy goes and the tool comes back.
-        if (Api.Side == EnumAppSide.Server) AiTaskSettlerEat.PutDownFood(this);
+        if (Api.Side == EnumAppSide.Server)
+        {
+            AiTaskSettlerEat.PutDownFood(this);
+            // A second copy of the same settler from an old save of its land (test 5 bug 5): the stray one goes.
+            Api.Event.EnqueueMainThreadTask(() => manager?.CheckDuplicateSettler(this), "createacolony-duplicate");
+        }
         ShowHeldItems();
     }
 
@@ -116,7 +121,11 @@ public class EntitySettler : EntityHumanoid
     {
         if (Api.Side == EnumAppSide.Server && Alive && damageSource.Type != EnumDamageType.Heal)
         {
-            damage = Api.ModLoader.GetModSystem<Colonies.ColonyManager>().OnSettlerHurt(this, damageSource, damage);
+            var colonies = Api.ModLoader.GetModSystem<Colonies.ColonyManager>();
+            // The blow is felt first: the alarm, running away, fighting back and calling for help all happen as in a real game.
+            damage = colonies.OnSettlerHurt(this, damageSource, damage);
+            // Test setting (0.196.0): the colony's settlers can't be hurt. It only stops the damage (0.202.0).
+            if (colonies.SettlerUnhurt(this)) return false;
         }
         return base.ReceiveDamage(damageSource, damage);
     }

@@ -320,4 +320,53 @@ public partial class ColonyManager
         sapi.World.PlaySoundAt(new AssetLocation("sounds/block/dirt1"), spot, 0);
         return true;
     }
+
+    /// <summary>
+    /// 0.210.0 (Aaron, 4 Dec): a forester with more seeds than it keeps back plants one near the tree it just felled,
+    /// when that is at least ForesterPlantAway blocks from every colony building. The felled tree's wood first, then
+    /// any seed. True when a seed went in the ground.
+    /// </summary>
+    public bool PlantSpareSeed(Colony colony, CitizenRecord worker, BlockPos stump, string? wood)
+    {
+        if (Config.ForesterPlantAway <= 0 || PackCount(worker, IsTreeSeed) <= Config.ForesterSeedReserve) return false;
+        if (colony.Buildings.Any(b => b.HutPos.HorDistanceSqTo(stump.X, stump.Z) < Config.ForesterPlantAway * Config.ForesterPlantAway)) return false;
+        var ba = sapi.World.BlockAccessor;
+        var rand = sapi.World.Rand;
+        for (int tries = 0; tries < 12; tries++)
+        {
+            int dx = rand.Next(-5, 6), dz = rand.Next(-5, 6);
+            if (Math.Abs(dx) < 3 && Math.Abs(dz) < 3) continue;
+            for (int dy = 3; dy >= -3; dy--)
+            {
+                var spot = stump.AddCopy(dx, dy, dz);
+                if (ba.GetBlock(spot).Id != 0 || ba.GetBlock(spot.DownCopy()).Fertility <= 0) continue;
+                if (ba.GetBlock(spot.UpCopy()).Id != 0 || !CanWorkAt(colony, spot)) break;
+                // Room to grow: no trunk or sapling right beside it.
+                bool crowded = false;
+                for (int ax = -2; ax <= 2 && !crowded; ax++)
+                for (int az = -2; az <= 2 && !crowded; az++)
+                {
+                    var near = ba.GetBlock(spot.AddCopy(ax, 0, az)).Code?.Path ?? "";
+                    crowded = near.StartsWith("log-") || near.StartsWith("sapling-");
+                }
+                if (crowded) break;
+                if (!Replant(colony, worker, spot, wood)) return false;
+                Tally(worker, "spare tree seeds planted");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>A forester with no tree seeds at all asks for some, once at a time (0.210.0, Aaron).</summary>
+    public void EnsureTreeSeedRequest(Colony colony, Building hut, CitizenRecord worker)
+    {
+        if (PackCount(worker, IsTreeSeed) > 0 || CountItems(HutStorage(colony, hut), IsTreeSeed) > 0) return;
+        var chest = HutStorage(colony, hut).FirstOrDefault();
+        if (chest == null) return;
+        string tag = RequestTag(hut);
+        if (colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode.Contains(":treeseed-"))) return;
+        // Only what the colony has somewhere: a request nobody can fill would sit open for ever.
+        if (CodeInWarehouse(colony, IsTreeSeed) is { } code) AddRequest(colony, code, Config.ForesterSeedReserve, chest.Pos, tag);
+    }
 }

@@ -20,11 +20,13 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerSmelter : AiTaskSettlerWorker
 {
-    enum Work { PlaceMold, Load, Fuel, Pour, Collect, Reheat, Alloy, Bloomery, TakeBloom }
+    enum Work { PlaceMold, Load, Fuel, Pour, Collect, Reheat, Alloy, Bloomery, TakeBloom, Crush }
 
     Work work;
     ColonyManager.SmeltKind? kind;
     int batch;
+    /// <summary>The tool mold type being set out (the copper tool chain), or null for an ingot mold.</summary>
+    string? placingTool;
 
     public AiTaskSettlerSmelter(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
@@ -38,25 +40,78 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
 
     /// <summary>It carries fuel, crucibles and molds; ingots and blooms go to the hut.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
-        ColonyManager.IsEmptyCrucible(stack) || ColonyManager.IsFullCrucible(stack) || ColonyManager.IsIngotMold(stack)
+        ColonyManager.IsEmptyCrucible(stack) || ColonyManager.IsTongs(stack) || ColonyManager.IsFullCrucible(stack) || ColonyManager.IsIngotMold(stack) || ColonyManager.IsToolMold(stack)
+        || ColonyManager.ToolFits(stack, EnumTool.Hammer, 0) || manager!.IsCrushable(stack)
         || ColonyManager.IsSmeltFuel(stack, manager!.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(stack);
 
-    protected override string WorkAnimation(ItemSlot? hand) => "interactstatic";
+    Colony? crushColony;
+    Building? crushHut;
+    CitizenRecord? crushCitizen;
+
+    /// <summary>Breaking ore (0.214.0): the hammer goes in her hand and she swings it; other work is hands only.</summary>
+    protected override string WorkAnimation(ItemSlot? hand)
+    {
+        if (work != Work.Crush || hand == null || crushColony == null || crushHut == null || crushCitizen == null) return "interactstatic";
+        if (!manager!.HammerInHand(crushColony, crushHut, crushCitizen, hand)) return "interactstatic";
+        SyncHand();
+        return "smithing";
+    }
+
+    /// <summary>Tongs first (0.213.28): null when the settler has a pair, else the plan to get one or to wait for it.</summary>
+    bool? PlanTongs(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
+    {
+        var m = manager!;
+        if (m.HasTongs(citizen)) return null;
+        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsTongs(s.Itemstack)))
+            ?? m.SpareToolChest(colony, s => ColonyManager.IsTongs(s), hut);
+        if (chest != null && !m.PackFull(citizen) && !IsUnreachable(chest.Pos))
+        {
+            SetStatus("fetching-tongs");
+            return FetchSupplies(chest.Pos, s => ColonyManager.IsTongs(s), 1);
+        }
+        m.EnsureCraftRequest(colony, hut, "game:tongs", 1);
+        SetStatus("needs-tongs");
+        return false;
+    }
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
         var pit = m.SmelterFirepit(hut);
         var bloomery = m.SmelterBloomery(hut);
+        // Working from the hut block (0.205.0): it lays its own fire pit.
+        if (pit == null && bloomery == null && m.SetUpFirepit(colony, hut, citizen)) pit = m.SmelterFirepit(hut);
         if (pit == null && bloomery == null)
         {
             SetStatus("no-firepit");
             return false;
         }
 
+        m.FinishHeads(colony, hut, citizen);
+        m.StoreSpareHammer(colony, hut, citizen);
+        m.RackSpareMolds(colony, hut);
+        m.EnsureMoldRequests(colony, hut, citizen);
+        // Ore chunks into nuggets (0.213.1): break what is here, and fetch chunks lying in other huts.
+        if (m.CrushReady(colony, hut, citizen))
+        {
+            crushColony = colony;
+            crushHut = hut;
+            crushCitizen = citizen;
+            return Go(Work.Crush, hut.HutPos, "smelter-crushing");
+        }
+        if (m.SmelterHasHammer(colony, hut, citizen) && !m.PackFull(citizen) && m.CrushOreChest(colony, hut) is { } chunkChest)
+        {
+            SetStatus("smelter-fetching-chunks");
+            return FetchSupplies(chunkChest.Pos, s => m.IsCrushable(s), 64);
+        }
         // Cooled ingots come out of the molds first, so the molds are free again; then a finished bloom.
         if (!m.PackFull(citizen) && m.MoldWithIngot(hut) is { } done) return Go(Work.Collect, done.Pos, "smelter-collecting");
+        if (!m.PackFull(citizen) && m.CastReady(hut) is { } cast) return Go(Work.Collect, cast.Pos, "smelter-collecting-cast");
+        placingTool = null;
         if (bloomery != null && !m.PackFull(citizen) && ColonyManager.BloomReady(bloomery)) return Go(Work.TakeBloom, bloomery.Pos, "smelter-taking-bloom");
+
+        // No hot metal work without tongs (0.213.28, Aaron).
+        if (PlanTongs(colony, citizen, hut, storage) is { } tongs) return tongs;
 
         // Why the fire pit cannot take a new crucible right now (null when it can).
         string? pitBusy = pit == null ? "no-firepit" : null;
@@ -79,7 +134,22 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             else return PlanFuel(colony, citizen, hut, storage, pit, m.SmelterHeatNeeded(pit));
         }
 
+        // The copper tool chain (0.205.0): a tool mold by the fire for the next tool the colony has none of.
+        // One mold at a time; when the first tool's mold is not to be had yet, the next tool in line is cast (0.213.0).
+        // A tool ahead of the mold that stands open (a pickaxe while the anvil fills) still gets its mold set out.
+        if (pit != null && pitBusy == null)
+        {
+            var openTypes = m.OpenCastMolds(colony, hut).Select(t => ColonyManager.MoldType(t.Block)).ToHashSet();
+            foreach (var castType in m.CastQueue(colony))
+            {
+                if (openTypes.Contains(castType)) break;
+                if (PlanCastMold(colony, citizen, hut, storage, castType) is { } castPlan) return castPlan;
+            }
+        }
+
         var wanted = m.WantedIngots(colony, hut, citizen);
+        int castIngots = m.CastIngots(colony, hut);
+        if (castIngots > 0 && m.CastMetal() is { } castMetal && !wanted.Contains(castMetal)) wanted.Insert(0, castMetal);
         if (wanted.Count == 0)
         {
             SetStatus(pitBusy ?? "smelter-stocked");
@@ -114,6 +184,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         }
 
         var crucibleWants = wanted.Where(w => !w.Bloomery).ToList();
+        if (crucibleWants.Count > 0) AskAhead(colony, citizen, hut, storage, pit, crucibleWants[0]);
         if (pitBusy != null || crucibleWants.Count == 0)
         {
             SetStatus(crucibleWants.Count == 0 || pitBusy == "no-firepit" ? bloomWait ?? pitBusy ?? "smelter-stocked" : pitBusy!);
@@ -137,7 +208,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
                 SetStatus("smelter-fetching-crucible");
                 return FetchSupplies(chest.Pos, ColonyManager.IsEmptyCrucible, 1);
             }
-            if (m.CodeInWarehouse(colony, ColonyManager.IsEmptyCrucible) is { } code) m.EnsureCraftRequest(colony, hut, code, 1);
+            m.EnsureCraftRequest(colony, hut, CrucibleCode, 1);
             SetStatus("smelter-needs-crucible");
             return false;
         }
@@ -146,6 +217,9 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         {
             int shortBy = m.CraftWant(colony, hut, want.Key) - m.SmeltStock(colony, hut, want, citizen);
             int ingots = System.Math.Max(1, System.Math.Min(shortBy, System.Math.Min(free, m.Config.SmelterIngotsPerBatch)));
+            // Enough for the tool molds too (an anvil takes 9 ingots' worth, over several pours).
+            // One big melt when she has the ore for it (0.213.4, SmelterCastIngotsPerBatch), else as many pours as it takes.
+            if (castIngots > 0 && want == m.CastMetal()) ingots = System.Math.Max(ingots, System.Math.Min(castIngots, System.Math.Max(m.Config.SmelterIngotsPerBatch, m.Config.SmelterCastIngotsPerBatch)));
             if (want.Alloy != null)
             {
                 if (PlanAlloy(colony, citizen, hut, storage, pit!, want, ingots) is { } alloyPlan) return alloyPlan;
@@ -160,7 +234,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
                 kind = want;
                 batch = System.Math.Min(ingots, have / perIngot);
                 int heat = ColonyManager.MeltTemperature(want, pack);
-                if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat)) > 0) return Go(Work.Load, pit!.Pos, "smelter-loading");
+                if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s)) > 0) return Go(Work.Load, pit!.Pos, "smelter-loading");
                 return FetchFuel(colony, hut, storage, heat);
             }
             var oreChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && want.IsOre(s.Itemstack)));
@@ -197,7 +271,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             kind = want;
             batch = plan.Sum(p => p.Pieces * want.UnitsPer[p.Code]) / 100;
             int heat = ColonyManager.MeltTemperature(want, pack.Where(want.IsOre));
-            if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat)) > 0) return Go(Work.Alloy, pit.Pos, "smelter-mixing");
+            if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s)) > 0) return Go(Work.Alloy, pit.Pos, "smelter-mixing");
             return FetchFuel(colony, hut, storage, heat);
         }
 
@@ -276,6 +350,62 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         return null;
     }
 
+    /// <summary>
+    /// Sets a tool mold of this type out by the fire, fetching it from the hut first, or asks couriers for one (the
+    /// Potter keeps one of each). Null when there is none to be had, so the smelter goes on with its ingots.
+    /// </summary>
+    bool? PlanCastMold(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, string type)
+    {
+        var m = manager!;
+        bool Fits(ItemStack s) => ColonyManager.IsToolMold(s) && ColonyManager.MoldType(s.Block) == type;
+        if (m.PackItems(citizen).FirstOrDefault(Fits) is { } mold)
+        {
+            var spot = m.FindMoldSpot(colony, hut, mold.Block);
+            if (spot == null) return null;
+            placingTool = type;
+            return Go(Work.PlaceMold, spot, "smelter-placing-toolmold");
+        }
+        var chest = storage.Concat(m.MoldRacks(hut)).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && Fits(s.Itemstack)));
+        if (chest != null && !m.PackFull(citizen))
+        {
+            SetStatus("smelter-fetching-molds");
+            return FetchSupplies(chest.Pos, Fits, 1);
+        }
+        // In another hut (the Potter's) or the Warehouse: she goes for it herself (0.213.0).
+        if (!m.PackFull(citizen) && m.MoldChest(colony, type) is { } far)
+        {
+            SetStatus("smelter-fetching-molds");
+            return FetchSupplies(far.Pos, Fits, 1);
+        }
+        return null;
+    }
+
+    const string CrucibleCode = "game:crucible-*-fired", MoldCode = "game:ingotmold-*-fired";
+
+    /// <summary>
+    /// Asks couriers for everything the next melt is short of in one go (0.208.1): crucible, ingot molds, fuel and
+    /// ore, so they arrive together and not one after the other.
+    /// </summary>
+
+
+    void AskAhead(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, BlockEntityFirepit? pit, ColonyManager.SmeltKind want)
+    {
+        var m = manager!;
+        bool Has(ItemMatch match) => m.PackCount(citizen, match) > 0 || storage.Any(c => c.Inventory.Any(s => !s.Empty && match(s.Itemstack)));
+        bool inPit = pit != null && ((!pit.inputSlot.Empty && pit.inputSlot.Itemstack.Block is BlockSmeltingContainer or BlockSmeltedContainer)
+            || (!pit.outputSlot.Empty && pit.outputSlot.Itemstack.Block is BlockSmeltingContainer or BlockSmeltedContainer));
+        if (!inPit && !Has(ColonyManager.IsEmptyCrucible))
+            m.EnsureCraftRequest(colony, hut, CrucibleCode, 1);
+        if (m.FreeMoldSides(hut) == 0 && !Has(ColonyManager.IsIngotMold))
+            m.EnsureCraftRequest(colony, hut, MoldCode, m.Config.SmelterMolds);
+        int heat = ColonyManager.MeltTemperature(want, m.PackItems(citizen));
+        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s);
+        if (!Has(hot) && !(pit != null && !pit.fuelSlot.Empty && hot(pit.fuelSlot.Itemstack)))
+            m.EnsureCraftRequest(colony, hut, m.FuelRequestCode(hut, m.CodeInWarehouse(colony, hot) ?? m.Config.SmelterFuelCode), m.FuelPer(hut, m.Config.SmelterFuel) * 4);
+        if (want.Alloy == null && !Has(want.IsOre) && m.CodeInWarehouse(colony, want.IsOre) is { } ore)
+            m.EnsureCraftRequest(colony, hut, ore, ColonyManager.PiecesPerIngot(want, new AssetLocation(ore)) * m.Config.SmelterIngotsPerBatch);
+    }
+
     /// <summary>Sets a mold out, fetching one from the hut first, or asks for some. Null when there are none to be had.</summary>
     bool? PlanMolds(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, int want)
     {
@@ -297,14 +427,14 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             SetStatus("smelter-fetching-molds");
             return FetchSupplies(chest.Pos, ColonyManager.IsIngotMold, want);
         }
-        if (m.CodeInWarehouse(colony, ColonyManager.IsIngotMold) is { } code) m.EnsureCraftRequest(colony, hut, code, want);
+        m.EnsureCraftRequest(colony, hut, MoldCode, want);
         return null;
     }
 
     bool PlanFuel(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, BlockEntityFirepit pit, int heat)
     {
         var m = manager!;
-        if ((!pit.fuelSlot.Empty && ColonyManager.IsSmeltFuel(pit.fuelSlot.Itemstack, heat)) || m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat)) > 0)
+        if ((!pit.fuelSlot.Empty && ColonyManager.IsSmeltFuel(pit.fuelSlot.Itemstack, heat)) || m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s)) > 0)
         {
             return Go(Work.Fuel, pit.Pos, "smelter-lighting");
         }
@@ -314,15 +444,16 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
     bool FetchFuel(Colony colony, Building hut, List<BlockEntityContainer> storage, int heat)
     {
         var m = manager!;
-        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat);
+        // Only fuel the smelter keeps in its pack (0.213.21): anything else it fetched went straight back, forever.
+        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s) && (ColonyManager.IsSmeltFuel(s, m.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(s));
         var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && hot(s.Itemstack)));
         if (chest != null)
         {
             SetStatus("smelter-fetching-fuel");
-            return FetchSupplies(chest.Pos, hot, m.Config.SmelterFuel * 2);
+            return FetchSupplies(chest.Pos, hot, m.FuelPer(hut, m.Config.SmelterFuel) * 2);
         }
-        string code = m.CodeInWarehouse(colony, hot) ?? m.Config.SmelterFuelCode;
-        m.EnsureCraftRequest(colony, hut, code, m.Config.SmelterFuel * 4);
+        string code = m.FuelRequestCode(hut, m.CodeInWarehouse(colony, hot) ?? m.Config.SmelterFuelCode);
+        m.EnsureCraftRequest(colony, hut, code, m.FuelPer(hut, m.Config.SmelterFuel) * 4);
         SetStatus("smelter-needs-fuel");
         return false;
     }
@@ -341,10 +472,13 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         switch (work)
         {
             case Work.PlaceMold:
-                m.PlaceMold(colony, citizen, target);
+                if (placingTool != null) m.PlaceToolMold(colony, citizen, target, placingTool);
+                else m.PlaceMold(colony, citizen, target);
+                placingTool = null;
                 break;
             case Work.Collect:
                 if (ba.GetBlockEntity(target) is BlockEntityIngotMold mold) m.TakeIngots(colony, citizen, mold);
+                else if (ba.GetBlockEntity(target) is BlockEntityToolMold toolMold) m.TakeCast(colony, hut, citizen, toolMold);
                 break;
             case Work.Load:
                 if (ba.GetBlockEntity(target) is BlockEntityFirepit loadPit && kind != null) m.LoadCrucible(colony, citizen, loadPit, kind, batch);
@@ -364,8 +498,12 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             case Work.TakeBloom:
                 if (ba.GetBlockEntity(target) is BlockEntityBloomery doneBloomery) m.TakeBloom(colony, hut, citizen, doneBloomery);
                 break;
+            case Work.Crush:
+                m.CrushOre(colony, hut, citizen, entity, Hand);
+                SyncHand();
+                break;
             case Work.Pour:
-                if (ba.GetBlockEntity(target) is BlockEntityFirepit pourPit) m.PourCrucible(colony, hut, citizen, pourPit);
+                if (ba.GetBlockEntity(target) is BlockEntityFirepit pourPit && m.PourCrucible(colony, hut, citizen, pourPit) > 0) m.WearTongs(colony, citizen);
                 break;
         }
     }

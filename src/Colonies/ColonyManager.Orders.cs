@@ -49,7 +49,7 @@ public partial class ColonyManager
 
     /// <summary>Huts that are built and have their worker, so they can make or gather something.</summary>
     IEnumerable<Building> WorkingHuts(Colony colony) => colony.Buildings
-        .Where(b => b.Level > 0 && !b.Removing && JobOf(b.Type) is { } job && !IsGuardPost(b.Type) && WorkerAt(colony, b, job) != null)
+        .Where(b => Staffable(b) && JobOf(b.Type) is { } job && !IsGuardPost(b.Type) && WorkerAt(colony, b, job) != null)
         .OrderBy(b => b.BuildingId);
 
     OrderBook Orders(Colony colony)
@@ -113,14 +113,15 @@ public partial class ColonyManager
     public bool HasOrders(Colony colony, Building hut) => Orders(colony).Makers.Contains(hut.BuildingId);
 
     /// <summary>How many of a thing a crafter hut makes: what its tab keeps, plus what other huts are waiting for.</summary>
-    public int CraftWant(Colony colony, Building hut, string key) => CraftKeep(hut, key) + OrderedFor(colony, hut, key);
+    public int CraftWant(Colony colony, Building hut, string key) => System.Math.Max(CraftKeep(hut, key) + OrderedFor(colony, hut, key), SawWant(colony, hut, key));
 
     /// <summary>
     /// How many of a thing a hut's Crafting recipes tab makes: what it keeps, plus what other huts are waiting for.
     /// At a crafter hut, orders for something its crafter tab makes too are made there, not counted twice.
     /// </summary>
     public int RecipeWant(Colony colony, Building hut, string key) => WinterRecipeKeep(hut, key, RecipeKeep(hut, key))
-        + (CraftTabOf(hut.Type) != null && CraftKeys(hut).Contains(key) ? 0 : OrderedFor(colony, hut, key));
+        + (CraftTabOf(hut.Type) != null && CraftKeys(hut).Contains(key) ? 0 : OrderedFor(colony, hut, key))
+        + SimpleClothesWant(colony, hut, key);
 
     /// <summary>
     /// The name of the hut that makes or gathers a thing the hut asking for it is short of, for its Required resources
@@ -128,6 +129,8 @@ public partial class ColonyManager
     /// </summary>
     public string? MakerName(Colony colony, string code, string requestedBy)
     {
+        if (CastMaker(colony, code) is { } caster && WorkingHuts(colony).Contains(caster))
+            return caster.CustomName.Length > 0 ? caster.CustomName : Lang.Get("createacolony:building-" + caster.Type);
         if (!Config.HutsMakeForOthers) return null;
         var match = Matcher(code);
         var huts = WorkingHuts(colony).ToList();
@@ -137,6 +140,32 @@ public partial class ColonyManager
         if (found == null) return null;
         return found.CustomName.Length > 0 ? found.CustomName : Lang.Get("createacolony:building-" + found.Type);
     }
+
+    /// <summary>
+    /// Bug 212 (0.210.0): the hut that would make a thing but is not making it now, by name, with the lang key that
+    /// says why; null when no hut type makes it. For wording only. 0.214.0 (test 5, bug 209): the reason is now
+    /// checked, so a Potter's Hut with a Potter at work no longer reads "not working yet", and a saw or a lantern with
+    /// no Blacksmith's Hut in the colony says the colony has none.
+    /// </summary>
+    public (string Name, string Key)? FutureMaker(Colony colony, string code)
+    {
+        string? type = CastMaker(colony, code)?.Type;
+        if (type == null)
+        {
+            try { type = MakerTypeFor(colony, code); }
+            catch { return null; }
+        }
+        if (type == null) return null;
+        string name = Lang.Get("createacolony:building-" + type);
+        var huts = colony.Buildings.Where(b => b.Type == type && !b.Removing).ToList();
+        if (huts.Count == 0) return (name, "createacolony:request-maker-none-built");
+        if (WorkingHuts(colony).Any(b => b.Type == type)) return (name, "createacolony:request-maker-cannot-yet");
+        if (huts.Any(b => b.Level > 0)) return (name, "createacolony:request-maker-no-worker");
+        return (name, "createacolony:request-maker-building");
+    }
+
+    /// <summary>The name alone, for callers that only need it.</summary>
+    public string? FutureMakerName(Colony colony, string code) => FutureMaker(colony, code)?.Name;
 
     /// <summary>True when huts of this type gather the thing by themselves (config HutGathers), as a Forester's Hut does logs.</summary>
     bool Gathers(string type, string code)
@@ -174,11 +203,22 @@ public partial class ColonyManager
             // Only work out what the hut needs when it has something that fits.
             var withIt = storage.Where(c => c.Inventory.Any(s => !s.Empty && match(s.Itemstack))).ToList();
             if (withIt.Count == 0) continue;
-            var spare = SpareAt(colony, hut);
+            // Bug 137: what another hut asks for beats this hut's own Crafting recipes tab (sticks sat in the Gatherer's Hut).
+            var spare = SpareForOthers(colony, hut);
             ItemMatch both = s => match(s) && spare(s);
             var chest = withIt.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && both(s.Itemstack)));
             if (chest != null) return (chest, both);
         }
         return null;
+    }
+
+    /// <summary>What a hut can give another hut that asked for it: as SpareAt, but a worker hut's recipe inputs go too (bug 137).</summary>
+    ItemMatch SpareForOthers(Colony colony, Building hut)
+    {
+        var spare = SpareAt(colony, hut);
+        if (!GatherHuts.TryGetValue(hut.Type, out var kind) || hut.PickupNow) return spare;
+        var worker = WorkerAt(colony, hut, kind.Job);
+        bool keepSeeds = worker != null && PackCount(worker, kind.Stock) < SeedReserve(kind.Job);
+        return s => spare(s) || (s.Collectible.Tool != kind.Tool && !kind.Keeps(s) && !(keepSeeds && kind.Stock(s)) && !IsMinStock(hut, s));
     }
 }

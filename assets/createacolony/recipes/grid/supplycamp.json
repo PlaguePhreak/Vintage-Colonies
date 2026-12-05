@@ -1,4 +1,6 @@
 {
+	// Off since 0.206.0 (Aaron: supply camp scrapped for now; the block stays so old worlds keep theirs).
+	"enabled": false,
 	"ingredientPattern": "FFF,S_S",
 	"ingredients": {
 		"F": { "type": "item", "code": "game:firewood" },

@@ -28,6 +28,8 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
 
     Step step;
     BlockPos target = new BlockPos(0);
+    /// <summary>The Fetch step takes from the chest at the target (warehouse or another hut), not the builder's own hut (bug 130).</summary>
+    bool fetchAway;
     BuildStep buildStep;
     int orderId;
     /// <summary>The trader's house being taken down (TeardownOrder.Id), 0 while on a building's work order.</summary>
@@ -68,7 +70,8 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         var hut = manager!.EnsureBuilderHut(colony, citizen);
         if (hut == null)
         {
-            foreach (var b in colony.Buildings.Where(b => b.HasWorkOrder)) manager.BuildStatus[b.BuildingId] = "no-builder-hut";
+            // Only this builder's own orders: the others are another builder's, or wait for one (0.201.0).
+            foreach (var b in colony.Buildings.Where(b => b.HasWorkOrder && b.BuilderCitizenId == citizen.CitizenId)) manager.BuildStatus[b.BuildingId] = "no-builder-hut";
             return false;
         }
 
@@ -96,6 +99,16 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             manager.CompleteWorkOrder(colony, order);
             return carrying && StashAt(colony, hut);
         }
+        // The whole list is asked for at the start and kept up to date (0.201.0), not only once the builder runs out:
+        // couriers and the Mayor see what the build needs while the site is still being cleared.
+        long nowMs = entity.World.ElapsedMilliseconds;
+        if (askedOrderId != order.BuildingId || nowMs >= nextAskMs)
+        {
+            askedOrderId = order.BuildingId;
+            nextAskMs = nowMs + AskEveryMs;
+            manager.EnsureMaterialRequests(colony, order, hut, citizen, blueprint);
+        }
+        slowWork = false;
 
         // The right tool first: a builder digs with a shovel and fells with an axe, like a player.
         if (ToolFirst(colony, citizen, hut, order, pos) is { } toolPlan) return toolPlan;
@@ -105,7 +118,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         var missing = costs.Where(c => manager.PackCount(citizen, ColonyManager.Matcher(c.Code)) < c.Count).ToList();
         if (missing.Count == 0)
         {
-            manager.BuildStatus[order.BuildingId] = "building";
+            manager.BuildStatus[order.BuildingId] = buildStep.BlockId == 0 ? "clearing" : "building";
             return Go(Step.Work, pos);
         }
 
@@ -114,7 +127,41 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (source != null)
         {
             manager.BuildStatus[order.BuildingId] = "building";
+            fetchAway = false;
             return Go(Step.Fetch, source.Pos);
+        }
+
+        // This block waits for something not brought yet: put in another one it has the materials for meanwhile.
+        var hutStorage = manager.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        if (manager.StepWithMaterials(colony, order, blueprint, citizen, hutStorage) is { } other)
+        {
+            buildStep = other.Step;
+            manager.BuildStatus[order.BuildingId] = "building";
+            var otherCosts = manager.NextPlacement(colony, other.Step, other.Pos).Costs;
+            if (otherCosts.All(c => manager.PackCount(citizen, ColonyManager.Matcher(c.Code)) >= c.Count)) return Go(Step.Work, other.Pos);
+            var otherFits = otherCosts.Select(c => ColonyManager.Matcher(c.Code)).ToList();
+            if (hutStorage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && otherFits.Any(m => m(s.Itemstack)))) is { } chest)
+            {
+                fetchAway = false;
+                return Go(Step.Fetch, chest.Pos);
+            }
+        }
+
+        // Bug 130: with no courier in the colony the builder fetches the materials himself, from the warehouse or another hut.
+        // Since 0.207.0 (bug 164) that is anything the build still needs, not only what the next block costs.
+        if (!manager.HasCourier(colony) && !manager.PackFull(citizen))
+        {
+            var short_ = manager.MaterialsNeeded(colony, order, blueprint)
+                .Where(n => manager.PackCount(citizen, ColonyManager.Matcher(n.Key)) < n.Value.Count)
+                .Select(n => ColonyManager.Matcher(n.Key)).ToList();
+            var wanted = fits.Concat(short_).ToList();
+            if (manager.WarehouseContainers(colony).Concat(colony.Buildings.Where(b => b != hut && b.Type != BuildingTypes.TownHall && ColonyManager.IsWorkerHut(b.Type)).SelectMany(b => manager.HutStorage(colony, b)))
+                .FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && wanted.Any(m => m(s.Itemstack)))) is { } away)
+            {
+                manager.BuildStatus[order.BuildingId] = "building";
+                fetchAway = true;
+                return Go(Step.Fetch, away.Pos);
+            }
         }
 
         // Nothing to build with: ask couriers and wait.
@@ -133,8 +180,28 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (manager!.ToolNeededAt(colony, buildStep, pos) is not { } toolNeed || HasTool(citizen, toolNeed)) return null;
         neededTool = toolNeed;
         var toolChest = manager.HutStorage(colony, hut)
-            .FirstOrDefault(c => c.Inventory.Any(s => ColonyManager.ToolFits(s.Itemstack, toolNeed.Type, toolNeed.Tier)));
+            .FirstOrDefault(c => c.Inventory.Any(s => ColonyManager.ToolFits(s.Itemstack, toolNeed.Type, toolNeed.Tier)))
+            // Not in the hut: one in the Town Hall's storage or the warehouse is fetched by the builder (0.201.0).
+            ?? manager.SpareToolChest(colony, s => ColonyManager.ToolFits(s, toolNeed.Type, toolNeed.Tier), hut);
         if (toolChest != null) return Go(Step.FetchTool, toolChest.Pos);
+        // The colony's starting kit: a flint axe, shovel and hoe, handed out once.
+        if (manager.GiveStarterTool(colony, citizen, toolNeed.Type, toolNeed.Tier)) return null;
+        // No pickaxe in the colony and nobody to make one: stone is cleared by hand, slowly.
+        if (toolNeed.Type == EnumTool.Pickaxe && manager.ClearsStoneByHand(colony))
+        {
+            slowWork = true;
+            slowFactor = System.Math.Max(1f, manager.Config.NoPickaxeSlowdown);
+            return null;
+        }
+        // No shovel (0.209.0, bug 170): soil, sand and gravel are dug by hand, slower, as a player can. One is still
+        // asked for. The first dig of a new colony used to wait for a shovel nobody could make yet.
+        if (toolNeed.Type == EnumTool.Shovel && manager.Config.NoShovelSlowdown > 0)
+        {
+            manager.EnsureToolRequest(colony, order, hut, toolNeed);
+            slowWork = true;
+            slowFactor = System.Math.Max(1f, manager.Config.NoShovelSlowdown);
+            return null;
+        }
 
         bool canAsk = manager.EnsureToolRequest(colony, order, hut, toolNeed);
         manager.BuildStatus[order.BuildingId] = canAsk ? "needs-tool-" + toolNeed.Type.ToString().ToLowerInvariant() : "no-hut-chest";
@@ -196,6 +263,14 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         return Go(Step.Work, spot);
     }
 
+    /// <summary>The order whose materials were last asked for, and when to bring the requests up to date again.</summary>
+    int askedOrderId;
+    long nextAskMs;
+    const long AskEveryMs = 60_000;
+    /// <summary>Clearing stone by hand, without a pickaxe: slower.</summary>
+    bool slowWork;
+    float slowFactor = 1f;
+
     bool StashAt(Colony colony, Building hut)
     {
         var chest = manager!.HutStorage(colony, hut).FirstOrDefault();
@@ -234,8 +309,18 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             WalkTo(WorkSpot(), 1f);
             return;
         }
-        WalkTo(target.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
+        // A chest or hut block to take from or put into (0.207.0, test 4 bug 165): stand on the ground beside it, never
+        // walk to the block itself. A Builder's Hut whose block is two above the land could not be reached that way,
+        // so the builder gave up on its own hut and every build stopped. Couriers and other workers already do this.
+        WalkTo(manager!.FreeSpotNear(entity, target, 2, minRadius: 1) ?? target.ToVec3d().Add(0.5, 0, 0.5), 1.5f);
     }
+
+    /// <summary>How far a builder reaches into a chest or hut block it stands beside or below.</summary>
+    const double ChestReach = 3.6;
+
+    /// <summary>True when the chest or hut block of a fetch or stash step is close enough to use from where the builder stands.</summary>
+    bool ChestInReach() => step != Step.Work && step != Step.StepAside
+        && entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5)) <= ChestReach;
 
     /// <summary>
     /// Where to stand to work on the target: on the ground below it, beside it. A block high up (a roof,
@@ -255,12 +340,20 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         return manager!.FreeSpotNear(entity, ground, 3, target) ?? target.ToVec3d().Add(0.5, 0, 0.5);
     }
 
-    bool InReach() => entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5)) <= manager!.Config.BuilderReach;
+    bool InReach() => entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5))
+        <= manager!.Config.BuilderReach * (Colony?.Buildings.Find(b => b.BuildingId == orderId) is { } o && manager.LongReachStep(o, target) ? 2 : 1);
 
     void MarkUnreachable()
     {
         var o = Colony?.Buildings.Find(b => b.BuildingId == orderId);
         if (o != null) manager!.BuildStatus[o.BuildingId] = "unreachable";
+        if (o != null && teardownId == 0 && step == Step.Work && !o.Removing)
+        {
+            // A block it cannot get to counts double: set aside after two goes, the rest of the build carries on.
+            manager!.StepFailed(o, target, 2, "reach");
+            nextSearchMs = entity.World.ElapsedMilliseconds + IdleRetryMs;
+            return;
+        }
         if (teardownId != 0)
         {
             unreachable.Add(target.Copy());
@@ -279,7 +372,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             {
                 // A failed step aside falls through: the StepAside step shuffles the builder over itself.
                 // If no path gets closer, a builder still works on blocks within reach, so it never gets stuck on its own walls.
-                if (step != Step.StepAside && (step != Step.Work || !InReach()))
+                if (step != Step.StepAside && !ChestInReach() && (step != Step.Work || !InReach()))
                 {
                     MarkUnreachable();
                     return false;
@@ -322,7 +415,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
                 if (clearOf != null && stepAsideTo != null && manager!.Overlaps(entity, clearOf)
                     && entity.Pos.XYZ.DistanceTo(stepAsideTo) < 2.5)
                 {
-                    entity.TeleportToDouble(stepAsideTo.X, stepAsideTo.Y, stepAsideTo.Z);
+                    SettlerJump.To(entity, stepAsideTo.X, stepAsideTo.Y, stepAsideTo.Z);
                 }
                 stepAsideTo = null;
                 clearOf = null;
@@ -334,9 +427,11 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
                     workAnim = PlayShapeAnimation(WorkAnimationCode(colony), "build");
                 }
                 workTime += dt;
-                if (workTime < manager!.Config.BuilderSecondsPerBlock * manager.WorkTimeFactor(colony, citizen)) return true;
+                if (workTime < manager!.Config.BuilderSecondsPerBlock * manager.WorkTimeFactor(colony, citizen) * (slowWork ? slowFactor : 1f)) return true;
+                int before = entity.World.BlockAccessor.GetBlock(target).Id;
                 Work(colony, citizen);
                 StopWorkAnimation();
+                CountTry(colony, before);
                 if (stepAsideTo != null)
                 {
                     clearOf = target.Copy();
@@ -367,26 +462,30 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (blueprint == null || costs.Count == 0) return;
 
         var storage = manager.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        // Fetched from away (bug 130): load from that chest; what is not needed still goes to the builder's own hut.
+        var from = fetchAway && entity.World.BlockAccessor.GetBlockEntity(target) is BlockEntityContainer away ? new List<BlockEntityContainer> { away } : storage;
+        fetchAway = false;
         var needs = manager.MaterialsNeeded(colony, order, blueprint);
         var matchers = needs.Keys.Select(ColonyManager.Matcher).ToList();
-        manager.UnloadPack(colony, citizen, storage, s => !matchers.Any(m => m(s)) && !ColonyManager.IsBuilderTool(s));
+        if (from == storage) manager.UnloadPack(colony, citizen, storage, s => !matchers.Any(m => m(s)) && !ColonyManager.IsBuilderTool(s));
 
         var nowMatchers = costs.Select(c => ColonyManager.Matcher(c.Code)).ToList();
         foreach (var cost in costs)
         {
             var current = ColonyManager.Matcher(cost.Code);
             int currentNeed = needs.TryGetValue(cost.Code, out var n) ? n.Count : cost.Count;
-            if (Load(colony, citizen, storage, current, currentNeed) == 0 && manager.PackCount(citizen, current) < cost.Count)
+            if (Load(colony, citizen, from, current, currentNeed) == 0 && manager.PackCount(citizen, current) < cost.Count)
             {
                 // Full of other materials: make room for what the next block needs right now.
+                if (from != storage) continue;
                 manager.UnloadPack(colony, citizen, storage, s => !nowMatchers.Any(m => m(s)) && !ColonyManager.IsBuilderTool(s));
-                Load(colony, citizen, storage, current, currentNeed);
+                Load(colony, citizen, from, current, currentNeed);
             }
         }
         foreach (var (code, (_, count)) in needs)
         {
             if (costs.Any(c => c.Code == code)) continue;
-            Load(colony, citizen, storage, ColonyManager.Matcher(code), count);
+            Load(colony, citizen, from, ColonyManager.Matcher(code), count);
         }
     }
 
@@ -476,19 +575,22 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             TakeDown(colony, citizen, order, hut);
             return;
         }
-        if (manager.IsStepDone(colony, buildStep, target)) return;
+        if (manager.IsStepDone(colony, buildStep, target, order)) return;
 
         var ba = entity.World.BlockAccessor;
         var current = ba.GetBlock(target);
+        // Old storage is only taken out when the new one is in the pack (0.212.4): the colony never loses a chest for nothing.
+        if (ba.GetBlockEntity(target) is BlockEntityContainer && manager.SwapsStorage(order, current, buildStep)
+            && manager.NextPlacement(colony, buildStep, target).Costs.Any(c => manager.PackCount(citizen, ColonyManager.Matcher(c.Code)) < c.Count)) return;
         if (current.Id != 0 && !manager.KeepsBlock(colony, current, buildStep.BlockId, target))
         {
             var toolNeed = manager.ToolNeededAt(colony, buildStep, target);
             var hand = Hand;
-            if (toolNeed != null && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return;
+            if (toolNeed != null && !slowWork && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return; // slowWork: by hand (stone with no pickaxe, soil with no shovel)
             manager.BreakForBuild(colony, hut, target);
             manager.GainWorkXp(colony, citizen, Jobs.Builder);
             // Every block cleared wears the tool down; a broken tool sends the builder back for another.
-            if (toolNeed != null && hand?.Itemstack != null)
+            if (toolNeed != null && hand?.Itemstack != null && ColonyManager.ToolFits(hand.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier))
             {
                 hand.Itemstack.Collectible.DamageItem(entity.World, entity, hand);
                 SyncHand(); // a tool that just broke must vanish from the model too
@@ -537,7 +639,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             && manager.FreeSpotNear(entity, target, 3, target) is { } hop)
         {
             StopWalking();
-            entity.TeleportToDouble(hop.X, hop.Y, hop.Z);
+            SettlerJump.To(entity, hop.X, hop.Y, hop.Z);
         }
         if (manager.EntityInTheWay(place, target) is { } inTheWay)
         {
@@ -559,7 +661,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         var placedFrom = manager.PlacementStacks(buildStep, place, target, paid);
         manager.PlaceForBuild(place.Id, target, placedFrom?.FirstOrDefault());
         manager.FinishPlacement(place, target);
-        if (place.Id == buildStep.BlockId) manager.RestoreSavedDetails(buildStep, target, placedFrom);
+        if (place.Id == buildStep.BlockId) manager.RestoreSavedDetails(buildStep, target, placedFrom, paid);
         manager.GainWorkXp(colony, citizen, Jobs.Builder);
         if (manager.EnsureBuilderHut(colony, citizen) is { } builderHut) manager.AddStat(builderHut, "blocks-placed");
     }
@@ -575,11 +677,11 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (entity.World.BlockAccessor.GetBlock(target).Id == 0) return;
         var toolNeed = manager!.ToolNeededAt(colony, buildStep, target);
         var hand = Hand;
-        if (toolNeed != null && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return;
+        if (toolNeed != null && !slowWork && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return; // slowWork: by hand (stone with no pickaxe, soil with no shovel)
         manager.BreakForBuild(colony, hut, target);
         manager.GainWorkXp(colony, citizen, Jobs.Builder);
         manager.AddStat(hut, "blocks-removed");
-        if (toolNeed != null && hand?.Itemstack != null)
+        if (toolNeed != null && hand?.Itemstack != null && ColonyManager.ToolFits(hand.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier))
         {
             hand.Itemstack.Collectible.DamageItem(entity.World, entity, hand);
             SyncHand();
@@ -594,11 +696,11 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (order == null || hut == null) return;
         var toolNeed = manager.ToolNeededAt(colony, buildStep, target);
         var hand = Hand;
-        if (toolNeed != null && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return;
+        if (toolNeed != null && !slowWork && !ColonyManager.ToolFits(hand?.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier)) return; // slowWork: by hand (stone with no pickaxe, soil with no shovel)
         manager.TakeDownTraderBlock(colony, order, hut, target);
         manager.GainWorkXp(colony, citizen, Jobs.Builder);
         manager.AddStat(hut, "blocks-removed");
-        if (toolNeed != null && hand?.Itemstack != null)
+        if (toolNeed != null && hand?.Itemstack != null && ColonyManager.ToolFits(hand.Itemstack, toolNeed.Value.Type, toolNeed.Value.Tier))
         {
             hand.Itemstack.Collectible.DamageItem(entity.World, entity, hand);
             SyncHand();
@@ -613,6 +715,17 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (!clearing) return SettlerAnimations.PlayerAnimations.Contains("placeblock") ? "placeblock" : "interactstatic";
         var hand = Hand;
         return hand?.Itemstack?.Collectible.GetHeldTpHitAnimation(hand, entity) ?? "breakhand";
+    }
+
+    /// <summary>After working at a block of a work order: forgets its failures if it is done, else counts one.</summary>
+    void CountTry(Colony colony, int blockBefore)
+    {
+        if (teardownId != 0 || stepAsideTo != null) return;
+        var order = colony.Buildings.Find(b => b.BuildingId == orderId);
+        if (order == null || order.Removing || !order.HasWorkOrder) return;
+        // Done, or changed on the way there (a fire pit gets its firewood next, wattle its daub): no failure.
+        if (manager!.IsStepDone(colony, buildStep, target, order) || entity.World.BlockAccessor.GetBlock(target).Id != blockBefore) manager.StepDone(order, target);
+        else manager.StepFailed(order, target);
     }
 
     void StopWorkAnimation()

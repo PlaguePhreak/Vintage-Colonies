@@ -120,6 +120,27 @@ public partial class ColonyManager
         return washed;
     }
 
+    /// <summary>
+    /// Washes every rotten bowl, crock and pot in a chest where it stands (0.211.0): a family does this for its own
+    /// pantry. The rot stays in the chest if it fits (for the Composter), else it is thrown away. Returns how many.
+    /// </summary>
+    public int WashInChest(BlockEntityContainer chest)
+    {
+        var rot = new List<ItemStack>();
+        int washed = 0;
+        foreach (var slot in chest.Inventory)
+        {
+            if (slot.Empty || !IsRottenMeal(slot.Itemstack, update: true) || Washed(slot.Itemstack, rot) is not { } clean) continue;
+            slot.Itemstack = clean;
+            slot.MarkDirty();
+            washed++;
+        }
+        if (washed == 0) return 0;
+        foreach (var r in rot) PutItems(chest, r);
+        chest.MarkDirty(true);
+        return washed;
+    }
+
     /// <summary>True when the settler carries a rotten bowl, crock or pot to wash.</summary>
     public bool CarriesRotten(CitizenRecord citizen) =>
         PackItems(citizen).Any(s => IsRottenMeal(s, update: true)) || LunchItems(citizen).Any(s => IsRottenMeal(s, update: true));
@@ -192,7 +213,7 @@ public partial class ColonyManager
         if (HomeOf(colony, citizen) is { } home) chests = chests.Concat(HomeChests(home));
         if (citizen.WorkplacePos != null && GetBuilding(colony, citizen.WorkplacePos) is { } hut) chests = chests.Concat(HutStorage(colony, hut));
         chests = chests.Concat(WarehouseContainers(colony));
-        foreach (var cookHut in colony.Buildings.Where(b => b.Type == BuildingTypes.Cook && b.Level > 0)) chests = chests.Concat(KitchenStores(colony, cookHut));
+        foreach (var cookHut in colony.Buildings.Where(b => b.Type == BuildingTypes.Cook && Staffable(b))) chests = chests.Concat(KitchenStores(colony, cookHut));
         return chests.Distinct();
     }
 
@@ -292,11 +313,11 @@ public partial class ColonyManager
         {
             book = new PotteryOrderBook { At = now };
             var stores = WarehouseContainers(colony)
-                .Concat(colony.Buildings.Where(b => b.Type == BuildingTypes.Cook && b.Level > 0).SelectMany(b => KitchenStores(colony, b)))
+                .Concat(colony.Buildings.Where(b => b.Type == BuildingTypes.Cook && Staffable(b)).SelectMany(b => KitchenStores(colony, b)))
                 .Distinct().SelectMany(c => c.Inventory).Where(s => !s.Empty).Select(s => s.Itemstack!).ToList();
             var cooks = colony.Citizens.Where(c => c.Alive && c.JobCode == Jobs.Cook).ToList();
             int emptyCrocks = stores.Count(IsEmptyCrock) + cooks.Sum(c => PackItems(c).Count(IsEmptyCrock));
-            int kitchens = colony.Buildings.Count(b => b.Type == BuildingTypes.Cook && b.Level > 0 && WorkerAt(colony, b, Jobs.Cook) != null);
+            int kitchens = colony.Buildings.Count(b => b.Type == BuildingTypes.Cook && Staffable(b) && WorkerAt(colony, b, Jobs.Cook) != null);
             book.Crocks = Math.Max(0, kitchens * Config.CookSpareCrocks - emptyCrocks);
             int emptyBowls = stores.Where(IsEmptyBowl).Sum(s => s.StackSize);
             book.Bowls = Config.CarryBowl ? Math.Max(0, colony.Citizens.Count(WantsBowl) - emptyBowls) : 0;

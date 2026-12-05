@@ -76,7 +76,8 @@ public class AiTaskSettlerIdle : SettlerTaskBase
         int r = far ? 2 : strollRadius;
         var rand = entity.World.Rand;
         var around = home.AddCopy(rand.Next(-r, r + 1), 0, rand.Next(-r, r + 1));
-        spot = manager.FreeSpotNear(entity, around, 2);
+        // A block of its own (0.200.0): not the one another settler already stands on.
+        spot = manager.OwnSpotNear(entity, around, 2) ?? manager.FreeSpotNear(entity, around, 2);
         return spot != null && spot.SquareDistanceTo(entity.Pos.XYZ) > 2 * 2;
     }
 
@@ -123,7 +124,9 @@ public class AiTaskSettlerIdle : SettlerTaskBase
             spot = chestPos.ToVec3d().Add(0.5, 0, 0.5);
             return true;
         }
-        if (manager.CarriesRotten(citizen) && manager.WashWater(colony, entity.Pos.AsBlockPos) is { } water)
+        // No water near (0.211.0): scraped out on the spot.
+        if (manager.CarriesRotten(citizen) && manager.WashWater(colony, entity.Pos.AsBlockPos) == null) manager.WashCarried(colony, citizen, entity.Pos.XYZ);
+        else if (manager.CarriesRotten(citizen) && manager.WashWater(colony, entity.Pos.AsBlockPos) is { } water)
         {
             errand = Errand.Wash;
             chestPos = water;

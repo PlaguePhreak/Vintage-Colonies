@@ -45,7 +45,7 @@ public partial class ColonyManager
                 tool => tools.Any(s => tool.SatisfiesAsIngredient(s, false)),
                 output => domains.Contains(output.Collectible.Code.Domain) && outputs.Any(o => OutputMatches(o, output.Collectible.Code)) && JewelleryFits(type, output),
                 type == BuildingTypes.Armourer ? System.Math.Max(Config.HutRecipeMaxInputs, Config.ArmourerMaxInputs) : Config.HutRecipeMaxInputs,
-                traits, type is BuildingTypes.Tailor or BuildingTypes.Jeweller ? 2 : 1);
+                traits, type is BuildingTypes.Tailor or BuildingTypes.Jeweller ? 2 : 1, bySlots: true);
         }
         if (type == BuildingTypes.Cook && HasHutRecipes(type)) kinds = WithStationKinds(kinds);
         return hutRecipeKinds[type] = kinds;
@@ -94,14 +94,16 @@ public partial class ColonyManager
     {
         ItemMatch mine = kind.IsMine;
         int count = CountItems(WarehouseContainers(colony), mine) + CountItems(HutStorage(colony, hut), mine);
-        if (worker != null) count += PackCount(worker, mine);
+        // Storage, and what the maker made and still carries in its inventory because the hut was full (0.209.1,
+        // bug 188: a full hut meant endless making). Never its tool bar, nor what other settlers carry (bug 182).
+        if (worker != null) count += PackItems(worker).Where(s => mine(s)).Sum(s => s.StackSize);
         return count;
     }
 
     /// <summary>The things a hut has too few of, most wanted first.</summary>
     public List<SawKind> WantedRecipes(Colony colony, Building hut, CitizenRecord? worker)
     {
-        if (hut.RecipeKeep.Count == 0 && !HasOrders(colony, hut) && !PrepsForWinter(hut)) return new List<SawKind>();
+        if (hut.RecipeKeep.Count == 0 && !HasOrders(colony, hut) && !PrepsForWinter(hut) && !MakesSimpleClothes(hut)) return new List<SawKind>();
         return WinterOrder(hut, ByPriority(hut, HutRecipeKinds(colony, hut.Type)
             .Select(k => (Kind: k, Want: RecipeWant(colony, hut, k.Key)))
             .Where(k => k.Want > 0)
@@ -126,7 +128,7 @@ public partial class ColonyManager
         int count = made.StackSize;
         // New clothes are as good as new, as when a player makes them.
         if (made.Collectible.GetCollectibleInterface<IWearable>() != null) made.Attributes.SetFloat("condition", 1);
-        StoreHarvest(colony, hut, worker, new[] { made }, hut.HutPos);
+        StoreMade(colony, hut, worker, made, hut.HutPos);
         AddStat(hut, "crafted", count);
         return true;
     }
@@ -157,15 +159,28 @@ public partial class ColonyManager
         if (partNames.TryGetValue(key, out var name)) return name;
         name = FirstPart(part.Code);
         IEnumerable<CollectibleObject> all = part.Type == EnumItemClass.Block ? sapi.World.Blocks : sapi.World.Items;
+        int fits = 0;
         foreach (var c in all)
         {
             if (c?.Code == null || !WildcardUtil.Match(part.Code, c.Code)) continue;
             var stack = new ItemStack(c);
             if (!part.SatisfiesAsIngredient(stack, false)) continue;
-            name = stack.GetName();
-            break;
+            if (fits == 0) name = stack.GetName();
+            if (++fits > 1) break;
         }
+        // Several things fit (0.209.0, Aaron): "any log", "any axe", not the name of one example.
+        if (fits > 1) name = Lang.Get("createacolony:recipes-any", FirstPart(part.Code).Replace("*", "").Trim('-'));
         return partNames[key] = name;
+    }
+
+    /// <summary>
+    /// Every way a thing can be made, for its row (0.209.0, Aaron): the first recipe, then up to two other ways that
+    /// read differently ("1 Cattails, 1 Stick, or 1 Dry grass, 1 Stick"). The worker uses whichever it has the things for.
+    /// </summary>
+    public string RecipeWaysText(SawKind kind)
+    {
+        var ways = kind.Recipes.Select(RecipeInputsText).Distinct().Take(3).ToList();
+        return ways.Count <= 1 ? ways.FirstOrDefault() ?? "" : string.Join(Lang.Get("createacolony:recipes-or"), ways);
     }
 
     /// <summary>A line about what the hut crafts, for the hut window.</summary>
