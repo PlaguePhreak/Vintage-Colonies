@@ -399,7 +399,15 @@ public class BlueprintLibrary
                     // Builder's Hut that no settler could cross to the doorway, and upkeep dug it out again when filled in.
                     if ((block.Variant["type"] ?? block.Code.Path) is "ground" or "front" && dy < groundY) continue;
                     // A Pit kiln marker (0.209.14): the land there is the potter's to dig, the builder leaves it alone.
-                    if (block.Variant["type"] is "kiln" or "garden" or "beehive") continue;
+                    if (block.Variant["type"] is "kiln" or "garden") continue;
+                    // A Beehive marker (0.213.31): in the ground it leaves the land alone. Standing above the ground
+                    // (0.213.34, Aaron: "the beehives sit on blocks") the builder puts a soil block there for the hive.
+                    if (block.Variant["type"] == "beehive")
+                    {
+                        if (dy >= groundY && ba.GetBlock(new AssetLocation("game:soil-medium-none")) is { } hiveSoil)
+                            solid.Add(new BuildStep(dx - ax, dy - ay, dz - az, hiveSoil.Id));
+                        continue;
+                    }
                     clear.Add(new BuildStep(dx - ax, dy - ay, dz - az, 0));
                     continue;
                 }

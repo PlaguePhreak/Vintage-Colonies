@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Beehive markers as raised blocks (0.213.34)
+
+Not tested in game yet.
+
+- A Beehive marker that stands above the ground in a design becomes a soil block when built, so the hive sits on a raised block.
+- A Beehive marker in the ground still leaves the ground as it is.
+
 ## The Beekeeper sets up ceramic hives (0.213.33)
 
 Not tested in game yet. Needs From Golden Combs.
