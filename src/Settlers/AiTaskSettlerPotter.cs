@@ -36,7 +36,10 @@ public class AiTaskSettlerPotter : AiTaskSettlerWorker
     /// </summary>
     int clayNeeded;
     protected override int StockReserve => System.Math.Max(base.StockReserve, clayNeeded);
-    protected override float WorkSeconds => work == Work.Form ? manager!.Config.PotterSecondsPerLayer : manager!.Config.PotterSecondsPerKilnStep;
+    protected override float WorkSeconds => work == Work.Form ? (fast ? manager!.Config.PotterSecondsPerLayer : manager!.Config.StrikeSeconds) : manager!.Config.PotterSecondsPerKilnStep;
+    protected override bool StrikeWork => work == Work.Form;
+    /// <summary>The colony's Fast crafting switch, read at each plan (0.215.0): off, the clay is shaped a short row per step.</summary>
+    bool fast;
     protected override bool WorkNeedsTool => false;
 
     /// <summary>Raw pieces wait in its inventory for the kiln, and it carries kiln fuel from the hut to the kiln.</summary>
@@ -47,6 +50,7 @@ public class AiTaskSettlerPotter : AiTaskSettlerWorker
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
+        fast = colony.FastCrafting;
         var m = manager!;
         var kilns = m.Kilns(colony, hut);
         var pack = m.PackItems(citizen);
@@ -178,8 +182,8 @@ public class AiTaskSettlerPotter : AiTaskSettlerWorker
         switch (work)
         {
             case Work.Form:
-                if (m.FormingRecipe(hut) != null) m.FormLayer(colony, hut, citizen);
-                else if (NextRecipe(colony, citizen, hut) is { } recipe && m.StartForming(colony, hut, citizen, recipe, target)) m.FormLayer(colony, hut, citizen);
+                if (m.FormingRecipe(hut) != null) m.FormLayer(colony, hut, citizen, fast);
+                else if (NextRecipe(colony, citizen, hut) is { } recipe && m.StartForming(colony, hut, citizen, recipe, target)) m.FormLayer(colony, hut, citizen, fast);
                 break;
             case Work.Dig:
                 m.DigKiln(colony, hut, citizen, target);

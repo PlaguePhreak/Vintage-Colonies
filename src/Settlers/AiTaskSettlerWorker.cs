@@ -58,6 +58,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>The seeds this job keeps a stock of in its inventory.</summary>
     protected abstract ItemMatch Stock { get; }
     protected abstract float WorkSeconds { get; }
+    /// <summary>True while the work is strike-by-strike crafting (smithing, knapping, clay forming, mending at the anvil).</summary>
+    protected virtual bool StrikeWork => false;
 
     /// <summary>Picks the next thing to work on (calling GoWork or FetchSupplies) and sets the hut status. False when there is nothing.</summary>
     protected abstract bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage);
@@ -627,7 +629,11 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 workTime += dt;
                 // A skilled worker gets the same work done in less time (ColonyManager.Skills.cs).
                 float seconds = craftRecipe != null ? manager!.Config.HutRecipeSecondsPerCraft : pickingLoose ? 1f : WorkSeconds;
-                if (workTime < seconds * manager!.WorkTimeFactor(colony, citizen)) return true;
+                float factor = manager!.WorkTimeFactor(colony, citizen);
+                // Strike-by-strike crafting (0.215.0, bug 8): skill and traits speed it up by a quarter at most.
+                if (craftRecipe == null && !pickingLoose && StrikeWork && !colony.FastCrafting)
+                    factor = System.Math.Max(factor, 1f / (1f + System.Math.Max(0f, manager.Config.StrikeMaxSpeedup)));
+                if (workTime < seconds * factor) return true;
                 if (pickingLoose)
                 {
                     pickingLoose = false;

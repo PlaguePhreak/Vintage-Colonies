@@ -842,6 +842,7 @@ public class ColonySnapshot
     [ProtoMember(4210)] public bool WinterPrep;
     [ProtoMember(5310)] public bool StartingFood;
     [ProtoMember(5311)] public bool StartingFoodGiven;
+    [ProtoMember(5312)] public bool FastCrafting;
     [ProtoMember(4211)] public bool WinterPrepping;
     [ProtoMember(4212)] public int WinterFoodWorkers;
     [ProtoMember(4213)] public int WinterFoodDays;
@@ -1187,6 +1188,8 @@ public enum ColonyAction
     SetWinterPrep = 4200,
     /// <summary>0.215.0 starting food switch, "1" or "0"; officers. Turning it on puts the food in once.</summary>
     SetStartingFood = 5310,
+    /// <summary>0.215.0 Fast crafting switch, "1" or "0"; officers.</summary>
+    SetFastCrafting = 5312,
     /// <summary>Test settings (0.196.0), officers: Text "unhurt|1" or "enemies|1" (0 turns off).</summary>
     SetTestSafety = 4500,
     /// <summary>The Mayor tab (0.199.0), officers: Text as ColonyManager.MayorAction, or "show" / "hide" for the plan's outline.</summary>

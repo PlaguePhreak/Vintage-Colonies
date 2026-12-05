@@ -1149,6 +1149,19 @@ public class ColonyConfig
     /// <summary>Extra hammer strikes a blacksmith takes to beat the slag out of a bloom, on top of those for its size.</summary>
     public int BloomExtraStrikes = 4;
 
+    // Crafting you can watch (0.215.0, test 6 bug 8). With the Town Hall's Fast crafting switch off (the default)
+    // smithing, knapping, clay forming and tool repair go one strike at a time on the real anvil, knapping stone and clay.
+    /// <summary>Seconds per strike (or clay step) when crafting strike by strike, as a player clicks about once a second.</summary>
+    public float StrikeSeconds = 1.0f;
+    /// <summary>Most a settler's skill and traits can speed up strike-by-strike crafting (0.25 = a quarter faster).</summary>
+    public float StrikeMaxSpeedup = 0.25f;
+    /// <summary>Clay voxels the potter adds or takes away per step (a short row, as a player does with a bigger brush).</summary>
+    public int PotterVoxelsPerStep = 4;
+    /// <summary>Most strikes a smithing plan may take; a piece not done by then is finished by the last strike.</summary>
+    public int SmithPlanMaxStrikes = 400;
+    /// <summary>Game hours a half-done piece stays on the anvil for its smith before another smith may take the anvil.</summary>
+    public double AnvilWorkKeepHours = 24;
+
     // Blacksmith
     /// <summary>Seconds a blacksmith takes to load or fuel the forge, or take the hot ingots out.</summary>
     public float BlacksmithSecondsPerStep = 2f;

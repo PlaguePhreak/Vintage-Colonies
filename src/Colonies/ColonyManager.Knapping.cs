@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.API.Datastructures;
+using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
 using ItemMatch = System.Func<Vintagestory.API.Common.ItemStack, bool>;
 
@@ -163,13 +165,142 @@ public partial class ColonyManager
     public bool FinishKnapping(Colony colony, Building hut, CitizenRecord craftsman, KnapKind kind)
     {
         if (TakeFromPack(colony, craftsman, kind.IsStone, 1) == null) return false;
+        GiveKnapped(colony, hut, craftsman, kind);
+        return true;
+    }
+
+    void GiveKnapped(Colony colony, Building hut, CitizenRecord craftsman, KnapKind kind)
+    {
         var made = kind.Piece.Clone();
         int count = made.StackSize;
         // A head still to be hafted stays with him; a finished thing goes to the hut storage (0.209.0, bug 182).
         if (kind.Assembly != null) AddToPack(colony, craftsman, made, toolBar: false);
         if (made.StackSize > 0) StoreMade(colony, hut, craftsman, made, hut.HutPos);
         AddStat(hut, "knapped", count);
-        return true;
+    }
+
+    // ---- Knapping on the ground, chip by chip (0.215.0, test 6 bug 8) ----------------------------------------------
+
+    /// <summary>The game's knapping recipe that makes this head from this stone, or null.</summary>
+    public KnappingRecipe? KnapRecipeFor(KnapKind kind, ItemStack stone) => sapi.GetKnappingRecipes().FirstOrDefault(r =>
+        r?.Output?.ResolvedItemstack?.Collectible.Code.Equals(kind.Piece.Collectible.Code) == true && r.Ingredient?.SatisfiesAsIngredient(stone, false) == true);
+
+    /// <summary>The knapping stone the Craftsman has on the ground with a recipe picked, or null.</summary>
+    public BlockEntityKnappingSurface? KnapSurfaceOf(Building hut) =>
+        hut.KnapPos != null && sapi.World.BlockAccessor.GetBlockEntity(hut.KnapPos) is BlockEntityKnappingSurface s && s.SelectedRecipe != null ? s : null;
+
+    /// <summary>The head being knapped on the Craftsman's knapping stone, or null.</summary>
+    public KnapKind? KnapKindOnSurface(Building hut) => KnapSurfaceOf(hut)?.SelectedRecipe?.Output?.ResolvedItemstack is { } piece
+        ? KnapKinds().FirstOrDefault(k => k.Piece.Collectible.Code.Equals(piece.Collectible.Code)) : null;
+
+    /// <summary>A free spot on the ground near the hut to lay a stone down for knapping.</summary>
+    public BlockPos? FindKnapSpot(Colony colony, Building hut)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var surface = sapi.World.GetBlock(new AssetLocation("knappingsurface"));
+        if (surface == null) return null;
+        if (hut.KnapPos != null && ba.GetBlock(hut.KnapPos).IsReplacableBy(surface) && ba.GetBlock(hut.KnapPos.DownCopy()).SideSolid[BlockFacing.UP.Index]) return hut.KnapPos;
+        return FindPotterySpot(colony, hut, ground =>
+        {
+            var pos = ground.UpCopy();
+            if (hut.FormPos != null && pos.Equals(hut.FormPos)) return null;
+            if (KilnsOf(hut).Any(k => pos.Equals(k) || pos.Equals(k.UpCopy()))) return null;
+            if (!ba.GetBlock(pos).IsReplacableBy(surface) || ba.GetBlock(pos, BlockLayersAccess.Fluid).Id != 0) return null;
+            return pos;
+        });
+    }
+
+    /// <summary>
+    /// One knapping strike, as a player's click: the first lays a stone on the ground at pos with the recipe picked;
+    /// each one after knocks off one chip that is not part of the head, and any piece no longer joined to the head
+    /// breaks off with it (the game's own rule). The strike that leaves the head's shape gives the head.
+    /// Returns the chips still to come off, 0 when the head is made, or -1 when it cannot knap (no stone, no spot).
+    /// </summary>
+    public int KnapStrike(Colony colony, Building hut, CitizenRecord craftsman, KnapKind kind, BlockPos pos)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var surface = KnapSurfaceOf(hut);
+        if (surface == null)
+        {
+            var block = sapi.World.GetBlock(new AssetLocation("knappingsurface"));
+            if (block == null || !ba.GetBlock(pos).IsReplacableBy(block)) return -1;
+            var stone = PackItems(craftsman).FirstOrDefault(s => kind.IsStone(s) && KnapRecipeFor(kind, s) != null);
+            if (stone == null || KnapRecipeFor(kind, stone) is not { } recipe) return -1;
+            var taken = TakeFromPack(colony, craftsman, s => s.Collectible.Code.Equals(stone.Collectible.Code), 1);
+            if (taken == null) return -1;
+            ba.SetBlock(block.BlockId, pos);
+            ba.TriggerNeighbourBlockUpdate(pos);
+            if (ba.GetBlockEntity(pos) is not BlockEntityKnappingSurface placed)
+            {
+                AddToPack(colony, craftsman, taken);
+                return -1;
+            }
+            placed.CreateInitialWorkItem();
+            var tree = new TreeAttribute();
+            placed.ToTreeAttributes(tree);
+            taken.StackSize = 1;
+            tree.SetItemstack("baseMaterial", taken);
+            tree.SetInt("selectedRecipeId", recipe.RecipeId);
+            placed.FromTreeAttributes(tree, sapi.World);
+            placed.MarkDirty(true);
+            if (block.Sounds?.Place != null) sapi.World.PlaySoundAt(block.Sounds.Place, pos, -0.5);
+            hut.KnapPos = pos.Copy();
+            MarkDirty(colony);
+            return ChipsLeft(placed.Voxels, recipe);
+        }
+
+        var want = surface.SelectedRecipe!;
+        var v = surface.Voxels;
+        // A chip from the edge, as a player knocks them off from the outside in.
+        var chips = new List<(int X, int Z)>();
+        for (int x = 0; x < 16; x++)
+            for (int z = 0; z < 16; z++)
+                if (v[x, z] && !want.Voxels[x, 0, z] && (x == 0 || z == 0 || x == 15 || z == 15 || !v[x - 1, z] || !v[x + 1, z] || !v[x, z - 1] || !v[x, z + 1]))
+                    chips.Add((x, z));
+        if (chips.Count > 0)
+        {
+            var (cx, cz) = chips[sapi.World.Rand.Next(chips.Count)];
+            v[cx, cz] = false;
+            // The game's rule: a piece no longer joined to the head breaks off too.
+            foreach (var (nx, nz) in new[] { (cx + 1, cz), (cx - 1, cz), (cx, cz + 1), (cx, cz - 1) })
+                if (nx >= 0 && nz >= 0 && nx < 16 && nz < 16 && v[nx, nz]) BreakOffIfLoose(v, want, nx, nz);
+            surface.MarkDirty(true);
+            sapi.World.PlaySoundAt(new AssetLocation("sounds/player/knap" + (sapi.World.Rand.Next(2) + 1)), surface.Pos.X + 0.5, surface.Pos.Y + 0.1, surface.Pos.Z + 0.5, null, true, 16);
+        }
+        int left = ChipsLeft(v, want);
+        if (left > 0) return left;
+        // The head's shape: it comes off the ground into the craftsman's hands.
+        ba.SetBlock(0, surface.Pos);
+        ba.TriggerNeighbourBlockUpdate(surface.Pos);
+        hut.KnapPos = null;
+        MarkDirty(colony);
+        GiveKnapped(colony, hut, craftsman, kind);
+        return 0;
+    }
+
+    static int ChipsLeft(bool[,] v, KnappingRecipe recipe)
+    {
+        int n = 0;
+        for (int x = 0; x < 16; x++)
+            for (int z = 0; z < 16; z++)
+                if (v[x, z] && !recipe.Voxels[x, 0, z]) n++;
+        return n;
+    }
+
+    /// <summary>Removes the stone joined to (x, z) if none of it is part of the head (the game's tryBfsRemove).</summary>
+    static void BreakOffIfLoose(bool[,] v, KnappingRecipe recipe, int x, int z)
+    {
+        var seen = new HashSet<(int, int)> { (x, z) };
+        var queue = new Queue<(int, int)>();
+        queue.Enqueue((x, z));
+        while (queue.Count > 0)
+        {
+            var (px, pz) = queue.Dequeue();
+            if (recipe.Voxels[px, 0, pz]) return;
+            foreach (var (nx, nz) in new[] { (px + 1, pz), (px - 1, pz), (px, pz + 1), (px, pz - 1) })
+                if (nx >= 0 && nz >= 0 && nx < 16 && nz < 16 && v[nx, nz] && seen.Add((nx, nz))) queue.Enqueue((nx, nz));
+        }
+        foreach (var (px, pz) in seen) v[px, pz] = false;
     }
 
     /// <summary>Puts a head on its handle. False, taking nothing, if the head or a handle part is missing.</summary>

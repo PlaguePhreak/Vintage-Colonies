@@ -12,6 +12,23 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Test 6.1 patch (0.215.0)
+
+Not tested in game yet. Aaron paused test 6 on 5 Dec at 10:21 and asked for every approved fix in one patch; the same world goes on as Test 6.1. Save-compatible. The full list is the "Patch at the test 6 pause" section of the Test world 6 document.
+
+- Bugs 2-7: workers gather loose sticks, flint, stones and dry grass they wait on; a Forester with no axe clears leaves by hand for sticks and seeds and plants seeds near trees; the Gatherer heads home once it carries enough for an open request; other huts' requests and tools a worker waits on come before stock; tool requests before build requests; a hut makes what it needs itself instead of asking for it.
+- Bug 9 tools wear when cutting grass; bug 12 herself/himself; bug 14 fire pits take any fuel the game allows, cheapest first, charcoal left for smiths; bug 16 everything a dug block drops goes in the pack and loose drops nearby are picked up; bug 17 baskets and clothes come from the hut that made them.
+- Bug 10: Town Hall storage (sneak + right-click the Town Hall, 25 slots) and 3 days of bread for new colonies (Town Hall switch "Starting food"; off for older colonies).
+- Bug 11: a hut's keep amount gives way when another hut asks and it can make more itself. If a hut still waits over 2 game hours, the log says which huts hold the item and why.
+- Bug 13: settlers eat with the player's hand-to-mouth movement, the eating sound and crumbs.
+- Bug 15: settlers are now sent to players up to 256 blocks away (the game's own limit is 128, which is why Ingrid "vanished"). The "duplicate entityid" warning is the game dropping an old saved copy; it is harmless.
+- Step-in 2 and designs: the Forester's area grows by itself up to 200 blocks; Forester Replanting tab; settlers wake when the sun rises and go to bed at 8 pm (config FixedSleepHours for the old fixed hours); "keep up to" limits on the Allowed to collect tab.
+- Bug 8, crafting you can watch (Town Hall switch "Fast crafting", off by default; one strike a second; skill and traits make it at most 25% faster):
+  - Blacksmith: each piece's strikes are worked out once by the game's own anvil moves (hit, upset, split, another ingot when metal runs short) and the piece on the anvil shows the shape after every strike. 42 of the game's 44 smithing recipes reach the exact shape; the anvil base and anvil top lose metal on the way and are finished by the last strike (the log says so). The ingots stay in the smith's pack until the last strike. Half-done work stays on the anvil for its smith for a game day.
+  - Mending (Smithing Plus): the broken piece lies on the anvil and gets its metal back voxel by voxel.
+  - Craftsman: lays the stone on the ground as a real knapping stone with the recipe picked and knocks off one chip per strike; loose pieces break off as in the game.
+  - Potter: shapes clay a short row (4 voxels) per step instead of a whole layer.
+
 ## Five more Default Test1 builds (0.214.4)
 
 Aaron's exports of 5 Dec 08:35, imported as they are into the Default Test1 pack (testbuilds1): Charcoal Burner's Hut level 1 (12x7x11, a 5 by 5 patch of Charcoal pit markers), Miner's Hut level 1 (10x8x10), Prospector's Hut level 1 (7x7x7), Sawmill level 1 (7x8x7) and Chicken Coop level 1 (10x4x11, 7 hen boxes, 3 small troughs, a wattle fence with 2 gates; export 08:38). Each has its hut block, a Front of build marker and buried Ground floor markers. The Miner's Hut has no Mine marker, so the miner picks its own shaft spot as before.

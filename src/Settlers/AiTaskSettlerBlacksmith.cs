@@ -28,6 +28,10 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     int strikes;
     /// <summary>The piece in the making lies on the anvil for show (0.213.27).</summary>
     bool onAnvil;
+    /// <summary>The colony's Fast crafting switch, read at each plan (0.215.0).</summary>
+    bool fast;
+    /// <summary>Strikes the piece takes, for the activity line.</summary>
+    int totalStrikes;
 
     public AiTaskSettlerBlacksmith(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
@@ -36,7 +40,9 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     protected override EnumTool Tool => EnumTool.Hammer;
     protected override bool WorkNeedsTool => work == Work.Smith;
     protected override ItemMatch Stock => _ => false;
-    protected override float WorkSeconds => work == Work.Smith ? manager!.Config.BlacksmithSecondsPerStrike : manager!.Config.BlacksmithSecondsPerStep;
+    protected override float WorkSeconds => work is Work.Smith or Work.Repair && !fast ? manager!.Config.StrikeSeconds
+        : work == Work.Smith ? manager!.Config.BlacksmithSecondsPerStrike : manager!.Config.BlacksmithSecondsPerStep;
+    protected override bool StrikeWork => work is Work.Smith or Work.Repair;
 
     /// <summary>It carries charcoal, and the ingots and handle for the piece it is making.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
@@ -76,6 +82,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     {
         var m = manager!;
         fuelHut = hut;
+        fast = colony.FastCrafting;
         // A forge or anvil it set down before the hut was built goes back once the hut has its own (0.214.0).
         m.TakeBackStations(colony, hut, citizen);
         var forge = m.SmithForge(hut);
@@ -93,6 +100,16 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             SetStatus("smith-no-anvil");
             return false;
         }
+
+        // A half-done piece it left on the anvil (0.215.0): the same smith goes on where it stopped.
+        if (kind == null && m.HalfDoneOnAnvil(anvil, citizen) is { } halfDone)
+        {
+            kind = halfDone.Kind;
+            strikes = halfDone.Step;
+            onAnvil = true;
+        }
+        // The strikes for the piece are worked out ahead, while the metal heats (ColonyManager.SmithWatch.cs).
+        if (kind != null && !fast) m.SmithPlanFor(kind);
 
         // No hot metal work without tongs (0.213.28, Aaron).
         if (PlanTongs(colony, citizen, hut, storage) is { } tongs) return tongs;
@@ -286,17 +303,27 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                 if (ba.GetBlockEntity(target) is BlockEntityForge hotForge) m.TakeFromForge(colony, citizen, hotForge);
                 break;
             case Work.Repair:
+            {
                 if (Hand is { } repairHand && HoldsTool) m.WearTool(entity, repairHand);
                 entity.World.PlaySoundAt(new AssetLocation("sounds/effect/anvilhit"), target.X + 0.5, target.Y + 0.5, target.Z + 0.5, null, true, 16);
-                if (++repairStrikes < System.Math.Max(1, m.Config.ToolRepairStrikes)) break;
+                var repairAnvil = ba.GetBlockEntity(target) as BlockEntityAnvil;
+                ++repairStrikes;
+                // 0.215.0 (bug 8): the broken piece lies on the anvil and is mended voxel by voxel.
+                int need = !fast && repairAnvil != null ? m.ShowRepair(repairAnvil, citizen, repairStrikes) : 0;
+                if (need <= 0) need = System.Math.Max(1, m.Config.ToolRepairStrikes);
+                totalStrikes = need;
+                if (repairStrikes < need) break;
                 repairStrikes = 0;
+                m.ClearAnvilShow(repairAnvil);
                 if (!m.FinishRepair(colony, hut, citizen)) MarkUnreachable(target);
                 break;
+            }
             case Work.Smith:
                 if (kind == null) break;
                 if (Hand is { } hand && HoldsTool) m.WearTool(entity, hand);
                 entity.World.PlaySoundAt(new AssetLocation("sounds/effect/anvilhit"), target.X + 0.5, target.Y + 0.5, target.Z + 0.5, null, true, 16);
-                bool last = ++strikes >= kind.Strikes;
+                totalStrikes = m.SmithStrikes(colony, kind);
+                bool last = ++strikes >= totalStrikes;
                 // The work lies on the anvil while it is hammered (0.213.27, ColonyManager.AnvilShow.cs).
                 if (ba.GetBlockEntity(target) is BlockEntityAnvil showAnvil)
                 {
@@ -313,7 +340,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                         m.ClearAnvilShow(showAnvil);
                         onAnvil = false;
                     }
-                    else onAnvil = m.ShowOnAnvil(showAnvil, kind, m.PackItems(citizen).FirstOrDefault(kind.IsIngot), strikes, citizen);
+                    else onAnvil = m.ShowOnAnvil(showAnvil, kind, m.PackItems(citizen).FirstOrDefault(kind.IsIngot), strikes, citizen, fast);
                 }
                 if (!last) break;
                 if (m.FinishPiece(colony, hut, citizen, kind)) strikes = 0;
@@ -322,6 +349,6 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     }
 
     protected override string DescribeWork() => work == Work.Smith && kind != null
-        ? Lang.Get("createacolony:activity-blacksmith-smith", kind.Sample.GetName(), strikes, kind.Strikes)
+        ? Lang.Get("createacolony:activity-blacksmith-smith", kind.Sample.GetName(), strikes, totalStrikes > 0 ? totalStrikes : kind.Strikes)
         : Lang.Get("createacolony:activity-blacksmith-" + work.ToString().ToLowerInvariant());
 }

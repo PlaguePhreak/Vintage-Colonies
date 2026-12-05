@@ -211,7 +211,7 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.RemoveHut => RemoveHut(player, colony, role, packet),
             ColonyAction.LinkMineHut or ColonyAction.UnlinkMineHut => LinkMineAction(colony, role, packet),
             ColonyAction.SetCollect or ColonyAction.SetCollectLimit or ColonyAction.SetReplant or >= ColonyAction.RenameBuilding and <= ColonyAction.SetMinStock => HutAction(player, colony, role, packet),
-            ColonyAction.SetAutoHiring or ColonyAction.SetAutoHousing or ColonyAction.SetEnterMessages or ColonyAction.SetWinterPrep or ColonyAction.SetStartingFood => AutoTownAction(colony, role, packet),
+            ColonyAction.SetAutoHiring or ColonyAction.SetAutoHousing or ColonyAction.SetEnterMessages or ColonyAction.SetWinterPrep or ColonyAction.SetStartingFood or ColonyAction.SetFastCrafting => AutoTownAction(colony, role, packet),
             ColonyAction.SetTestSafety => role < ColonyRole.Officer ? "createacolony:denied-officer" : Manager.SetTestSafety(colony, packet.Text),
             ColonyAction.MayorAction => MayorAction(player, colony, role, packet.Text),
             ColonyAction.SetHutAutoFlag => HutAutoFlag(colony, role, packet),
@@ -252,6 +252,9 @@ public partial class ColonyNetwork : ModSystem
             case ColonyAction.SetStartingFood:
                 colony.StartingFood = on;
                 if (on) Manager.GiveStartingFood(colony);
+                break;
+            case ColonyAction.SetFastCrafting:
+                colony.FastCrafting = on;
                 break;
             case ColonyAction.SetEnterMessages:
             {
@@ -1103,6 +1106,7 @@ public partial class ColonyNetwork : ModSystem
         snapshot.WinterPrep = colony.WinterPrep;
         snapshot.StartingFood = colony.StartingFood;
         snapshot.StartingFoodGiven = colony.StartingFoodGiven;
+        snapshot.FastCrafting = colony.FastCrafting;
         snapshot.WinterPrepping = Manager.WinterPrepping(colony);
         snapshot.WinterFoodWorkers = winter.FoodWorkers;
         snapshot.WinterFoodDays = winter.FoodDays;

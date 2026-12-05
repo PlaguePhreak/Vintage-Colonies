@@ -350,6 +350,8 @@ public class Building
     /// A key not here uses the default (ColonyManager.DefaultCollectLimit).
     /// </summary>
     [ProtoMember(5304)] public Dictionary<string, int> CollectLimits = new();
+    /// <summary>0.215.0 (bug 8): where the Craftsman's knapping stone lies on the ground while a piece is knapped, or null.</summary>
+    [ProtoMember(5305)] public BlockPos? KnapPos;
     /// <summary>A guard goes along with this hut's worker.</summary>
     [ProtoMember(10)] public bool Escort;
     /// <summary>A Farmer's Hut's farmer leaves berry bushes and fruit trees alone.</summary>
@@ -1171,6 +1173,9 @@ public class Colony
     [ProtoMember(5310)] public bool StartingFood;
     /// <summary>The starting food has been put in the Town Hall (once per colony).</summary>
     [ProtoMember(5311)] public bool StartingFoodGiven;
+    /// <summary>0.215.0 (bug 8): the Town Hall's Fast crafting switch. Off: settlers smith, knap, shape clay and mend
+    /// tools strike by strike on the real anvil, knapping stone and clay, as a player does. On: the older quick way.</summary>
+    [ProtoMember(5312)] public bool FastCrafting;
     // 4500-4509: test settings (0.196.0, ColonyManager.TestSafety.cs).
     /// <summary>Settlers take no damage, so none can die.</summary>
     [ProtoMember(4500)] public bool SettlersUnhurt;
