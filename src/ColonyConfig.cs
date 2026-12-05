@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 32;
+    public const int CurrentConfigVersion = 33;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -947,7 +947,7 @@ public class ColonyConfig
     public bool MilitiaFightsRaids = true;
     /// <summary>A settler coming back near a player after being far out has its position sent again (0.214.0, test 5 bug 1).</summary>
     public bool ResendPositionNearPlayer = true;
-    /// <summary>A Farmer whose walks keep failing against a fence or wall near its farm takes that one block out (0.214.0, test 5 bug 3).</summary>
+    /// <summary>A Farmer whose walks keep failing against a wooden fence near its farm puts a gate in it (0.214.0, test 5 bug 3; a gate, not a gap, since 0.214.2).</summary>
     public bool FarmerOpensFenceGap = true;
     /// <summary>The Gatherer fetches loose ore and other things a request asks for before its collecting order (0.214.0, test 5 bug 11).</summary>
     public bool GatherRequestedFirst = true;

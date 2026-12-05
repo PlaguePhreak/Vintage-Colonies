@@ -6382,6 +6382,7 @@
 	"stat-compost": "Compost soil made",
 	"event-charcoal-lit": "{0} lit a charcoal pit",
 	"event-farmer-gap": "{0} could not get past a {1} and took it out to leave a gap",
+	"event-farmer-gate": "{0} could not get past a {1} and put a gate in it",
 	"event-charcoal-dig": "{0} started digging a charcoal pit {1} by {1}, {2} deep ({3} piles of firewood)",
 	"event-charcoal-smaller": "{0} ran short of firewood and lit a smaller pit ({1} piles)",
 	"event-charcoal-lit-size": "{0} covered and lit a charcoal pit {1} by {1}, {2} deep ({3} piles of firewood)",

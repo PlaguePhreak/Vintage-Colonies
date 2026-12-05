@@ -164,15 +164,32 @@ public partial class ColonyManager
     /// </summary>
     public bool HeadsHomeForNight(Colony colony, CitizenRecord citizen, Entity entity, float hour)
     {
-        if (IsSleepTime(colony, citizen, hour)) return true;
+        if (IsSleepTime(colony, citizen, hour))
+        {
+            headingHomeSince.Remove(citizen.CitizenId);
+            return true;
+        }
         if (OnNightWatch(colony, citizen) || Config.FarHomeBlocksPerHour <= 0) return false;
+        double now = sapi.World.Calendar.TotalHours;
+        // 0.214.2 (review C7): once it has set off early it keeps going home. Before, how early was worked out again
+        // from how far it still was, and that shrank faster than the clock moved, so it turned back after a few steps.
+        if (headingHomeSince.TryGetValue(citizen.CitizenId, out double since))
+        {
+            if (now - since <= 3.5) return true;
+            headingHomeSince.Remove(citizen.CitizenId);
+        }
         var home = citizen.HomeBedPos ?? colony.TownHallPos;
         double dist = Math.Sqrt(entity.Pos.SquareDistanceTo(home.X + 0.5, entity.Pos.Y, home.Z + 0.5));
         if (dist < 64) return false;
         float early = (float)Math.Min(3, dist / Config.FarHomeBlocksPerHour);
         float start = (Config.SleepStartHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
-        return InHours(hour, (start - early + 24) % 24, start);
+        if (!InHours(hour, (start - early + 24) % 24, start)) return false;
+        headingHomeSince[citizen.CitizenId] = now;
+        return true;
     }
+
+    /// <summary>Settlers that set off home early for the night (citizen id -> game hour they set off), until bedtime.</summary>
+    readonly Dictionary<long, double> headingHomeSince = new();
 
     static bool InHours(float hour, float start, float end) => start > end ? hour >= start || hour < end : hour >= start && hour < end;
 

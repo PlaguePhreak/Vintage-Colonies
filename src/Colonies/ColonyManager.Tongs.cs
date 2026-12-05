@@ -65,8 +65,9 @@ public partial class ColonyManager
         var stores = ColonyStores(colony).ToList();
         if (CountItems(stores, s => IsTongs(s)) > 0) return null;
         var fits = SmithKindsFor(colony, hut.Type).Where(k => !k.FromBloom && k.Tier <= anvilTier && IsTongs(k.Sample)).ToList();
-        return fits.Where(k => CountItems(stores, k.IsIngot) >= k.Ingots || smith != null && PackCount(smith, k.IsIngot) >= k.Ingots)
-                   .OrderByDescending(k => k.Tier).FirstOrDefault()
-            ?? fits.FirstOrDefault(k => k.Ingot.Path == "ingot-copper");
+        // 0.214.2 (review W10): only when the metal is there. Before, it fell back to copper tongs with no copper at all,
+        // so the smith neither asked the Craftsman for wooden tongs nor waited: it worked blooms bare-handed.
+        return fits.Where(k => CountItems(stores, k.IsIngot) + (smith != null ? PackCount(smith, k.IsIngot) : 0) >= k.Ingots)
+                   .OrderByDescending(k => k.Tier).FirstOrDefault();
     }
 }

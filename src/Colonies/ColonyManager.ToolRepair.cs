@@ -94,8 +94,14 @@ public partial class ColonyManager
         var piece = PackItems(smith).FirstOrDefault(IsBrokenToolPiece);
         if (piece == null || BrokenToolOf(piece) is not { } tool || RepairMetal(colony, smith, piece) is not { } metal) return false;
         if (PackCount(smith, s => metal.Match(s)) < metal.Count) return false;
-        TakeFromPack(colony, smith, s => metal.Match(s), metal.Count);
-        if (TakeFromPack(colony, smith, s => ReferenceEquals(s, piece) || IsBrokenToolPiece(s) && s.Collectible.Code.Equals(piece.Collectible.Code), 1) == null) return false;
+        // 0.214.2 (review W4): the broken piece first, then the metal, so a piece gone from the pack costs no metal.
+        if (TakeFromPack(colony, smith, s => ReferenceEquals(s, piece) || IsBrokenToolPiece(s) && s.Collectible.Code.Equals(piece.Collectible.Code), 1) is not { } brokenPiece) return false;
+        if (TakeFromPack(colony, smith, s => metal.Match(s), metal.Count) == null)
+        {
+            AddToPack(colony, smith, brokenPiece, toolBar: false);
+            if (brokenPiece.StackSize > 0) StoreMade(colony, hut, smith, brokenPiece, hut.HutPos);
+            return false;
+        }
         var made = tool.Clone();
         made.StackSize = 1;
         // Whole again: the durability is the tool's full one, which Smithing Plus lowers by its count of breaks.

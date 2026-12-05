@@ -12,6 +12,25 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Code review fixes (0.214.2)
+
+Not tested in game yet. Fixes from the code review of 0.213.x and 0.214.0 (review doc NtrhZpKv2Mutzb4ykNhFyq), approved by Aaron on 5 Dec 07:49 and 07:54. Config version 33.
+
+- The Blacksmith counts the ingots it already carries when it picks a metal, so it no longer fetches bronze, puts it back and fetches it again (C1).
+- A raider that stands still a minute is only moved along open ground it could walk, never through a wall, fence or door; with the way shut it goes a few blocks back out (C2).
+- A raider fighting in place, up close or shooting, is no longer counted as standing still, so it is not moved or taken away mid-fight (C3).
+- A forge or anvil the Blacksmith takes back, and the forge's fuel, go into the hut's storage when its pack is full, never lost (C4).
+- No crash when a cold forge's spare fuel does not fit in the smith's pack (C5).
+- A Farmer fenced in near its farm puts a gate in the wooden fence instead of taking a block out, so pens stay closed (Aaron chose a gate). Palisades and stone walls are left alone (C6).
+- A settler far from home who sets off early for bed keeps going home, instead of turning back after a few steps (C7).
+- Old worlds learn that the Potter makes burned roof shingles (W1).
+- A piece shown on the anvil is only its own smith's, and one nobody has struck for a quarter of a game hour comes off, so a player cannot take it after a reload (W2, W3).
+- A tool repair takes the broken piece before the metal (W4). Two kinds of fruit no longer press more juice than the racks and barrels hold (W5).
+- The Cook only pours cider from barrels inside its own hut's design, never a player's barrel nearby (W6, Aaron: yes).
+- A Langstroth super that From Golden Combs refuses no longer loses the hive base or the brood box (W7). A wax soak gives less if some was taken out of the barrel by hand (W8).
+- A worker whose hut has no room for its spare ladders waits 5 minutes before trying again (W9).
+- A Blacksmith with no tongs only smiths its own when it has the metal; otherwise it asks the Craftsman for wooden ones (W10).
+
 ## Making beeswax (0.214.1)
 
 Not tested in game yet. Aaron, 5 Dec 07:46: "press if there is one", otherwise the Beekeeper squeezes into a bucket.

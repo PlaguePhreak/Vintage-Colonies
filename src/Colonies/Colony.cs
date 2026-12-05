@@ -537,6 +537,8 @@ public class WaxSoak
     [ProtoMember(4)] public int Count;
     /// <summary>In-game hours when it is done.</summary>
     [ProtoMember(5)] public double ReadyHours;
+    /// <summary>How many went in (0.214.2), so taking some out by hand gives less out. 0 in older saves: Count is used.</summary>
+    [ProtoMember(6)] public int InputCount;
 }
 
 [ProtoContract]

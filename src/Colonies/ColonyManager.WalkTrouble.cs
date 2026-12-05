@@ -474,30 +474,65 @@ public partial class ColonyManager
 
     /// <summary>
     /// Test 5 bug 3 (Agnes could not get out of the farm in the raid): a Farmer whose walks keep failing against a
-    /// fence or wall near its farm takes that one block out, so there is always a way in and out. The block goes into
-    /// the farm's storage and the log says where. Gates are left alone, settlers open those.
+    /// wooden fence near its farm puts a gate in place of that one block, so there is always a way in and out and
+    /// animals in a pen stay in (0.214.2, Aaron chose a gate over a gap after the code review: a gap let pens out and
+    /// broke walls). The fence piece becomes the gate. Palisades and stone walls have no gate in the game and are left
+    /// alone; the log says the Farmer is fenced in. Gates are left alone too, settlers open those.
     /// </summary>
     bool FarmerOpensGap(Colony? colony, CitizenRecord citizen, EntityAgent entity, Vec3d goal)
     {
         if (colony == null || !Config.FarmerOpensFenceGap || citizen.JobCode != Jobs.Farmer || citizen.WorkplacePos is not { } farm) return false;
         var (what, at) = FirstBlocker(entity, goal);
         var ba = sapi.World.BlockAccessor;
-        // The blocker may be at foot height or one up.
+        // The blocker may be at foot height or one up; a gate goes in at the bottom of the fence.
         foreach (var pos in new[] { at, at.UpCopy() })
         {
             var block = ba.GetBlock(pos);
             string path = block.Code?.Path ?? "";
-            bool fence = path.StartsWith("woodenfence") || path.StartsWith("fence") || path.Contains("fence-") || path.StartsWith("drystonefence") || path.StartsWith("palisade");
+            bool fence = path.StartsWith("woodenfence") || path.StartsWith("fence") || path.Contains("fence-") || path.StartsWith("drystonefence") || path.StartsWith("palisade")
+                || path.StartsWith("roughhewnfence") || path.StartsWith("wattlefence");
             if (!fence || path.Contains("gate")) continue;
             if (pos.DistanceTo(farm) > Config.FarmerGapRadius || !CanWorkAt(colony, pos) || ba.GetBlockEntity(pos) != null) continue;
-            var drops = DropsOf(block, pos);
-            ba.SetBlock(0, pos);
-            if (colony.Buildings.FirstOrDefault(b => b.HutPos.Equals(farm)) is { } hut) StoreHarvest(colony, hut, citizen, drops, pos);
-            Mod.Logger.Notification("[createacolony] [walks] Farmer {0} kept failing to get past {1} at {2}: took it out to leave a gap", citizen.Name, path, pos.ToLocalPosition(sapi));
-            LogEvent(colony, "event-farmer-gap", citizen.Name, block.GetPlacedBlockName(sapi.World, pos));
+            var bottom = pos.Copy();
+            while (ba.GetBlock(bottom.DownCopy()).Code?.Path == path) bottom.Down();
+            // Walking mostly north or south goes through a gate that faces north ("n"), else west ("w").
+            string facing = Math.Abs(goal.Z - entity.Pos.Z) >= Math.Abs(goal.X - entity.Pos.X) ? "n" : "w";
+            if (GateFor(block, facing) is not { } gate)
+            {
+                Mod.Logger.Notification("[createacolony] [walks] Farmer {0} is fenced in by {1} at {2}; there is no gate for it, so it is left alone", citizen.Name, path, pos.ToLocalPosition(sapi));
+                continue;
+            }
+            ba.SetBlock(gate.BlockId, bottom);
+            // A fence two high: the piece above the gate goes too, into the farm's storage.
+            var above = bottom.UpCopy();
+            if (ba.GetBlock(above).Code?.Path == path)
+            {
+                var drops = DropsOf(ba.GetBlock(above), above);
+                ba.SetBlock(0, above);
+                if (colony.Buildings.FirstOrDefault(b => b.HutPos.Equals(farm)) is { } hut) StoreHarvest(colony, hut, citizen, drops, above);
+            }
+            ba.TriggerNeighbourBlockUpdate(bottom);
+            sapi.World.PlaySoundAt(new AssetLocation("game:sounds/block/planks"), bottom.X + 0.5, bottom.Y + 0.5, bottom.Z + 0.5);
+            Mod.Logger.Notification("[createacolony] [walks] Farmer {0} kept failing to get past {1} at {2}: put in a gate ({3})", citizen.Name, path, bottom.ToLocalPosition(sapi), gate.Code);
+            LogEvent(colony, "event-farmer-gate", citizen.Name, block.GetPlacedBlockName(sapi.World, pos));
             return true;
         }
         return false;
+    }
+
+    /// <summary>The closed gate that goes with a wooden fence (same wood), facing "n" or "w"; null for fences with no gate.</summary>
+    Block? GateFor(Block fence, string facing)
+    {
+        string path = fence.Code?.Path ?? "";
+        string domain = fence.Code?.Domain ?? "game";
+        string[] parts = path.Split('-');
+        string? code = null;
+        if (path.StartsWith("woodenfence-") && parts.Length > 1) code = $"woodenfencegate-{parts[1]}-{facing}-closed-left-free";
+        else if (path.StartsWith("roughhewnfence-") && parts.Length > 1) code = $"roughhewnfencegate-{parts[1]}-{facing}-closed-free";
+        else if (path.StartsWith("wattlefence")) code = $"wattlegate-sticks-{facing}-closed-left-free";
+        if (code == null) return null;
+        var gate = sapi.World.GetBlock(new AssetLocation(domain, code));
+        return gate == null || gate.Id == 0 ? null : gate;
     }
 
     /// <summary>

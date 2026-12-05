@@ -149,6 +149,10 @@ public partial class ColonyManager
         var super = TakeFromPack(colony, citizen, IsLangSuper, 1);
         if (super == null) return false;
         var here = ba.GetBlock(pos);
+        // 0.214.2 (review W7): what to put back if From Golden Combs fails part way: the base, and a brood box lifted off.
+        bool baseSwapped = false;
+        ItemStack? brood = null;
+        ItemSlot? broodFrom = null;
         try
         {
             if (here.FirstCodePart() == "langstrothbase")
@@ -158,28 +162,25 @@ public partial class ColonyManager
                 var stackBlock = sapi.World.GetBlock(new AssetLocation(GoldenCombsModId, "langstrothstack-two-" + side));
                 if (stackBlock == null) throw new InvalidOperationException("no langstrothstack-two-" + side);
                 ba.SetBlock(stackBlock.BlockId, pos);
+                baseSwapped = true;
                 var be = ba.GetBlockEntity(pos) as BlockEntityContainer;
                 if (be == null || FgcMethod(be, "InitializePut") is not { } init) throw new InvalidOperationException("no InitializePut");
                 var slot = new DummySlot(super);
                 init.Invoke(be, new object[] { baseStack, slot });
-                if (be.Inventory[0].Empty || be.Inventory[1].Empty)
-                {
-                    // Not taken: the base goes back as it was.
-                    ba.SetBlock(here.BlockId, pos);
-                    throw new InvalidOperationException("the stack did not take the super");
-                }
+                if (be.Inventory[0].Empty || be.Inventory[1].Empty) throw new InvalidOperationException("the stack did not take the super");
+                baseSwapped = false;
             }
             else
             {
                 var stacks = LangstrothStacks(pos);
                 if (stacks.Count == 0 || FgcMethod(stacks[0], "ReceiveSuper") is not { } receive) throw new InvalidOperationException("no hive or no ReceiveSuper");
                 // The brood box comes off the top first.
-                ItemStack? brood = null;
                 var top = stacks[stacks.Count - 1];
                 var last = top.Inventory.LastOrDefault(s => !s.Empty);
                 if (last?.Itemstack?.Block?.FirstCodePart() == "langstrothbrood")
                 {
                     brood = last.TakeOutWhole();
+                    broodFrom = last;
                     top.MarkDirty(true);
                 }
                 var superSlot = new DummySlot(super);
@@ -194,6 +195,7 @@ public partial class ColonyManager
                         last!.Itemstack = broodSlot.Itemstack;
                         last.MarkDirty();
                     }
+                    brood = null;
                 }
                 if (!superSlot.Empty) throw new InvalidOperationException("the stack did not take the super");
             }
@@ -201,6 +203,14 @@ public partial class ColonyManager
         catch (Exception e)
         {
             sapi.Logger.Warning("[createacolony] [bees] Could not put a super on the Langstroth hive at {0}: {1}", pos, e.InnerException?.Message ?? e.Message);
+            // The base goes back as it was, and a brood box lifted off goes back on, so neither the base nor the bees are lost.
+            if (baseSwapped) ba.SetBlock(here.BlockId, pos);
+            if (brood != null && broodFrom != null && broodFrom.Empty)
+            {
+                broodFrom.Itemstack = brood;
+                broodFrom.MarkDirty();
+            }
+            else if (brood != null) LangPartByHand(colony, hut, citizen, brood, pos);
             LangPartByHand(colony, hut, citizen, super, pos);
             return false;
         }

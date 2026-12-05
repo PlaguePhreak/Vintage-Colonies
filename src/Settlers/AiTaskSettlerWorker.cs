@@ -454,8 +454,11 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// Ladders carried over ScaffoldCarry (0.214.0, after test 5: Tamsin kept the cave explorer's 64 ladders after she
     /// became the Charcoal Burner). The Explorer keeps its own load.
     /// </summary>
-    int LaddersOver(CitizenRecord citizen) => Job == Jobs.Explorer ? 0
+    int LaddersOver(CitizenRecord citizen) => Job == Jobs.Explorer || entity.World.ElapsedMilliseconds < laddersNoRoomUntilMs ? 0
         : System.Math.Max(0, manager!.PackCount(citizen, ColonyManager.IsLadderStack) - System.Math.Max(0, manager.Config.ScaffoldCarry));
+
+    /// <summary>0.214.2 (review W9): the hut storage had no room for the spare ladders; it tries again after this.</summary>
+    long laddersNoRoomUntilMs;
 
     public override void StartExecute()
     {
@@ -655,7 +658,12 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 if (ladders.StackSize <= 0) break;
                 manager.PutItems(chest, ladders);
             }
-            if (ladders.StackSize > 0) manager.AddToPack(colony, citizen, ladders);
+            if (ladders.StackSize > 0)
+            {
+                manager.AddToPack(colony, citizen, ladders);
+                // No room: not a reason to walk back here every time it has nothing to do. It tries again in 5 minutes.
+                laddersNoRoomUntilMs = entity.World.ElapsedMilliseconds + 5 * 60_000;
+            }
             else manager.Diary(citizen, "put away the ladders it no longer needs");
         }
 

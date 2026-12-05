@@ -319,6 +319,8 @@ public partial class ColonyManager
             }
             if (now - still.Since < 60_000) continue;
             raid.Still[id] = (e.Pos.XYZ.Clone(), now);
+            // 0.214.2 (review C3): a raider fighting in place (up close, or an archer shooting) is not stuck.
+            if (RaiderFighting(e)) continue;
             bool seen = sapi.World.AllOnlinePlayers.Any(p => p.Entity != null && p.Entity.Pos.SquareDistanceTo(e.Pos.XYZ) < 48 * 48);
             if (!seen)
             {
@@ -335,13 +337,57 @@ public partial class ColonyManager
                 .OrderBy(s => s!.Pos.SquareDistanceTo(e.Pos.XYZ)).Select(s => s!.Pos.XYZ).FirstOrDefault() ?? RaidTarget(raid);
             double dx = target.X - e.Pos.X, dz = target.Z - e.Pos.Z, len = Math.Sqrt(dx * dx + dz * dz);
             if (len < 3) continue;
-            var column = new BlockPos((int)Math.Floor(e.Pos.X + dx / len * 4), (int)e.Pos.Y, (int)Math.Floor(e.Pos.Z + dz / len * 4), e.Pos.Dimension);
-            if (FreeSpotNear(e, column, 3) is { } spot)
+            // 0.214.2 (review C2): only along open ground it could walk, never through a wall, a fence or a door into a
+            // house, and never up or down more than a block. If the way on is shut (a wall stopped it, as walls should),
+            // it goes a few blocks back out towards where the raid gathered, so it looks for another way in.
+            var spot = OpenSpotToward(e, dx / len, dz / len);
+            if (spot == null)
+            {
+                double gx = raid.Gather.X - e.Pos.X, gz = raid.Gather.Z - e.Pos.Z, glen = Math.Sqrt(gx * gx + gz * gz);
+                if (glen >= 3) spot = OpenSpotToward(e, gx / glen, gz / glen);
+            }
+            if (spot != null)
             {
                 e.TeleportToDouble(spot.X, spot.Y, spot.Z);
                 Mod.Logger.Notification("[createacolony] [raid] {0} stood still a minute: moved on to {1}", e.GetName(), spot.AsBlockPos.ToLocalPosition(sapi));
             }
         }
+    }
+
+    /// <summary>True while a raider has someone to fight in reach: up close, or in bow range for an archer with arrows.</summary>
+    bool RaiderFighting(Entity raider)
+    {
+        float range = raider is EntityBandit { Archer: true, ArrowsLeft: > 0 } ? 24f : 4f;
+        return sapi.World.GetNearestEntity(raider.Pos.XYZ, range, range / 2, o => o.Alive && o != raider
+            && (o is EntitySettler || o is EntityPlayer { Player.WorldData.CurrentGameMode: EnumGameMode.Survival })) != null;
+    }
+
+    /// <summary>A free spot about 4 blocks on in a direction, with nothing solid in between at feet or head height; null if shut.</summary>
+    Vec3d? OpenSpotToward(Entity e, double dirX, double dirZ)
+    {
+        var column = new BlockPos((int)Math.Floor(e.Pos.X + dirX * 4), (int)e.Pos.Y, (int)Math.Floor(e.Pos.Z + dirZ * 4), e.Pos.Dimension);
+        if (FreeSpotNear(e, column, 2) is not { } spot || Math.Abs(spot.Y - e.Pos.Y) > 1.1) return null;
+        return OpenLine(e.Pos.XYZ, spot, e.Pos.Dimension) ? spot : null;
+    }
+
+    /// <summary>True when nothing with a collision box stands between two spots at feet or head height (sampled every half block).</summary>
+    bool OpenLine(Vec3d from, Vec3d to, int dimension)
+    {
+        var ba = sapi.World.BlockAccessor;
+        double dx = to.X - from.X, dz = to.Z - from.Z, len = Math.Sqrt(dx * dx + dz * dz);
+        int steps = Math.Max(1, (int)Math.Ceiling(len * 2));
+        var pos = new BlockPos(dimension);
+        for (int i = 1; i <= steps; i++)
+        {
+            double x = from.X + dx * i / steps, z = from.Z + dz * i / steps;
+            for (int up = 0; up <= 1; up++)
+            {
+                pos.Set((int)Math.Floor(x), (int)Math.Floor(Math.Max(from.Y, to.Y)) + up, (int)Math.Floor(z));
+                var boxes = ba.GetBlock(pos).GetCollisionBoxes(ba, pos);
+                if (boxes != null && boxes.Length > 0) return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>The report's lines on the raid going on now, or the next one (0.214.0, test 5 report lines).</summary>

@@ -378,6 +378,14 @@ public partial class ColonyManager : ModSystem
             }
             // V32MORE
         }
+        if (config.ConfigVersion < 33)
+        {
+            // 0.214.2 (review W1): burned roof shingles were added to the Potter's list in 0.213.25 without an upgrade
+            // step, so worlds from before then did not know the Potter makes them.
+            if (config.MayorMakers != null && config.MayorMakers.TryGetValue("potter", out var potterShingles) && !potterShingles.Contains("game:shingle-burned-*"))
+                config.MayorMakers["potter"] = potterShingles.Append("game:shingle-burned-*").ToArray();
+            // V33MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

@@ -148,7 +148,7 @@ public partial class ColonyManager
         hut.WaxSoaks.Add(new WaxSoak
         {
             Pos = barrel.Pos.Copy(), Input = other.Collectible.Code.ToString(), Output = recipe.Output.Collectible.Code.ToString(),
-            Count = units * Math.Max(1, recipe.Output.StackSize), ReadyHours = now + recipe.Hours
+            Count = units * Math.Max(1, recipe.Output.StackSize), ReadyHours = now + recipe.Hours, InputCount = other.StackSize
         });
         waxWants.Remove(colony.ColonyId);
         AddStat(hut, "barrel");
@@ -188,7 +188,14 @@ public partial class ColonyManager
                 hut.WaxSoaks.Remove(soak);
                 return;
             }
-            slot.Itemstack = new ItemStack(made, soak.Count);
+            // 0.214.2 (review W8): some taken out by hand while it soaked means less comes out.
+            int count = soak.InputCount > 0 ? Math.Min(soak.Count, soak.Count * slot.StackSize / soak.InputCount) : soak.Count;
+            if (count <= 0)
+            {
+                hut.WaxSoaks.Remove(soak);
+                return;
+            }
+            slot.Itemstack = new ItemStack(made, count);
         }
         if (slot.Itemstack == null)
         {

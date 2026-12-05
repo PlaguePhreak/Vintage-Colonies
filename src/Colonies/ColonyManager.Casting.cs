@@ -71,18 +71,22 @@ public partial class ColonyManager
         var made = new List<SmithKind>();
         if (hut.Type != BuildingTypes.Blacksmith || !BlacksmithWorks(colony)) return made;
         var stores = ColonyStores(colony).ToList();
+        // 0.214.2 (review C1): ingots the smith already carries count too. Before, once it picked up the bronze for a
+        // tool the chests looked short, it chose copper instead, put the bronze back and fetched it again, for ever.
+        var smith = WorkerAt(colony, hut, Jobs.Blacksmith);
+        bool HasIngots(SmithKind k) => CountItems(stores, k.IsIngot) + (smith != null ? PackCount(smith, k.IsIngot) : 0) >= k.Ingots;
         var kinds = SmithKindsFor(colony, hut.Type).Where(k => !k.FromBloom && k.Tier <= anvilTier && k.Sample.Collectible.Tool != null).ToList();
         var listed = (Config.SmelterCasts ?? Array.Empty<string>()).ToList();
         foreach (string type in listed.Concat(MoldTypes().Where(t => !listed.Contains(t))))
         {
             if (type is "hammer" or "anvil" || MoldTool(type) is not { } tool || !ToolWanted(colony, type)) continue;
             var fits = kinds.Where(k => k.Sample.Collectible.Tool == tool && (type == "prospectingpick") == IsProspectingPick(k.Sample)).ToList();
-            var best = fits.Where(k => CountItems(stores, k.IsIngot) >= k.Ingots).OrderByDescending(k => k.Tier).ThenByDescending(k => k.Sample.Collectible.ToolTier).FirstOrDefault()
+            var best = fits.Where(HasIngots).OrderByDescending(k => k.Tier).ThenByDescending(k => k.Sample.Collectible.ToolTier).FirstOrDefault()
                 ?? fits.FirstOrDefault(k => k.Ingot.Path == "ingot-copper");
             if (best != null && !made.Contains(best)) made.Add(best);
         }
         // Its own tongs first, when it has none (0.214.0).
-        if (TongsToSmith(colony, hut, WorkerAt(colony, hut, Jobs.Blacksmith), anvilTier) is { } tongs)
+        if (TongsToSmith(colony, hut, smith, anvilTier) is { } tongs)
             made.Insert(0, tongs);
         return made;
     }
@@ -564,7 +568,8 @@ public partial class ColonyManager
             {
                 if (!SmithForges(hut).Any(f => !f.Pos.Equals(pos) && InDesign(hut, f.Pos))) continue;
                 if (forge.IsBurning || !forge.WorkItemSlot.Empty) continue;
-                if (!forge.FuelSlot.Empty) { AddToPack(colony, smith, forge.FuelSlot.TakeOutWhole()); }
+                // 0.214.2 (review C4): what does not fit in the pack goes into the hut storage, never lost.
+                if (!forge.FuelSlot.Empty) StoreMade(colony, hut, smith, forge.FuelSlot.TakeOutWhole(), pos);
             }
             else if (be is BlockEntityAnvil anvil)
             {
@@ -576,7 +581,7 @@ public partial class ColonyManager
             var item = block.OnPickBlock(sapi.World, pos) ?? new ItemStack(block);
             ba.SetBlock(0, pos);
             ba.MarkBlockDirty(pos);
-            AddToPack(colony, smith, item);
+            StoreMade(colony, hut, smith, item, pos);
             hut.SetDownStations.Remove(pos);
             Mod.Logger.Notification("[createacolony] {0} took back the {1} set down at {2}: {3} has its own now", smith.Name, block.Code, pos, BuildingName(hut));
             Diary(smith, "took back the " + item.GetName() + " set down by the hut");

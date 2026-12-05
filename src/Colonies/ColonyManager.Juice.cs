@@ -137,6 +137,8 @@ public partial class ColonyManager
     {
         var items = PackItems(cook);
         float total = 0;
+        // 0.214.2 (review W5): juice pressed for one fruit fills the empty racks and barrels the next fruit would count as room too.
+        float brewPressed = 0;
         foreach (var fruit in items.ToList())
         {
             if (JuiceOf(fruit) is not { } kind) continue;
@@ -144,7 +146,7 @@ public partial class ColonyManager
             var carried = items.FirstOrDefault(s => s.Collectible is not BlockLiquidContainerBase && s.Collectible.Code.ToString() == juiceCode);
             // Racks and barrels (brew juice only), less what it already carries loose, plus buckets it carries (0.214.1).
             float bucketRoom = items.Sum(s => BucketRoom(s, kind.Liquid));
-            float room = (kind.Brew ? JuiceRoom(colony, hut, kind.Liquid) - (carried == null ? 0 : carried.StackSize / ItemsPerLitre(carried)) : 0) + bucketRoom;
+            float room = (kind.Brew ? Math.Max(0, JuiceRoom(colony, hut, kind.Liquid) - (carried == null ? 0 : carried.StackSize / ItemsPerLitre(carried)) - brewPressed) : 0) + bucketRoom;
             int count = Math.Min(fruit.StackSize, (int)((room + 0.001f) / kind.LitresPerItem));
             // Comb pressed only for its wax: no more than the colony is short of (25 at a time, as Aaron does it).
             if (!kind.Brew && kind.Return != null)
@@ -156,6 +158,7 @@ public partial class ColonyManager
             float litres = count * kind.LitresPerItem;
             int portions = Math.Max(1, (int)Math.Round(litres * ItemsPerLitre(kind.Liquid)));
             fruit.StackSize -= count;
+            if (kind.Brew) brewPressed += litres;
             // Into the buckets it carries first, the rest loose for the racks and barrels.
             portions -= PourIntoBuckets(items, kind.Liquid, portions);
             if (portions > 0 && carried != null) carried.StackSize += portions;
@@ -302,7 +305,8 @@ public partial class ColonyManager
     public BlockEntity? DrinkSource(Building hut, System.Func<BlockPos, bool> skip)
     {
         int cup = Math.Max(1, (int)Math.Round(Config.DrinkLitres * 100));
-        return BarrelRacks(hut).Cast<BlockEntity>().Concat(InOrByHut<BlockEntityBarrel>(hut))
+        // 0.214.2 (review W6, Aaron: yes): only the hut's own barrels, inside its design, never a player's barrel nearby.
+        return BarrelRacks(hut).Cast<BlockEntity>().Concat(InOrByHut<BlockEntityBarrel>(hut).Where(b => InDesign(hut, b.Pos)))
             .FirstOrDefault(b => !skip(b.Pos) && DrinkSlot(b)?.Itemstack is { } l && IsDrink(l) && l.StackSize >= cup);
     }
 

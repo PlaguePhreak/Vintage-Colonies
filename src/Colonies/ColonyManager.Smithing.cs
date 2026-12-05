@@ -238,8 +238,8 @@ public partial class ColonyManager
     /// The best anvil by the hut that is free (no player's work on it). The piece a smith laid there for show
     /// (0.213.27) does not count as work on it (0.213.29). An anvil inside the design comes first (0.213.30).
     /// </summary>
-    public BlockEntityAnvil? SmithAnvil(Building hut) =>
-        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => a.WorkItemStack == null || AnvilShowsOurs(a))
+    public BlockEntityAnvil? SmithAnvil(Building hut, CitizenRecord? smith = null) =>
+        AllNear<BlockEntityAnvil>(hut.HutPos, Config.BlacksmithRadius).Where(a => AnvilFreeFor(a, smith))
             .OrderBy(a => AnvilShowsOurs(a) ? 0 : InDesign(hut, a.Pos) ? 1 : 2).ThenByDescending(a => a.OwnMetalTier).FirstOrDefault();
 
     /// <summary>How many of a thing are ready: at the hut, in the warehouse and with the blacksmith.</summary>
@@ -347,7 +347,12 @@ public partial class ColonyManager
             {
                 var spare = forge.FuelSlot.TakeOut(whole);
                 AddToPack(colony, smith, spare, toolBar: false);
-                if (spare.StackSize > 0) forge.FuelSlot.Itemstack.StackSize += spare.StackSize;
+                // 0.214.2 (review C5): the slot is empty when all of it came out of a cold forge, so put the rest back whole.
+                if (spare.StackSize > 0)
+                {
+                    if (forge.FuelSlot.Empty) forge.FuelSlot.Itemstack = spare;
+                    else forge.FuelSlot.Itemstack.StackSize += spare.StackSize;
+                }
                 forge.FuelSlot.MarkDirty();
             }
         }

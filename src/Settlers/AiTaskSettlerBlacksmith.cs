@@ -58,7 +58,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         var m = manager!;
         if (m.HasTongs(citizen)) return null;
         // No tongs anywhere: the Blacksmith smiths its own first pair bare-handed (0.214.0).
-        var anvilHere = m.SmithAnvil(hut);
+        var anvilHere = m.SmithAnvil(hut, citizen);
         if (anvilHere != null && m.TongsToSmith(colony, hut, citizen, anvilHere.OwnMetalTier) != null) return null;
         var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsTongs(s.Itemstack)))
             ?? m.SpareToolChest(colony, s => ColonyManager.IsTongs(s), hut);
@@ -86,8 +86,8 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             SetStatus("smith-no-forge");
             return false;
         }
-        var anvil = m.SmithAnvil(hut);
-        if (anvil == null && m.SetUpStation(colony, hut, citizen, true)) anvil = m.SmithAnvil(hut);
+        var anvil = m.SmithAnvil(hut, citizen);
+        if (anvil == null && m.SetUpStation(colony, hut, citizen, true)) anvil = m.SmithAnvil(hut, citizen);
         if (anvil == null)
         {
             SetStatus("smith-no-anvil");
@@ -300,7 +300,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                 // The work lies on the anvil while it is hammered (0.213.27, ColonyManager.AnvilShow.cs).
                 if (ba.GetBlockEntity(target) is BlockEntityAnvil showAnvil)
                 {
-                    if (onAnvil && !m.AnvilShowsOurs(showAnvil))
+                    if (onAnvil && !m.AnvilShowsOurs(showAnvil) && !m.AnvilShowCleared(showAnvil))
                     {
                         // A player took the piece off the anvil: the ingots went with it.
                         m.TakeFromPack(colony, citizen, kind.IsIngot, kind.Ingots);
@@ -313,7 +313,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                         m.ClearAnvilShow(showAnvil);
                         onAnvil = false;
                     }
-                    else onAnvil = m.ShowOnAnvil(showAnvil, kind, m.PackItems(citizen).FirstOrDefault(kind.IsIngot), strikes);
+                    else onAnvil = m.ShowOnAnvil(showAnvil, kind, m.PackItems(citizen).FirstOrDefault(kind.IsIngot), strikes, citizen);
                 }
                 if (!last) break;
                 if (m.FinishPiece(colony, hut, citizen, kind)) strikes = 0;
