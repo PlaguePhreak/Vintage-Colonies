@@ -51,6 +51,24 @@ public partial class ColonyManager
 
     static bool IsCrushHammer(ItemStack? s) => ToolFits(s, EnumTool.Hammer, 0);
 
+    /// <summary>
+    /// A second hammer the smelter carries goes into the hut's storage (0.213.24): the one cast for the Blacksmith
+    /// stayed on the Smelter's tool bar, so the Blacksmith never got it. True when one was put away.
+    /// </summary>
+    public bool StoreSpareHammer(Colony colony, Building hut, CitizenRecord smelter)
+    {
+        if (CarriedItems(smelter).Count(IsCrushHammer) < 2) return false;
+        var stores = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
+        if (stores.Count == 0) return false;
+        var spare = TakeFromPack(colony, smelter, IsCrushHammer, 1) ?? TakeFromToolBar(colony, smelter, IsCrushHammer);
+        if (spare == null) return false;
+        PutBack(stores, spare);
+        return true;
+    }
+
+    /// <summary>True when the Smelter of this hut carries a hammer, so one lying in the hut's storage is a spare.</summary>
+    bool SmelterHasOwnHammer(Colony colony, Building hut) => WorkersAt(colony, hut).Any(w => CarriedItems(w).Any(IsCrushHammer));
+
     /// <summary>True when the smelter has a hammer: in her pack or her hut's storage.</summary>
     public bool SmelterHasHammer(Colony colony, Building hut, CitizenRecord? smelter) =>
         smelter != null && PackCount(smelter, IsCrushHammer) > 0 || CountItems(HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList(), IsCrushHammer) > 0;

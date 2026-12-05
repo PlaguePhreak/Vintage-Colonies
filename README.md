@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Blacksmith gets the hammer cast for it (0.213.24)
+
+Not tested in game yet.
+
+- The hammer the Smelter cast for the Blacksmith stayed on the Smelter's own tool bar. The Smelter now puts a second hammer into its hut's storage, and the Blacksmith fetches it from there.
+
 ## Kitchen tab names the kind of meal (0.213.23)
 
 Not tested in game yet.

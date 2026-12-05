@@ -142,7 +142,8 @@ public partial class ColonyManager
         // day while a Prospector stood idle for a pickaxe). Never the Smelter's own hammer.
         foreach (var b in colony.Buildings.Where(b => b != anyHutBut && !b.Removing && b.Type != BuildingTypes.TownHall && IsWorkerHut(b.Type)))
         {
-            bool smelter = b.Type == BuildingTypes.Smelter;
+            // Its own hammer only: a second one in its storage while the Smelter carries one is for the Blacksmith (0.213.24).
+            bool smelter = b.Type == BuildingTypes.Smelter && !SmelterHasOwnHammer(colony, b);
             var chest = HutStorage(colony, b).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && isTool(s.Itemstack) && !(smelter && IsCrushHammer(s.Itemstack))));
             if (chest != null) return chest;
         }

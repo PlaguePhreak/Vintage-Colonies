@@ -60,6 +60,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         }
 
         m.FinishHeads(colony, hut, citizen);
+        m.StoreSpareHammer(colony, hut, citizen);
         m.RackSpareMolds(colony, hut);
         m.EnsureMoldRequests(colony, hut, citizen);
         // Ore chunks into nuggets (0.213.1): break what is here, and fetch chunks lying in other huts.

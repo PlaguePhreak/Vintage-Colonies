@@ -153,6 +153,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Smelter no longer takes rot for fuel; a hammer is cast for each Smelter and Blacksmith (0.213.21, 5 Dec 2026, not tested yet)
 - Smelter and Blacksmith take unburnt fuel back out; Cook loads 8 firewood for a pot meal (0.213.22, 5 Dec 2026, not tested yet)
 - Kitchen tab names the kind of pot meal, with a "Now:" line for the mix (0.213.23, 5 Dec 2026, not tested yet)
+- The Smelter hands the spare hammer over to the Blacksmith (0.213.24, 5 Dec 2026, not tested yet)
 - The game's shelves in a Cook's Hut hold filled crocks and bowl meals (0.213.9, 5 Dec 2026, not tested yet)
 - Fix: filling in a mine on a hillside no longer fills the open air beside it (0.213.8, 4 Dec 2026, not tested yet)
 - Fix: workers take a tool from the tool bar into the hand again (0.213.7, 4 Dec 2026, not tested yet)
