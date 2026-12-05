@@ -32,7 +32,20 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
     protected override string Job => Jobs.Craftsman;
     protected override string HutType => BuildingTypes.Craftsman;
     /// <summary>Tools first (bug 148: sticks asked for a spear went into wattle): knapping and hafting before the hut's recipes.</summary>
-    protected override bool WorkBeforeRecipes(Colony colony, Building hut) => true;
+    /// <summary>
+    /// 0.215.4 (test 6.1, Aaron): the most urgent thing comes first, knapped or crafted. Before, every knapping came
+    /// before every recipe, so the Builder's packed dirt and reed chests waited behind arrowheads kept in stock.
+    /// A stone already half knapped on the ground is finished first.
+    /// </summary>
+    protected override bool WorkBeforeRecipes(Colony colony, Building hut)
+    {
+        var m = manager!;
+        if (!colony.FastCrafting && m.KnapSurfaceOf(hut) != null) return true;
+        int knap = m.WantedKnapping(colony, hut, null).Select(k => m.MakeUrgency(colony, hut, k.Key)).DefaultIfEmpty(int.MaxValue).Min();
+        if (knap == int.MaxValue) return false;
+        int recipe = m.WantedRecipes(colony, hut, null).Select(k => m.MakeUrgency(colony, hut, k.Key)).DefaultIfEmpty(int.MaxValue).Min();
+        return knap <= recipe;
+    }
     protected override EnumTool Tool => EnumTool.Knife; // unused: knapping is done with a stone in hand
     protected override bool NeedsTool => false;
     protected override bool WorkNeedsTool => false;
@@ -51,7 +64,7 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
         var m = manager!;
         fast = colony.FastCrafting;
         // A stone half knapped on the ground (0.215.0): the same craftsman finishes it first, while it has hands free.
-        if (!fast && m.KnapSurfaceOf(hut) is { } surface && m.KnapKindOnSurface(hut) is { } onGround)
+        if (!fast && m.KnapSurfaceOf(hut) is { } surface && !IsUnreachable(surface.Pos) && m.KnapKindOnSurface(hut) is { } onGround)
         {
             kind = onGround;
             work = Work.Knap;

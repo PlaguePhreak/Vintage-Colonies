@@ -15,6 +15,7 @@ Changing any of those would stop old worlds from loading their colonies, so leav
 ## Patch 0.215.4 (during Test 6.1)
 
 - Craftsman knapping no longer stops with chips left: chips shut in by the head's shape (6 in the middle of the flint arrowhead) are knocked off last. A stone left half done on the ground is finished after the restart.
+- Craftsman does the most urgent thing first, knapped or crafted. Before, all knapping came before all recipes, so the Builder's packed dirt and reed chests waited behind arrowheads kept in stock.
 
 ## Patch 0.215.3 (during Test 6.1)
 
