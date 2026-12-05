@@ -168,8 +168,10 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         selfFetch = true;
         fromHut = found.FromHut;
         pickupFilter = found.FromHut ? found.Take : _ => true;
-        if (manager.PathDebug) manager.Mod.Logger.Notification("[requests] {0}: {1} goes for {2} himself, from {3}",
-            mine.RequestId, citizen.Name, mine.ItemCode, found.FromHut ? "another hut's storage" : "the warehouse");
+        // 0.215.0 (test 6, bug 12): herself or himself, to match the settler.
+        if (manager.PathDebug) manager.Mod.Logger.Notification("[requests] {0}: {1} goes for {2} {3}, from {4}",
+            mine.RequestId, citizen.Name, mine.ItemCode, citizen.Sex == "female" ? "herself" : citizen.Sex == "male" ? "himself" : "themselves",
+            found.FromHut ? "another hut's storage" : "the warehouse");
         return Go(Step.Pickup, found.Source.Pos);
     }
 
@@ -434,7 +436,10 @@ public class AiTaskSettlerCourier : SettlerTaskBase
         {
             wanted = manager.CourierLoad(colony, request!, sample);
         }
-        int taken = TakeInto(colony, citizen, sources, match, wanted);
+        // 0.215.0 (test 6, bug 6): requests served before this one keep what they wait for. The Builder's 71 sticks no
+        // longer take the Craftsman's 5 for the Forester's axe.
+        if (request != null) wanted = System.Math.Min(wanted, manager.TakeableFor(colony, request, sources, match));
+        int taken = wanted > 0 ? TakeInto(colony, citizen, sources, match, wanted) : 0;
         // Other requests for the same chest come along on the same trip, as far as the pack holds them.
         if (fullLoads && taken > 0)
         {
@@ -446,7 +451,8 @@ public class AiTaskSettlerCourier : SettlerTaskBase
                 var otherMatch = ColonyManager.Matcher(other.ItemCode);
                 var otherSample = warehouse!.SelectMany(c => c.Inventory).FirstOrDefault(s => !s.Empty && otherMatch(s.Itemstack))?.Itemstack;
                 if (otherSample == null) continue;
-                if (TakeInto(colony, citizen, warehouse!, otherMatch, manager.CourierLoad(colony, other, otherSample)) > 0) manager.LeaseAlong(colony, other, citizen);
+                int otherWant = System.Math.Min(manager.CourierLoad(colony, other, otherSample), manager.TakeableFor(colony, other, warehouse!, otherMatch));
+                if (otherWant > 0 && TakeInto(colony, citizen, warehouse!, otherMatch, otherWant) > 0) manager.LeaseAlong(colony, other, citizen);
             }
         }
 

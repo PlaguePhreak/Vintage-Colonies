@@ -26,6 +26,8 @@ public partial class ColonyManager
         /// <summary>How many of a thing (by its key on the hut's tab) a hut makes for others.</summary>
         public readonly Dictionary<(int BuildingId, string Key), int> Orders = new();
         public readonly HashSet<int> Makers = new();
+        /// <summary>The best rank (RequestRank) of the requests behind each order (0.215.0, bug 5).</summary>
+        public readonly Dictionary<(int BuildingId, string Key), int> Urgency = new();
     }
 
     readonly ConditionalWeakTable<Colony, OrderBook> orderBooks = new();
@@ -64,7 +66,7 @@ public partial class ColonyManager
         if (makers.Count == 0) return book;
         var warehouse = WarehouseContainers(colony).ToList();
         var stacks = WarehouseStacks(warehouse);
-        foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
+        foreach (var request in RequestsInOrder(colony))
         {
             if (request.Remaining <= 0) continue;
             var match = Matcher(request.ItemCode);
@@ -74,6 +76,8 @@ public partial class ColonyManager
             var key = (found.Hut.BuildingId, found.Key);
             book.Orders[key] = book.Orders.GetValueOrDefault(key) + shortBy;
             book.Makers.Add(found.Hut.BuildingId);
+            int rank = RequestRank(colony, request);
+            book.Urgency[key] = book.Urgency.TryGetValue(key, out int had) ? System.Math.Min(had, rank) : rank;
         }
         return book;
     }

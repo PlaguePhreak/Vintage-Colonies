@@ -50,7 +50,8 @@ public partial class ColonyManager
         if (need == 0) return 0;
         // Other clothes for that place already waiting in storage, as warm or warmer, cover part of it.
         bool Covers(ItemStack s) => s.Collectible.Code.ToString() != key && IsPlainClothes(s) && ClothesSlotOf(s) == slot && WarmthOf(s) >= warmth && !IsRagged(s);
-        int waiting = CountItems(WarehouseContainers(colony), Covers);
+        // 0.215.0 (bug 17): clothes waiting in a maker's hut (3 straw hats in the Craftsman's) count too.
+        int waiting = CountItems(CommonStores(colony).Concat(MakerStores(colony, Covers)).Distinct(), Covers);
         return Math.Clamp(need - waiting, 0, Math.Max(0, Config.SimpleClothesMax));
     }
 }

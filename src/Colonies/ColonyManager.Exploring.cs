@@ -394,7 +394,8 @@ public partial class ColonyManager
                 if (kind == null || !MayForage(colony, hut, pos)) continue;
                 if (kind == "herb" && HerbStocked(colony, hut, ba.GetBlock(pos))) continue;
                 // Bug 128: a thing nobody asked for is left once the colony has enough of it (the hut filled with clay).
-                if (kind is not ("herb" or "cutting" or "fruit" or "leaf") && !IsRequested(colony, ba.GetBlock(pos)) && ForageStocked(colony, hut, ba.GetBlock(pos))) continue;
+                // 0.215.0: per row "keep up to" numbers on the Allowed to collect tab; food has no limit unless one is set.
+                if (kind is not ("herb" or "cutting" or "fruit" or "leaf") && !IsRequested(colony, ba.GetBlock(pos)) && ForageStocked(colony, hut, ba.GetBlock(pos), ForageKey(pos), kind)) continue;
                 // Cuttings take a knife, and only as many as the colony keeps.
                 if (kind == "cutting" && (!hasKnife || CuttingBlock(ba.GetBlockEntity(pos)) is not { } cutting || CuttingsStocked(colony, hut, cutting))) continue;
                 spotRank = order.IndexOf(GatherCategory(colony, ba.GetBlock(pos), kind));
@@ -557,6 +558,7 @@ public partial class ColonyManager
         else if (kind == "cutting")
         {
             if (!TakeCutting(colony, hut, worker, pos)) return false;
+            WearCarriedTool(colony, worker, s => IsKnife(s)); // 0.215.0 (bug 9): a knife wears with each use
         }
         else
         {
@@ -564,10 +566,17 @@ public partial class ColonyManager
             // Reeds drop their tops whatever the hand holds, as the game's own breaking does.
             var drops = kind == "reed" ? ToolDrops(block, null) : kind == "root" ? RootDrops(block, pos) : DropsOf(block, pos);
             if (Map.MarkerSubjects.OreKey(block) is { } ore) NoteOreHint(colony, hut, pos, ore);
-            if (kind == "reed") CutReeds(block, pos);
+            long brokeAt = sapi.World.ElapsedMilliseconds;
+            if (kind == "reed")
+            {
+                CutReeds(block, pos);
+                WearCarriedTool(colony, worker, s => IsKnife(s)); // 0.215.0 (bug 9)
+            }
             else BreakQuietly(pos);
             if (kind == "crop") ForgetPickedCrops(colony, pos);
             StoreHarvest(colony, hut, worker, drops, pos);
+            // 0.215.0 (test 6, bug 16): what fell on the ground anyway (a dug reed's tops) is picked up before it walks off.
+            PickUpDropsNear(colony, hut, worker, pos, brokeAt - 500);
         }
         AddStat(hut, "gathered");
         gatherPicks[hut.BuildingId] = gatherPicks.GetValueOrDefault(hut.BuildingId) + 1;

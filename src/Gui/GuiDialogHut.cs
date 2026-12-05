@@ -136,6 +136,7 @@ public partial class GuiDialogHut : GuiDialog
         if (snapshot.IsQuarry) tabs.Add((QuarryTab, "tab-quarry"));
         if (snapshot.MarkerGroups.Count > 0) tabs.Add((MarkersTab, "tab-markers"));
         if (snapshot.CollectKeys.Count > 0) tabs.Add((CollectTab, snapshot.Building.Type == "smelter" ? "tab-molds" : "tab-collect"));
+        if (snapshot.IsForester) tabs.Add((ReplantTab, "tab-replant"));
         if (snapshot.IsBarracks) tabs.Add((MilitaryTab, "tab-military"));
         if (snapshot.IsGuardTower) tabs.AddRange(new[] { (ToolsTab, "tab-tools"), (HostilesTab, "tab-hostiles") });
         // The shared tabs.
@@ -195,6 +196,7 @@ public partial class GuiDialogHut : GuiDialog
             case MarkersTab: ComposeMarkers(composer); break;
             case MilitaryTab: ComposeMilitary(composer); break;
             case CollectTab: ComposeCollect(composer); break;
+            case ReplantTab: ComposeReplant(composer); break;
             case ToolsTab: ComposeTools(composer); break;
             case HostilesTab: ComposeHostiles(composer); break;
             case SettingsTab: if (snapshot.IsMiner) ComposeMineSettings(composer); else ComposeSettings(composer); break;
@@ -224,6 +226,8 @@ public partial class GuiDialogHut : GuiDialog
         SingleComposer.GetSwitch("sparefuel")?.SetValue(snapshot.KeepSpareFuel);
         for (int i = 0; SingleComposer.GetSwitch("hostile-" + i) is { } toggle; i++) toggle.SetValue(hostileSwitchStates[i]);
         for (int i = 0; SingleComposer.GetSwitch("collect-" + i) is { } toggle; i++) toggle.SetValue(collectSwitchStates[i]);
+        for (int i = 0; SingleComposer.GetSwitch("replant-" + i) is { } toggle; i++) toggle.SetValue(replantSwitchStates[i]);
+        SingleComposer.GetSwitch("replantall")?.SetValue(snapshot.ReplantShowAll);
         for (int i = 0; SingleComposer.GetSwitch("markers-" + i) is { } toggle; i++) toggle.SetValue(!snapshot.MarkersOff.Contains(snapshot.MarkerGroups[i]));
         if (SingleComposer.GetTextInput("buildingname") is { } nameInput) nameInput.SetValue(pendingName);
         if (SingleComposer.GetTextInput("hostilesearch") is { } search)
@@ -937,6 +941,8 @@ public partial class GuiDialogHut : GuiDialog
     }
 
     readonly List<bool> collectSwitchStates = new();
+    /// <summary>The "keep up to" steps of the Allowed to collect tab; 0 is no limit.</summary>
+    static readonly int[] LimitSteps = { 0, 16, 32, 64, 100, 128, 200, 256, 500, 1000, 2000 };
 
     /// <summary>
     /// The Allowed to collect tab of a gathering hut: every tree, fruit, mushroom, ore, rock or kind of ground
@@ -993,14 +999,36 @@ public partial class GuiDialogHut : GuiDialog
                 collectSwitchStates.Add(on);
                 i++;
             }
+            // 0.215.0 (Aaron 10:18): "keep up to" per row, with < and > for officers. Not on the Smelter's Molds tab.
+            bool limits = snapshot.Building.Type != "smelter";
+            int at = snapshot.CollectKeys.IndexOf(key);
+            int limit = limits && at >= 0 && at < snapshot.CollectLimits.Count ? snapshot.CollectLimits[at] : 0;
+            int have = limits && at >= 0 && at < snapshot.CollectHave.Count ? snapshot.CollectHave[at] : 0;
             composer
                 .AddRichtext(new RichTextComponentBase[]
                 {
                     new ItemstackTextComponent(capi, row.Stack, 30, 6),
                     new RichTextComponent(capi, row.Name, on ? GuiKit.Body() : GuiKit.Body().WithColor(GuiKit.MutedColor)) { VerticalAlign = EnumVerticalAlign.Middle }
-                }, ElementBounds.Fixed(50, y + 1, Width - 210, ListRowHeight - 2))
-                .AddStaticText(Lang.Get(snapshot.Building.Type == "smelter" ? (on ? "createacolony:mold-keep" : "createacolony:mold-leave") : on ? "createacolony:collect-yes" : "createacolony:collect-no"),
+                }, ElementBounds.Fixed(50, y + 1, Width - (limits ? 270 : 210), ListRowHeight - 2));
+            if (!limits)
+            {
+                composer.AddStaticText(Lang.Get(on ? "createacolony:mold-keep" : "createacolony:mold-leave"),
                     GuiKit.Detail().WithColor(on ? GuiKit.GoodColor : GuiKit.MutedColor).WithOrientation(EnumTextOrientation.Right), ElementBounds.Fixed(Width - 160, y + 9, 150, 22));
+            }
+            else
+            {
+                string label = !on ? Lang.Get("createacolony:collect-no") : limit <= 0 ? Lang.Get("createacolony:collect-nolimit") : Lang.Get("createacolony:collect-upto", have, limit);
+                if (Officer && on)
+                {
+                    int down = LimitSteps.LastOrDefault(v => v < limit), up = LimitSteps.FirstOrDefault(v => v > limit, limit);
+                    if (limit <= 0) { down = 0; up = LimitSteps[1]; }
+                    composer
+                        .AddSmallButton("<", () => SendText(ColonyAction.SetCollectLimit, id, key + "|" + down), ElementBounds.Fixed(Width - 216, y + 4, 30, 28))
+                        .AddSmallButton(">", () => SendText(ColonyAction.SetCollectLimit, id, key + "|" + up), ElementBounds.Fixed(Width - 34, y + 4, 30, 28));
+                }
+                composer.AddStaticText(label, GuiKit.Detail().WithColor(on ? GuiKit.GoodColor : GuiKit.MutedColor).WithOrientation(EnumTextOrientation.Center),
+                    ElementBounds.Fixed(Width - 184, y + 9, 148, 22));
+            }
             y += ListRowHeight;
         }
         AddPager(composer, pages, y + 14);

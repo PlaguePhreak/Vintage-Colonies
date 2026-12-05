@@ -43,7 +43,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     /// low the roots and firewood it is taking to the fire.
     /// </summary>
     protected override bool AlsoKeeps(ItemStack stack) => IsRecipeTool(stack) || ColonyManager.IsPan(stack) && InPanMode
-        || (roasting && (manager!.IsCookableRoot(stack) || ColonyManager.IsFirewood(stack)))
+        || (roasting && (manager!.IsCookableRoot(stack) || ColonyManager.IsCookingFuel(stack)))
         || (keepCuttings && manager!.IsCutting(stack));
 
     /// <summary>A knife in its hand or pack: for cutting grass and taking bush cuttings.</summary>
@@ -101,11 +101,14 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             return FetchSupplies(rootChest.Pos, m.IsCookableRoot, m.Config.CookBatch);
         }
         if (!carries) return false;
-        if (!pit.IsBurning && pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsFirewood) == 0
-            && m.HomeSupply(colony, hut, ColonyManager.IsFirewood) is { } wood)
+        // 0.215.0 (test 6, bug 14): any cooking fuel, the hut's own peat or sticks first, then home or warehouse.
+        if (!pit.IsBurning && pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsCookingFuel) == 0
+            && (storage.Where(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)))
+                .OrderBy(c => c.Inventory.Where(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)).Min(s => ColonyManager.CookingFuelRank(s.Itemstack))).FirstOrDefault()
+                ?? m.HomeSupply(colony, hut, ColonyManager.IsCookingFuel)) is { } wood)
         {
             SetStatus("roots-fetch");
-            return FetchSupplies(wood.Pos, ColonyManager.IsFirewood, m.Config.CookFirewood);
+            return FetchSupplies(wood.Pos, ColonyManager.IsCookingFuel, m.Config.CookFirewood);
         }
         fireWork = FireWork.Cook;
         SetStatus("roots-roast");
@@ -156,6 +159,14 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         {
             looking = cutting = false;
             return true;
+        }
+        // 0.215.0 (test 6, bug 4, Aaron): home as soon as it carries what a hut is waiting for, not only with a full pack.
+        if (!lookOnly && storage.Count > 0 && HutDistance(hut, entity.Pos.AsBlockPos) > 6 && manager!.RequestPackCanFill(colony, citizen, hut) is { } filled)
+        {
+            looking = cutting = false;
+            SetStatus("heading-home-request");
+            if (manager.PathDebug) manager.Mod.Logger.Notification("[requests] {0}: heads home with {1} for request {2}", citizen.Name, filled.ItemCode, filled.RequestId);
+            return GoDeposit(storage[0].Pos);
         }
         // Home before dark (0.200.0): as bedtime nears it only goes as far out as it can still walk back from, and
         // when it is farther out than that already it turns for home. Near the hut it works until bedtime.

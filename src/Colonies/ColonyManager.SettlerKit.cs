@@ -90,11 +90,13 @@ public partial class ColonyManager
         // Couriers and builders first: they carry the most.
         static int Rank(CitizenRecord c) => c.JobCode is Jobs.Courier ? 0 : c.JobCode is Jobs.Builder ? 1 : 2;
         int missing = 0;
+        // 0.215.0 (test 6, bug 17): also the baskets a maker hut (the Craftsman's) has made and can spare.
+        var from = stores.Concat(MakerStores(colony, IsBasket)).Distinct().ToList();
         foreach (var citizen in colony.Citizens.Where(KeepsKit).OrderBy(c => c.Bags.Count).ThenBy(Rank).ThenBy(c => c.CitizenId).ToList())
         {
             while (citizen.Bags.Count < keep)
             {
-                var basket = stores.Count == 0 ? null : TakeItems(stores, IsBasket, 1);
+                var basket = from.Count == 0 ? null : TakeItems(from, IsBasket, 1);
                 if (basket == null) break;
                 if (AddBag(colony, citizen, basket)) continue;
                 // Not a bag after all: back it goes.

@@ -334,6 +334,22 @@ public class Building
     [ProtoMember(8)] public int BuilderCitizenId;
     /// <summary>How far, in blocks, the worker of a Forester's or Farmer's Hut goes out; 0 uses the config default.</summary>
     [ProtoMember(9)] public int WorkRadius;
+    /// <summary>
+    /// A Forester's Hut: how far its forester goes for trees now (0.215.0, test 6 step-in 2). Grows by itself, step by step
+    /// up to ForesterMaxRadius, while no trees are in reach, also past a Work area set by hand. 0 = not grown.
+    /// </summary>
+    [ProtoMember(5300)] public int ForesterReach;
+    /// <summary>A Forester's Hut, Replanting tab (0.215.0): tree kinds (wood names) NOT ticked under "Replant with". Empty = all ticked.</summary>
+    [ProtoMember(5301)] public List<string> ReplantOff = new();
+    /// <summary>A Forester's Hut, Replanting tab: tree kinds NOT ticked under "Plant more of". Empty = all ticked (Aaron 09:43).</summary>
+    [ProtoMember(5302)] public List<string> PlantMoreOff = new();
+    /// <summary>A Forester's Hut, Replanting tab: show every tree type the game has, not only seeds the colony has.</summary>
+    [ProtoMember(5303)] public bool ReplantShowAll;
+    /// <summary>
+    /// Allowed to collect tab, "keep up to" (0.215.0, Aaron 10:18): the numbers a player set, by row key (0 = no limit).
+    /// A key not here uses the default (ColonyManager.DefaultCollectLimit).
+    /// </summary>
+    [ProtoMember(5304)] public Dictionary<string, int> CollectLimits = new();
     /// <summary>A guard goes along with this hut's worker.</summary>
     [ProtoMember(10)] public bool Escort;
     /// <summary>A Farmer's Hut's farmer leaves berry bushes and fruit trees alone.</summary>

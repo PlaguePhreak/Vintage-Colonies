@@ -112,6 +112,8 @@ public partial class ColonyManager
             ba.MarkBlockDirty(pos);
         }
         StoreHarvest(colony, hut, worker, drops, pos);
+        // 0.215.0 (test 6, bug 9, Aaron): the knife wears by one per cut, as for a player.
+        WearCarriedTool(colony, worker, s => IsKnife(s));
         int got = drops.Where(d => d.Collectible.Code == DryGrassCode).Sum(d => d.StackSize);
         if (grassShort.TryGetValue(colony.ColonyId, out var cached)) grassShort[colony.ColonyId] = (cached.Ms, Math.Max(0, cached.Short - got));
         AddStat(hut, "grass-cut");

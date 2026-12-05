@@ -173,7 +173,9 @@ public partial class ColonyManager
         // 0.210.4: a settler with nothing on in some place takes simple clothes too (grass, hide), cold or not.
         bool bare = Config.SettlersChangeClothes && Config.SimpleClothesForAll;
         if (!cold && !rags && !wantsJewellery && !bare) return null;
-        return WarehouseContainers(colony).FirstOrDefault(chest => chest.Inventory.Any(s => !s.Empty && BetterPiece(worn, s.Itemstack, cold, wantsJewellery) >= 0));
+        // 0.215.0 (test 6, bug 17): the Town Hall's storage and the huts that made clothes count too, not only the Warehouse.
+        bool Better(ItemStack s) => BetterPiece(worn, s, cold, wantsJewellery) >= 0;
+        return CommonStores(colony).Concat(MakerStores(colony, Better)).FirstOrDefault(chest => chest.Inventory.Any(s => !s.Empty && Better(s.Itemstack)));
     }
 
     /// <summary>The clothes slot this piece would go in because it beats what is worn there, or -1.</summary>

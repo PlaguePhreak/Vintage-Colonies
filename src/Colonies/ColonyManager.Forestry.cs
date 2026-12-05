@@ -96,6 +96,8 @@ public partial class ColonyManager
             }
             // A tree the hut is set not to fell; one in land no player is near is checked once the forester gets there.
             if (loaded && !MayCollect(hut, TreeKey(trunk))) continue;
+            // 0.215.0: the tab's "keep up to" for this wood, unless a hut asks for more.
+            if (loaded && OverCollectLimit(colony, hut, TreeKey(trunk))) continue;
             if (skip(trunk) || !CanWorkAt(colony, trunk)) continue;
             return trunk;
         }
@@ -297,13 +299,18 @@ public partial class ColonyManager
     /// Plants a tree where one was felled: a seed or sapling of the same wood if the worker has one,
     /// otherwise any it has. Does nothing when the worker has none or the ground will not take it.
     /// </summary>
-    public bool Replant(Colony colony, CitizenRecord worker, BlockPos spot, string? wood)
+    /// <remarks>
+    /// 0.215.0 (Replanting tab): with the hut given, a stump (anyTicked) gets ReplantSeed's pick, and a planting near
+    /// trees (anyTicked false) a seed of exactly that wood.
+    /// </remarks>
+    public bool Replant(Colony colony, CitizenRecord worker, BlockPos spot, string? wood, Building? hut = null, bool anyTicked = true)
     {
         var ba = sapi.World.BlockAccessor;
         if (ba.GetBlock(spot).Id != 0 || ba.GetBlock(spot.DownCopy()).Fertility <= 0) return false;
 
         bool SameWood(ItemStack s) => IsTreeSeed(s) && wood != null && (VariantOf(s.Collectible, "type") == wood || VariantOf(s.Collectible, "wood") == wood);
-        var seed = TakeFromPack(colony, worker, SameWood, 1) ?? TakeFromPack(colony, worker, IsTreeSeed, 1);
+        var seed = hut == null ? TakeFromPack(colony, worker, SameWood, 1) ?? TakeFromPack(colony, worker, IsTreeSeed, 1)
+            : anyTicked ? ReplantSeed(colony, hut, worker, wood) : TakeFromPack(colony, worker, SameWood, 1);
         if (seed == null) return false;
 
         // A tree seed grows into the sapling of its type; a sapling is planted as it is.
@@ -326,9 +333,15 @@ public partial class ColonyManager
     /// when that is at least ForesterPlantAway blocks from every colony building. The felled tree's wood first, then
     /// any seed. True when a seed went in the ground.
     /// </summary>
-    public bool PlantSpareSeed(Colony colony, CitizenRecord worker, BlockPos stump, string? wood)
+    public bool PlantSpareSeed(Colony colony, CitizenRecord worker, BlockPos stump, string? wood, Building? hut = null)
     {
         if (Config.ForesterPlantAway <= 0 || PackCount(worker, IsTreeSeed) <= Config.ForesterSeedReserve) return false;
+        // Replanting tab (0.215.0): only kinds ticked under "Plant more of", the felled tree's wood first.
+        if (hut != null)
+        {
+            if (!PlantMoreTicked(hut, wood)) wood = PackItems(worker).Select(SeedWood).FirstOrDefault(w => PlantMoreTicked(hut, w));
+            if (wood == null || PackCount(worker, s => SeedWood(s) == wood) == 0) return false;
+        }
         if (colony.Buildings.Any(b => b.HutPos.HorDistanceSqTo(stump.X, stump.Z) < Config.ForesterPlantAway * Config.ForesterPlantAway)) return false;
         var ba = sapi.World.BlockAccessor;
         var rand = sapi.World.Rand;
@@ -350,7 +363,7 @@ public partial class ColonyManager
                     crowded = near.StartsWith("log-") || near.StartsWith("sapling-");
                 }
                 if (crowded) break;
-                if (!Replant(colony, worker, spot, wood)) return false;
+                if (!Replant(colony, worker, spot, wood, hut, anyTicked: hut == null)) return false;
                 Tally(worker, "spare tree seeds planted");
                 return true;
             }
@@ -361,12 +374,14 @@ public partial class ColonyManager
     /// <summary>A forester with no tree seeds at all asks for some, once at a time (0.210.0, Aaron).</summary>
     public void EnsureTreeSeedRequest(Colony colony, Building hut, CitizenRecord worker)
     {
-        if (PackCount(worker, IsTreeSeed) > 0 || CountItems(HutStorage(colony, hut), IsTreeSeed) > 0) return;
+        // Replanting tab (0.215.0, answer 3): only kinds ticked on the tab are asked for.
+        bool wanted(ItemStack s) => WantedSeed(hut, s);
+        if (PackCount(worker, wanted) > 0 || CountItems(HutStorage(colony, hut), wanted) > 0) return;
         var chest = HutStorage(colony, hut).FirstOrDefault();
         if (chest == null) return;
         string tag = RequestTag(hut);
         if (colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode.Contains(":treeseed-"))) return;
         // Only what the colony has somewhere: a request nobody can fill would sit open for ever.
-        if (CodeInWarehouse(colony, IsTreeSeed) is { } code) AddRequest(colony, code, Config.ForesterSeedReserve, chest.Pos, tag);
+        if (CodeInWarehouse(colony, wanted) is { } code) AddRequest(colony, code, Config.ForesterSeedReserve, chest.Pos, tag);
     }
 }

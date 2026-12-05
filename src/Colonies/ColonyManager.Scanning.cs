@@ -37,7 +37,9 @@ public partial class ColonyManager
     /// <summary>How far, in blocks, the worker of a Forester's or Farmer's Hut goes out.</summary>
     public int GatherRadius(Building hut)
     {
-        if (hut.WorkRadius > 0) return hut.WorkRadius;
+        // A Forester's work area grows by itself while no trees are in reach (0.215.0, step-in 2), also past one set by hand.
+        if (hut.Type == BuildingTypes.Forester && hut.ForesterReach > 0) foresterReach.TryAdd(hut.BuildingId, hut.ForesterReach);
+        if (hut.WorkRadius > 0) return hut.Type == BuildingTypes.Forester ? Math.Max(hut.WorkRadius, foresterReach.GetValueOrDefault(hut.BuildingId)) : hut.WorkRadius;
         return hut.Type switch
         {
             BuildingTypes.Forester => Math.Max(Config.ForesterRadius, foresterReach.GetValueOrDefault(hut.BuildingId)),

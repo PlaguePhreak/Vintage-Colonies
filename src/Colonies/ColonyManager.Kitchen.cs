@@ -164,7 +164,7 @@ public partial class ColonyManager
         var workHut = WorkHutOf(colony, cook);
         load = FuelPer(workHut, load);
         var burns = CookFuel(workHut);
-        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, s => burns(s), load) is { } wood)
+        if (pit.fuelSlot.Empty && TakeCheapestFuel(colony, cook, s => burns(s), load) is { } wood)
         {
             pit.fuelSlot.Itemstack = wood;
             pit.fuelSlot.MarkDirty();

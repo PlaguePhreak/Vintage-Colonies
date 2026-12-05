@@ -252,6 +252,8 @@ public class ColonyConfig
     public int ForesterSeedReserve = 8;
     /// <summary>A forester plants spare tree seeds beside trees it fells that are at least this many blocks from every colony building (0.210.0, Aaron: 50 to 100). 0 turns it off.</summary>
     public int ForesterPlantAway = 50;
+    /// <summary>0.215.0 (test 6, bug 3, Aaron): a forester with spare seeds walks out and plants them near other trees, not only on stumps.</summary>
+    public bool ForesterPlantsNearTrees = true;
     /// <summary>
     /// The forester also clears wild bushes and leaves standing on the ground near its hut (the leaves give sticks).
     /// The Allowed to collect tab still counts: a wood turned off there is left alone.
@@ -576,6 +578,14 @@ public class ColonyConfig
     /// colony building, so it does not tidy away stones placed on purpose.
     /// </summary>
     public bool GathererPicksUpStones = true;
+    /// <summary>
+    /// 0.215.0 (test 6, bug 2, Aaron): a worker waiting for loose sticks, flint or stones its hut asked for picks them up
+    /// itself when they lie within WorkerLooseRadius blocks of it, as a player would.
+    /// </summary>
+    public bool WorkersPickUpLoose = true;
+    public int WorkerLooseRadius = 24;
+    /// <summary>Seconds between looks for loose things, per worker (the look reads the ground around it).</summary>
+    public float WorkerLooseLookSeconds = 20f;
     /// <summary>The gatherer cuts the tops off cattails, papyrus and tule, the way a knife does, leaving the plant.</summary>
     public bool GathererCutsReeds = true;
     /// <summary>When the colony runs low on food the gatherer digs up reeds for their roots and roasts them on a fire pit by its hut.</summary>

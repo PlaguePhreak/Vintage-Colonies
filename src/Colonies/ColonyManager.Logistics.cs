@@ -253,11 +253,12 @@ public partial class ColonyManager
 
         var warehouse = WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList();
 
-        foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
+        // Food first, then tools, then other huts' work, then builds (0.215.0, ColonyManager.RequestRank.cs).
+        foreach (var request in RequestsInOrder(colony))
         {
             if (request.LeasedByCitizenId != 0 && request.LeaseUntilTotalHours > now) continue;
             if (RequestHeld(request) != null) continue;
-            if (CountItems(warehouse, Matcher(request.ItemCode)) <= 0 && SpareForRequest(colony, request) == null) continue;
+            if (!CanServe(colony, request, warehouse)) continue;
 
             request.LeasedByCitizenId = courier.CitizenId;
             request.LeaseUntilTotalHours = now + RequestLeaseHours;
@@ -265,6 +266,17 @@ public partial class ColonyManager
             return request;
         }
         return null;
+    }
+
+    /// <summary>
+    /// True when the warehouse, or another hut's spare things, hold some of what the request asks for that the
+    /// requests served before it leave over (0.215.0, bug 6).
+    /// </summary>
+    bool CanServe(Colony colony, DeliveryRequest request, List<BlockEntityContainer> warehouse)
+    {
+        var match = Matcher(request.ItemCode);
+        if (TakeableFor(colony, request, warehouse, match) > 0) return true;
+        return SpareForRequest(colony, request) is { } spare && TakeableFor(colony, request, new[] { spare.Chest }, spare.Spare) > 0;
     }
 
     /// <summary>Gives a courier another request it brings along on the same trip (same chest to deliver to).</summary>
@@ -392,7 +404,7 @@ public partial class ColonyManager
         double warehouseWait = courier ? Config.WorkerFetchesAfterHours : 0;
         double hutWait = courier ? Config.WorkerFetchesFromHutsHours : 0;
         List<BlockEntityContainer>? warehouse = null;
-        foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
+        foreach (var request in RequestsInOrder(colony))
         {
             if (request.Remaining <= 0) continue;
             if (!requestSeen.TryGetValue(request.RequestId, out double since)) requestSeen[request.RequestId] = since = now;
@@ -402,9 +414,10 @@ public partial class ColonyManager
             if (colony.WarehousePos != null && (!courier || Config.WorkerFetchesAfterHours > 0) && now - since >= warehouseWait)
             {
                 warehouse ??= WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList();
-                if (SoonestToSpoil(warehouse, match) is { } chest) return (request, chest, match, false);
+                if (SoonestToSpoil(warehouse, match) is { } chest && TakeableFor(colony, request, warehouse, match) > 0) return (request, chest, match, false);
             }
-            if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare) return (request, spare.Chest, spare.Spare, true);
+            if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare
+                && TakeableFor(colony, request, new[] { spare.Chest }, spare.Spare) > 0) return (request, spare.Chest, spare.Spare, true);
         }
         return null;
     }
@@ -443,6 +456,9 @@ public partial class ColonyManager
             if (hut.Type == BuildingTypes.Builder || !IsWorkerHut(hut.Type) || RequestTag(hut) != request.RequestedBy) continue;
             if (CountItems(HutStorage(colony, hut).ToList(), Matcher(request.ItemCode)) >= request.Remaining)
                 CancelRequest(colony, request, "the hut already has it in its storage");
+            // 0.215.0 (test 6, bug 7): a hut never asks for what it makes itself (older saves have such requests).
+            else if (request.Delivered == 0 && OwnMakeFor(colony, hut, Matcher(request.ItemCode)) is { } own && IsOwnRecipeInput(colony, hut, own))
+                CancelRequest(colony, request, "the hut makes it itself");
         }
     }
 }

@@ -50,10 +50,16 @@ public partial class ColonyManager
     /// </summary>
     public bool ForesterGoFurther(Building hut)
     {
-        if (hut.WorkRadius > 0) return false;
+        // 0.215.0 (test 6, step-in 2, Aaron): it grows past a Work area set by hand too (Aaron had to raise 48 to 200 on the plains).
         int now = GatherRadius(hut);
         if (now >= Config.ForesterMaxRadius) return false;
-        foresterReach[hut.BuildingId] = Math.Min(Config.ForesterMaxRadius, now + Math.Max(8, Config.ForesterRadius));
+        hut.ForesterReach = Math.Min(Config.ForesterMaxRadius, now + Math.Max(8, Config.ForesterRadius));
+        foresterReach[hut.BuildingId] = hut.ForesterReach;
+        if (ColonyOfBuilding(hut) is { } colony)
+        {
+            LogEvent(colony, "event-forester-further", BuildingName(hut), hut.ForesterReach.ToString());
+            MarkDirty(colony);
+        }
         return true;
     }
 }

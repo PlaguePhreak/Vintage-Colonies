@@ -89,10 +89,22 @@ public partial class ColonyManager
     /// What is short, in the hut's priority order. Before anyone set an order, the most wanted (the furthest
     /// below what the hut keeps) comes first.
     /// </summary>
-    public IEnumerable<T> ByPriority<T>(Building hut, IEnumerable<(T Kind, string Key, int Short)> wanted) =>
-        hut.Priorities.Count == 0
-            ? wanted.OrderByDescending(w => w.Short).Select(w => w.Kind)
-            : wanted.OrderBy(w => PriorityIndex(hut.Priorities, w.Key)).ThenByDescending(w => w.Short).Select(w => w.Kind);
+    /// <remarks>
+    /// 0.215.0 (test 6, bug 5, Aaron): what another hut has asked for comes first, a tool a worker is waiting on
+    /// before anything else asked for, and only then the hut's own stock (crude arrows no longer take the sticks for
+    /// the Forester's axe). Within each of those the Priorities tab order, then the most wanted.
+    /// </remarks>
+    public IEnumerable<T> ByPriority<T>(Building hut, IEnumerable<(T Kind, string Key, int Short)> wanted)
+    {
+        var colony = ColonyOfBuilding(hut);
+        var list = wanted.ToList();
+        var urgent = new Dictionary<string, int>();
+        foreach (var w in list) urgent.TryAdd(w.Key, colony == null ? 0 : MakeUrgency(colony, hut, w.Key));
+        var byUrgency = list.OrderBy(w => urgent[w.Key]);
+        return hut.Priorities.Count == 0
+            ? byUrgency.ThenByDescending(w => w.Short).Select(w => w.Kind)
+            : byUrgency.ThenBy(w => PriorityIndex(hut.Priorities, w.Key)).ThenByDescending(w => w.Short).Select(w => w.Kind);
+    }
 
     /// <summary>Huts with a Priorities tab: those that make more than one kind of thing.</summary>
     public bool HasPriorities(string type) =>

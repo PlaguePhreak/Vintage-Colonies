@@ -218,5 +218,7 @@ public partial class ColonyManager
 
     /// <summary>True when the fire pit can be fed or already burns, with what the settler carries or the home holds.</summary>
     public bool CanFuel(Colony colony, Building home, CitizenRecord citizen, BlockEntityFirepit pit) =>
-        pit.IsBurning || !pit.fuelSlot.Empty || PackCount(citizen, IsFirewood) > 0 || HomeSupply(colony, home, IsFirewood) != null;
+        pit.IsBurning || !pit.fuelSlot.Empty || PackCount(citizen, IsCookingFuel) > 0 || HomeSupply(colony, home, IsCookingFuel) != null
+        // 0.215.0 (bug 14): a Gatherer's Hut also burns the peat or sticks in its own storage.
+        || CountItems(HutStorage(colony, home), IsCookingFuel) > 0;
 }

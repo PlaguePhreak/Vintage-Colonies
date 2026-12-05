@@ -164,7 +164,7 @@ public partial class ColonyManager
         foreach (var hint in colony.OreHints.OrderBy(h => h.Pos.HorDistanceSqTo(from0.X, from0.Z)))
         {
             if (hint.Pos.HorDistanceSqTo(hut.HutPos.X, hut.HutPos.Z) > (double)radius * radius) continue;
-            if (!MayCollect(hut, "ore-" + hint.Ore)) continue;
+            if (!MayCollect(hut, "ore-" + hint.Ore) || OverCollectLimit(colony, hut, "ore-" + hint.Ore)) continue;
             var at = hint.Pos.Copy();
             if (ba.GetChunkAtBlockPos(at) != null)
             {
