@@ -1166,6 +1166,11 @@ public class Colony
     [ProtoMember(3711)] public bool AutoHiring;
     /// <summary>Settlers with no home move into homes with free beds by themselves.</summary>
     [ProtoMember(3712)] public bool AutoHousing;
+    // 5310-5319: starting food (0.215.0, ColonyManager.StartingFood.cs).
+    /// <summary>The Town Hall switch for starting food: on for new colonies, off for colonies founded before 0.215.0.</summary>
+    [ProtoMember(5310)] public bool StartingFood;
+    /// <summary>The starting food has been put in the Town Hall (once per colony).</summary>
+    [ProtoMember(5311)] public bool StartingFoodGiven;
     // 4500-4509: test settings (0.196.0, ColonyManager.TestSafety.cs).
     /// <summary>Settlers take no damage, so none can die.</summary>
     [ProtoMember(4500)] public bool SettlersUnhurt;

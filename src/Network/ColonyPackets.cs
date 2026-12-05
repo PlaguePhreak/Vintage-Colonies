@@ -840,6 +840,8 @@ public class ColonySnapshot
     [ProtoMember(4208)] public int WinterDressed;
     [ProtoMember(4209)] public int WinterPeople;
     [ProtoMember(4210)] public bool WinterPrep;
+    [ProtoMember(5310)] public bool StartingFood;
+    [ProtoMember(5311)] public bool StartingFoodGiven;
     [ProtoMember(4211)] public bool WinterPrepping;
     [ProtoMember(4212)] public int WinterFoodWorkers;
     [ProtoMember(4213)] public int WinterFoodDays;
@@ -1183,6 +1185,8 @@ public enum ColonyAction
     SetEnterMessages = 3704,
     /// <summary>Winter (0.190.0): settlers get ready in autumn by themselves, "1" or "0"; officers.</summary>
     SetWinterPrep = 4200,
+    /// <summary>0.215.0 starting food switch, "1" or "0"; officers. Turning it on puts the food in once.</summary>
+    SetStartingFood = 5310,
     /// <summary>Test settings (0.196.0), officers: Text "unhurt|1" or "enemies|1" (0 turns off).</summary>
     SetTestSafety = 4500,
     /// <summary>The Mayor tab (0.199.0), officers: Text as ColonyManager.MayorAction, or "show" / "hide" for the plan's outline.</summary>

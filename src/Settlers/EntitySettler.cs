@@ -50,6 +50,10 @@ public class EntitySettler : EntityHumanoid
         {
             manager = api.ModLoader.GetModSystem<Colonies.ColonyManager>();
             Body = new SettlerBody(this, manager);
+            // 0.215.0 (test 6, bug 15: Ingrid vanished about 120 blocks out): the game only sends a creature to a player
+            // within the larger of 128 blocks and its simulation range, so settlers vanished past 128 blocks even with
+            // the land in view. Settlers are sent out to SettlerSeenRange (the player must have the land loaded too).
+            if (manager.Config.SettlerSeenRange > SimulationRange) SimulationRange = manager.Config.SettlerSeenRange;
         }
     }
 

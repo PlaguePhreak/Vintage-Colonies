@@ -418,8 +418,36 @@ public partial class ColonyManager
             }
             if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare
                 && TakeableFor(colony, request, new[] { spare.Chest }, spare.Spare) > 0) return (request, spare.Chest, spare.Spare, true);
+            if (now - since >= 2) LogWhyWaiting(colony, request, hut);
         }
         return null;
+    }
+
+    readonly HashSet<long> waitLogged = new();
+
+    /// <summary>
+    /// 0.215.0 (test 6, bug 11, cause not confirmed): once per request that has waited 2 game hours, the log says which
+    /// other huts hold what it asks for and why each keeps it, so the next test shows the reason.
+    /// </summary>
+    void LogWhyWaiting(Colony colony, DeliveryRequest request, Building asker)
+    {
+        if (!waitLogged.Add(request.RequestId)) return;
+        var match = Matcher(request.ItemCode);
+        var parts = new List<string>();
+        foreach (var hut in colony.Buildings.Where(b => b != asker && IsWorkerHut(b.Type) && HasOwnStorage(b.Type) && !b.IsStation))
+        {
+            var storage = HutStorage(colony, hut).ToList();
+            int have = CountItems(storage, s => match(s));
+            if (have == 0) continue;
+            var spare = SpareForOthers(colony, hut);
+            int free = CountItems(storage, s => match(s) && spare(s));
+            var sample = storage.SelectMany(c => c.Inventory).FirstOrDefault(s => !s.Empty && match(s.Itemstack))?.Itemstack;
+            string why = free > 0 ? "spare " + free : sample != null && IsMinStock(hut, sample) ? "kept as Minimum stock"
+                : sample != null && HasHutRecipes(hut.Type) && HutRecipeInputs(colony, hut)(sample) ? "kept for its own recipes" : "kept for its worker";
+            parts.Add($"{hut.Type} holds {have} ({why})");
+        }
+        Mod.Logger.Notification("[requests] {0}: {1} for {2} has waited 2 game hours; {3}", request.RequestId, request.ItemCode, asker.Type,
+            parts.Count == 0 ? "no other hut holds any" : string.Join(", ", parts));
     }
 
     /// <summary>

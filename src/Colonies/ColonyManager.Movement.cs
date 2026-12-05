@@ -187,7 +187,7 @@ public partial class ColonyManager
         var calendar = sapi.World.Calendar;
         float hour = calendar.HourOfDay;
         if (IsSleepTime(colony, citizen, hour)) return 0;
-        float start = (Config.SleepStartHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
+        float start = (BedHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
         double hoursLeft = (start - hour + 24) % 24 - Config.HomeMarginHours;
         double secondsPerHour = 3600.0 / Math.Max(1, calendar.SpeedOfTime * calendar.CalendarSpeedMul);
         return Math.Max(0, hoursLeft) * secondsPerHour * Config.HomeWalkBlocksPerSecond;

@@ -119,7 +119,7 @@ public partial class ColonyManager
         Math.Max(1, (int)Math.Round(litres * (BlockLiquidContainerBase.GetContainableProps(liquid)?.ItemsPerLitre ?? 100f)));
 
     /// <summary>True during the Tavern's hours: TavernOpenHour until bedtime.</summary>
-    public bool TavernHours(float hour) => hour >= Config.TavernOpenHour && hour < Math.Max(Config.TavernOpenHour, Config.SleepStartHour);
+    public bool TavernHours(float hour) => hour >= Config.TavernOpenHour && hour < Math.Max(Config.TavernOpenHour, BedHour);
 
     /// <summary>
     /// The Tavern this settler goes to tonight, or null: during the Tavern's hours, once a day, by TavernVisitChance.
@@ -183,7 +183,7 @@ public partial class ColonyManager
     public bool HasHangover(CitizenRecord c)
     {
         double now = sapi.World.Calendar.TotalDays;
-        if (hangoverDue.TryGetValue(c.CitizenId, out int day) && now >= day && sapi.World.Calendar.HourOfDay >= Config.SleepEndHour)
+        if (hangoverDue.TryGetValue(c.CitizenId, out int day) && now >= day && sapi.World.Calendar.HourOfDay >= (ColonyOf(c) is { } home ? WakeHour(home) : Config.SleepEndHour))
         {
             hangoverDue.Remove(c.CitizenId);
             AddThought(c, "hangover");

@@ -211,7 +211,7 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.RemoveHut => RemoveHut(player, colony, role, packet),
             ColonyAction.LinkMineHut or ColonyAction.UnlinkMineHut => LinkMineAction(colony, role, packet),
             ColonyAction.SetCollect or ColonyAction.SetCollectLimit or ColonyAction.SetReplant or >= ColonyAction.RenameBuilding and <= ColonyAction.SetMinStock => HutAction(player, colony, role, packet),
-            ColonyAction.SetAutoHiring or ColonyAction.SetAutoHousing or ColonyAction.SetEnterMessages or ColonyAction.SetWinterPrep => AutoTownAction(colony, role, packet),
+            ColonyAction.SetAutoHiring or ColonyAction.SetAutoHousing or ColonyAction.SetEnterMessages or ColonyAction.SetWinterPrep or ColonyAction.SetStartingFood => AutoTownAction(colony, role, packet),
             ColonyAction.SetTestSafety => role < ColonyRole.Officer ? "createacolony:denied-officer" : Manager.SetTestSafety(colony, packet.Text),
             ColonyAction.MayorAction => MayorAction(player, colony, role, packet.Text),
             ColonyAction.SetHutAutoFlag => HutAutoFlag(colony, role, packet),
@@ -248,6 +248,10 @@ public partial class ColonyNetwork : ModSystem
                 break;
             case ColonyAction.SetWinterPrep:
                 colony.WinterPrep = on;
+                break;
+            case ColonyAction.SetStartingFood:
+                colony.StartingFood = on;
+                if (on) Manager.GiveStartingFood(colony);
                 break;
             case ColonyAction.SetEnterMessages:
             {
@@ -895,7 +899,7 @@ public partial class ColonyNetwork : ModSystem
             player.SendIngameError("createacolony-storage-far", Lang.GetL(player.LanguageCode, "createacolony:storage-too-far"));
             return;
         }
-        if (sapi!.World.BlockAccessor.GetBlockEntity(building.HutPos) is BlockEntityColonyHut storage)
+        if (sapi!.World.BlockAccessor.GetBlockEntity(building.HutPos) is BlockEntityGenericTypedContainer storage)
         {
             storage.OnPlayerRightClick(player, new BlockSelection { Position = building.HutPos.Copy(), Face = BlockFacing.UP, HitPosition = new Vec3d(0.5, 0.5, 0.5) });
         }
@@ -1097,6 +1101,8 @@ public partial class ColonyNetwork : ModSystem
         snapshot.WinterDressed = winter.Dressed;
         snapshot.WinterPeople = winter.People;
         snapshot.WinterPrep = colony.WinterPrep;
+        snapshot.StartingFood = colony.StartingFood;
+        snapshot.StartingFoodGiven = colony.StartingFoodGiven;
         snapshot.WinterPrepping = Manager.WinterPrepping(colony);
         snapshot.WinterFoodWorkers = winter.FoodWorkers;
         snapshot.WinterFoodDays = winter.FoodDays;

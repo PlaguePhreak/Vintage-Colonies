@@ -233,7 +233,7 @@ public partial class ColonyManager
     {
         float f = TraitMult(c, "swingSpeed") * SkillPerk(colony, c, "swingSpeed");
         float hour = sapi.World.Calendar.HourOfDay;
-        if (!InHours(hour, Config.SleepEndHour, Config.SleepStartHour)) f *= TraitMult(c, "nightSwing");
+        if (!InHours(hour, WakeHour(colony), BedHour)) f *= TraitMult(c, "nightSwing");
         return ClampEffect(f);
     }
 

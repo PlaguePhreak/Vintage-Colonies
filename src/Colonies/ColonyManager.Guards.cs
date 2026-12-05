@@ -153,8 +153,8 @@ public partial class ColonyManager
     {
         if (OnNightWatch(colony, citizen)) return InHours(hour, Config.GuardSleepStartHour, Config.GuardSleepEndHour);
         // Early Riser, Night Owl and Heavy Sleeper shift the hours.
-        float start = (Config.SleepStartHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
-        float end = (Config.SleepEndHour + TraitAdd(citizen, "sleepEnd") + 24) % 24;
+        float start = (BedHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
+        float end = (WakeHour(colony) + TraitAdd(citizen, "sleepEnd") + 24) % 24;
         return InHours(hour, start, end);
     }
 
@@ -182,7 +182,7 @@ public partial class ColonyManager
         double dist = Math.Sqrt(entity.Pos.SquareDistanceTo(home.X + 0.5, entity.Pos.Y, home.Z + 0.5));
         if (dist < 64) return false;
         float early = (float)Math.Min(3, dist / Config.FarHomeBlocksPerHour);
-        float start = (Config.SleepStartHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
+        float start = (BedHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
         if (!InHours(hour, (start - early + 24) % 24, start)) return false;
         headingHomeSince[citizen.CitizenId] = now;
         return true;

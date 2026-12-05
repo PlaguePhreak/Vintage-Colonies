@@ -690,7 +690,8 @@ public partial class ColonyManager : ModSystem
             FoundedTotalDays = sapi.World.Calendar.TotalDays,
             // Bug 123: a new colony hires and houses its settlers by itself; old saves keep their switches.
             AutoHiring = true,
-            AutoHousing = true
+            AutoHousing = true,
+            StartingFood = Config.StartingFoodDays > 0
         };
         colony.Members.Add(new ColonyMember { PlayerUid = founder.PlayerUID, LastKnownName = founder.PlayerName, Role = ColonyRole.Owner });
         colony.Events.Add(new ColonyEvent { TotalDays = colony.FoundedTotalDays, Key = "event-founded", Args = { founder.PlayerName } });

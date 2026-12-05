@@ -417,7 +417,7 @@ public partial class ColonyManager
         if (!citizen.IsChild)
         {
             float hour = sapi.World.Calendar.HourOfDay;
-            if (hour < Config.GardenStartHour || hour >= Config.SleepStartHour) return false;
+            if (hour < Config.GardenStartHour || hour >= BedHour) return false;
         }
         return HomeOf(colony, citizen) is { GardenUse.Length: > 0 } home && GardenPlots(home).Count > 0;
     }

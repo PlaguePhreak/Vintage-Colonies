@@ -75,7 +75,8 @@ public partial class ColonyManager
                         if (citizen.LastSeenPos is { } last && FarFromPlayers(players, last, GlobalConstants.DefaultSimulationRange)) KeepAround(want, last, size);
                         continue;
                     }
-                    bool far = FarFromPlayers(players, entity.Pos.XYZ, entity.SimulationRange);
+                    // The game's own range, not the settler's (0.215.0 raised that to SettlerSeenRange, for being seen).
+                    bool far = FarFromPlayers(players, entity.Pos.XYZ, GlobalConstants.DefaultSimulationRange);
                     CheckLand(citizen, entity);
                     // Back near a player after being far out (0.212.1, Aaron: roamers glided and vanished while working
                     // until the game was restarted): everything about the settler is sent to the players again.

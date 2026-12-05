@@ -2,6 +2,14 @@
 	"code": "townhall",
 	"class": "BlockTownHall",
 	"entityClass": "TownHall",
+	"attributes": {
+		// 0.215.0: the Town Hall's own storage (starting food goes here); chests inside the Town Hall build add more.
+		"defaultType": "townhall",
+		"inventoryClassName": "colonyhut",
+		"quantitySlots": { "townhall": 25 },
+		"quantityColumns": { "townhall": 5 },
+		"dialogTitleLangCode": { "townhall": "createacolony:townhall-storage" }
+	},
 	"creativeinventory": { "general": ["*"], "vintagecolonies": ["*"] },
 	"blockmaterial": "Wood",
 	"drawtype": "json",

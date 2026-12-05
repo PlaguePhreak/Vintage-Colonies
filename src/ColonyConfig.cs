@@ -21,6 +21,11 @@ public class ColonyConfig
     /// <summary>Settlers that arrive when a colony is founded (rolled between min and max).</summary>
     public int StartingSettlersMin = 3;
     public int StartingSettlersMax = 4;
+    /// <summary>
+    /// 0.215.0 (test 6, bug 10, Aaron): a new colony starts with this many days of bread for each starting settler,
+    /// in the Town Hall's storage (0 = none). The Town Hall's Starting food switch can also give it later, once.
+    /// </summary>
+    public double StartingFoodDays = 3;
 
     public int MaxConcurrentPathRequestsPerColony = 4;
 
@@ -41,7 +46,19 @@ public class ColonyConfig
     public float StarvationDamagePerHour = 0.5f;
 
     // Sleep
+    /// <summary>Bedtime with fixed hours (FixedSleepHours on). With the sun (the default since 0.215.0) bedtime is SunBedHour.</summary>
     public float SleepStartHour = 21f;
+    /// <summary>
+    /// 0.215.0 (test 6, Aaron): false (default) = settlers get up when the sun is over the horizon at the Town Hall, which
+    /// moves through the year (about 4:30 in May, about 8 in deep winter), and go to bed at SunBedHour. True = the old
+    /// fixed hours, SleepStartHour to SleepEndHour. Traits still shift both, and guards on night watch keep their own.
+    /// </summary>
+    public bool FixedSleepHours = false;
+    /// <summary>Bedtime when settlers wake with the sun (0.215.0, Aaron: 8 pm all year).</summary>
+    public float SunBedHour = 20f;
+    /// <summary>With the sun, settlers never get up before this hour or after SunLatestWake (far north or south).</summary>
+    public float SunEarliestWake = 3f;
+    public float SunLatestWake = 9.5f;
     /// <summary>
     /// A colony's starting kit (0.201.0): the first settler who needs one of these tools and finds none is handed a
     /// flint one from the Town Hall, once per tool and colony. Empty: no kit. Off since 0.206.0 (Aaron: scrapped
@@ -98,6 +115,7 @@ public class ColonyConfig
     /// home, whatever its work status says (0.209.0, Aaron: 2 game hours). 0: off.
     /// </summary>
     public double StuckRescueHours = 2;
+    /// <summary>Getting-up hour with fixed hours (FixedSleepHours on); with the sun it follows sunrise.</summary>
     public float SleepEndHour = 6f;
     /// <summary>A settler that cannot find a path to its bed but is this close (blocks) gets into it anyway, instead of sleeping on the floor.</summary>
     public float BedFindWayRange = 16f;
@@ -955,6 +973,12 @@ public class ColonyConfig
     public bool SupportAllies = true;
     /// <summary>Default for new colonies' "Militia fights raids" switch (0.214.0): armed, healthy, grown settlers gather at the Town Hall and fight raiders.</summary>
     public bool MilitiaFightsRaids = true;
+    /// <summary>
+    /// 0.215.0 (test 6, bug 15): players see settlers up to this many blocks away, when their own view distance shows that
+    /// land. The game's default for creatures is 128, which made far settlers vanish. Settlers within this range of a
+    /// player also keep moving as creatures near players do.
+    /// </summary>
+    public int SettlerSeenRange = 256;
     /// <summary>A settler coming back near a player after being far out has its position sent again (0.214.0, test 5 bug 1).</summary>
     public bool ResendPositionNearPlayer = true;
     /// <summary>A Farmer whose walks keep failing against a wooden fence near its farm puts a gate in it (0.214.0, test 5 bug 3; a gate, not a gap, since 0.214.2).</summary>

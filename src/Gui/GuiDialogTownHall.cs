@@ -175,6 +175,7 @@ public class GuiDialogTownHall : GuiDialog
         SingleComposer.GetSwitch("autohiring")?.SetValue(snapshot.AutoHiring);
         SingleComposer.GetSwitch("winterprep")?.SetValue(snapshot.WinterPrep);
         SingleComposer.GetSwitch("autohousing")?.SetValue(snapshot.AutoHousing);
+        SingleComposer.GetSwitch("startingfood")?.SetValue(snapshot.StartingFood);
         SingleComposer.GetSwitch("entermessages")?.SetValue(snapshot.EnterMessages);
         SingleComposer.GetSwitch("telloutsiders")?.SetValue(snapshot.TellOutsiders);
         SingleComposer.GetSwitch("settlersunhurt")?.SetValue(snapshot.SettlersUnhurt);
@@ -1561,6 +1562,8 @@ public class GuiDialogTownHall : GuiDialog
             on => SendText(ColonyAction.SetAutoHiring, on ? "1" : "0"), y);
         y = TownSwitch(composer, "autohousing", "createacolony:autohousing", "createacolony:autohousing-hint", snapshot.AutoHousing,
             on => SendText(ColonyAction.SetAutoHousing, on ? "1" : "0"), y);
+        y = TownSwitch(composer, "startingfood", "createacolony:startingfood", snapshot.StartingFoodGiven ? "createacolony:startingfood-given" : "createacolony:startingfood-hint", snapshot.StartingFood,
+            on => SendText(ColonyAction.SetStartingFood, on ? "1" : "0"), y);
         y = TownSwitch(composer, "entermessages", "createacolony:entermessages", "createacolony:entermessages-hint", snapshot.EnterMessages,
             on => SendText(ColonyAction.SetEnterMessages, "on|" + (on ? "1" : "0")), y);
         y = TownSwitch(composer, "telloutsiders", "createacolony:telloutsiders", "createacolony:telloutsiders-hint", snapshot.TellOutsiders,
