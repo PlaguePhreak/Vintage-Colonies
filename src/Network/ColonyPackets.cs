@@ -611,6 +611,10 @@ public class HutSnapshot
     /// <summary>Huts that burn fuel have a Keep spare fuel switch on their Requests tab (0.202.0).</summary>
     [ProtoMember(4910)] public bool BurnsFuel;
     [ProtoMember(4911)] public bool KeepSpareFuel;
+    /// <summary>Fuel per cook (0.213.26): the number in use (0 = this hut has no such setting), the fuel picked ("" = any) and the fuels to pick from.</summary>
+    [ProtoMember(4912)] public int FuelPer;
+    [ProtoMember(4913)] public string FuelKind = "";
+    [ProtoMember(4914)] public List<string> FuelKinds = new();
 }
 
 /// <summary>One row of a hut's Requests tab.</summary>

@@ -160,7 +160,11 @@ public partial class ColonyManager
     {
         // A pot of stew cooks far longer than a grilled piece (0.213.22, Aaron): it gets more wood in one go.
         int load = pit.inputSlot.Itemstack?.Collectible is BlockCookingContainer ? Math.Max(Config.CookFirewood, Config.CookMealFirewood) : Config.CookFirewood;
-        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, IsFirewood, load) is { } wood)
+        // Fuel per cook (0.213.26): the hut's own fuel and number, when set on its Requests tab.
+        var workHut = WorkHutOf(colony, cook);
+        load = FuelPer(workHut, load);
+        var burns = CookFuel(workHut);
+        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, s => burns(s), load) is { } wood)
         {
             pit.fuelSlot.Itemstack = wood;
             pit.fuelSlot.MarkDirty();

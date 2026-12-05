@@ -121,13 +121,27 @@ public partial class ColonyManager
     /// slot and the rendered fat in the pot's first slot; nothing goes to the output slot.
     /// </summary>
     public bool RenderedWaiting(BlockEntityFirepit pit) =>
-        pit.inputSlot.Itemstack?.Block is BlockCookedContainer && pit.otherCookingSlots != null
-        && pit.otherCookingSlots.Any(s => !s.Empty && (IsRenderedFat(s.Itemstack) || IsCandle(s.Itemstack)));
+        // 0.213.26 (Aaron's picture): a pot that made something that is no food (rendered fat, candles) is swapped by
+        // the game for a DIRTY pot, which is a cooking container, not a cooked one. Both count.
+        pit.inputSlot.Itemstack?.Block is BlockCookedContainer or BlockCookingContainer && pit.otherCookingSlots != null
+        && pit.otherCookingSlots.Any(s => !s.Empty)
+        && pit.otherCookingSlots.All(s => s.Empty || IsRenderedFat(s.Itemstack) || IsCandle(s.Itemstack));
+
+    /// <summary>The clean pot a dirty or used pot becomes when the cook scrapes it out.</summary>
+    ItemStack CleanPotOf(ItemStack potStack)
+    {
+        var block = potStack.Block;
+        if (block.Attributes?["emptiedBlockCode"].AsString() is { } code && sapi.World.GetBlock(new AssetLocation(code)) is { Id: > 0 } emptied) return new ItemStack(emptied);
+        string? color = block.Variant?["color"];
+        var clean = sapi.World.Blocks.FirstOrDefault(b => b?.Code != null && b is BlockCookingContainer && b.Code.Path.StartsWith("claypot-")
+            && (color == null || b.Variant?["color"] == color) && !(b.Attributes?["isDirtyPot"].AsBool(false) ?? false));
+        return clean != null ? new ItemStack(clean) : potStack;
+    }
 
     /// <summary>Takes the rendered fat and the pot off the fire pit. The pot is clean again, as when a player empties it.</summary>
     public void TakeRendered(Colony colony, CitizenRecord cook, BlockEntityFirepit pit)
     {
-        if (!RenderedWaiting(pit) || pit.inputSlot.Itemstack is not { Block: BlockCookedContainer cooked } potStack) return;
+        if (!RenderedWaiting(pit) || pit.inputSlot.Itemstack is not { } potStack) return;
         int got = 0, candles = 0;
         // The contents first: a fire pit drops whatever is in a pot taken off it.
         foreach (var slot in pit.otherCookingSlots)
@@ -139,8 +153,7 @@ public partial class ColonyManager
             slot.Itemstack = null;
             slot.MarkDirty();
         }
-        var clean = cooked.Attributes?["emptiedBlockCode"].AsString() is { } code ? sapi.World.GetBlock(new AssetLocation(code)) : null;
-        AddToPack(colony, cook, clean != null ? new ItemStack(clean) : potStack, false);
+        AddToPack(colony, cook, CleanPotOf(potStack), false);
         pit.inputSlot.Itemstack = null;
         pit.inputSlot.MarkDirty();
         pit.MarkDirty(true);

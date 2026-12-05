@@ -1157,6 +1157,12 @@ public class ColonyConfig
     /// which gives it an upkeep work order. 0 turns it off.
     /// </summary>
     public int BuildingUpkeepSeconds = 300;
+    /// <summary>
+    /// Builders go back to finished buildings by themselves to dig out ground and fill gaps (0.213.26, Aaron: off). A
+    /// builder dug out the block under a fire pit he had added to the Cook's Hut. Off, a finished building is only
+    /// touched again when Repair is pressed or it is upgraded.
+    /// </summary>
+    public bool BuildersTidyFinishedBuildings = false;
 
     // Lights
     /// <summary>When the colony has no lantern, builders put up a torch where a blueprint has one.</summary>

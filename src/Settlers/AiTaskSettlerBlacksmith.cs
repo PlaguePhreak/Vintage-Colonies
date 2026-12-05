@@ -46,9 +46,14 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
 
     protected override string WorkAnimation(ItemSlot? hand) => work is Work.Smith or Work.Repair && HoldsTool ? base.WorkAnimation(hand) : "interactstatic";
 
+    /// <summary>Forge fuel this hut may burn (Fuel per cook, 0.213.26).</summary>
+    bool ForgeFuel(ItemStack s) => ColonyManager.IsForgeFuel(s) && manager!.FuelChoiceOk(fuelHut, s);
+    Building? fuelHut;
+
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
+        fuelHut = hut;
         var forge = m.SmithForge(hut);
         // Working from the hut block (0.205.0): it sets a forge and an anvil down beside it when the colony has them.
         if (forge == null && m.SetUpStation(colony, hut, citizen, false)) forge = m.SmithForge(hut);
@@ -88,7 +93,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         {
             var hot = m.PackItems(citizen).FirstOrDefault(kind.IsIngot);
             if (hot != null && ColonyManager.IsWorkable(hot)) return Go(Work.Smith, anvil.Pos, "smith-hammering");
-            if (forge.FuelLevel > 0 || m.PackCount(citizen, ColonyManager.IsForgeFuel) > 0) return Go(Work.Heat, forge.Pos, "smith-heating");
+            if (forge.FuelLevel > 0 || m.PackCount(citizen, ForgeFuel) > 0) return Go(Work.Heat, forge.Pos, "smith-heating");
             return FetchFuel(colony, hut, storage);
         }
         kind = null;
@@ -108,10 +113,11 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         }
 
         // Fuel is asked for ahead, with the ingots and handles (0.208.2).
-        if (forge.FuelLevel <= 0 && m.PackCount(citizen, ColonyManager.IsForgeFuel) == 0 && m.BestStack(storage, ColonyManager.IsForgeFuel, ColonyManager.ForgeFuelRank) == null)
+        if (forge.FuelLevel <= 0 && m.PackCount(citizen, ForgeFuel) == 0 && m.BestStack(storage, ForgeFuel, ColonyManager.ForgeFuelRank) == null)
         {
-            string fuel = m.BestStack(m.WarehouseContainers(colony), ColonyManager.IsForgeFuel, ColonyManager.ForgeFuelRank)?.Collectible.Code.ToString() ?? m.Config.SmelterFuelCode;
-            m.EnsureCraftRequest(colony, hut, fuel, m.Config.BlacksmithFuel * 4);
+            string fuel = m.BestStack(m.WarehouseContainers(colony), ForgeFuel, ColonyManager.ForgeFuelRank)?.Collectible.Code.ToString() ?? m.Config.SmelterFuelCode;
+            fuel = m.FuelRequestCode(hut, fuel);
+            m.EnsureCraftRequest(colony, hut, fuel, m.FuelPer(hut, m.Config.BlacksmithFuel) * 4);
         }
 
         foreach (var want in wanted)
@@ -136,7 +142,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             {
                 kind = want;
                 strikes = 0;
-                if (forge.FuelLevel > 0 || m.PackCount(citizen, ColonyManager.IsForgeFuel) > 0) return Go(Work.Heat, forge.Pos, "smith-heating");
+                if (forge.FuelLevel > 0 || m.PackCount(citizen, ForgeFuel) > 0) return Go(Work.Heat, forge.Pos, "smith-heating");
                 return FetchFuel(colony, hut, storage);
             }
             var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && want.IsIngot(s.Itemstack)));
@@ -204,7 +210,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
 
     bool PlanFuel(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, BlockEntityForge forge)
     {
-        if (forge.FuelLevel > 0 || manager!.PackCount(citizen, ColonyManager.IsForgeFuel) > 0) return Go(Work.Fuel, forge.Pos, "smith-lighting");
+        if (forge.FuelLevel > 0 || manager!.PackCount(citizen, ForgeFuel) > 0) return Go(Work.Fuel, forge.Pos, "smith-lighting");
         return FetchFuel(colony, hut, storage);
     }
 
@@ -212,16 +218,17 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     {
         var m = manager!;
         // Charcoal first, then whatever other forge fuel there is (ColonyManager.ForgeFuelRank).
-        if (m.BestStack(storage, ColonyManager.IsForgeFuel, ColonyManager.ForgeFuelRank) is { } best)
+        if (m.BestStack(storage, ForgeFuel, ColonyManager.ForgeFuelRank) is { } best)
         {
             var code0 = best.Collectible.Code;
             System.Func<ItemStack, bool> same = s => s.Collectible.Code.Equals(code0);
             var chest = storage.First(c => c.Inventory.Any(s => !s.Empty && same(s.Itemstack)));
             SetStatus("smith-fetching-fuel");
-            return FetchSupplies(chest.Pos, same, m.Config.BlacksmithFuel * 2);
+            return FetchSupplies(chest.Pos, same, m.FuelPer(hut, m.Config.BlacksmithFuel) * 2);
         }
-        string code = m.BestStack(m.WarehouseContainers(colony), ColonyManager.IsForgeFuel, ColonyManager.ForgeFuelRank)?.Collectible.Code.ToString() ?? m.Config.SmelterFuelCode;
-        m.EnsureCraftRequest(colony, hut, code, m.Config.BlacksmithFuel * 4);
+        string code = m.BestStack(m.WarehouseContainers(colony), ForgeFuel, ColonyManager.ForgeFuelRank)?.Collectible.Code.ToString() ?? m.Config.SmelterFuelCode;
+        code = m.FuelRequestCode(hut, code);
+        m.EnsureCraftRequest(colony, hut, code, m.FuelPer(hut, m.Config.BlacksmithFuel) * 4);
         SetStatus("smith-needs-fuel");
         return false;
     }

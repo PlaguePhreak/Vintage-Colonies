@@ -280,9 +280,10 @@ public partial class ColonyManager
     /// <summary>Tops the forge up with charcoal and lights it.</summary>
     public void FuelForge(Colony colony, CitizenRecord smith, BlockEntityForge forge)
     {
-        int want = Config.BlacksmithFuel - forge.FuelSlot.StackSize;
+        var workHut = WorkHutOf(colony, smith);
+        int want = FuelPer(workHut, Config.BlacksmithFuel) - forge.FuelSlot.StackSize;
         // The best fuel the smith carries that the forge can take (it holds one kind at a time).
-        var pick = PackItems(smith).Where(s => IsForgeFuel(s) && (forge.FuelSlot.Empty || s.Collectible.Code.Equals(forge.FuelSlot.Itemstack.Collectible.Code)))
+        var pick = PackItems(smith).Where(s => IsForgeFuel(s) && FuelChoiceOk(workHut, s) && (forge.FuelSlot.Empty || s.Collectible.Code.Equals(forge.FuelSlot.Itemstack.Collectible.Code)))
             .OrderBy(ForgeFuelRank).FirstOrDefault();
         if (want > 0 && pick != null && TakeFromPack(colony, smith, s => s.Collectible.Code.Equals(pick.Collectible.Code), want) is { } fuel)
         {

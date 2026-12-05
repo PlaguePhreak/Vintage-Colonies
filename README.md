@@ -12,6 +12,15 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Fuel per cook, the press, and builders leave finished buildings alone (0.213.26)
+
+Not tested in game yet.
+
+- **Fuel per cook.** The Requests tab of the Cook's Hut, Bakery, Smelter's Hut and Blacksmith's Hut has a new row under Keep spare fuel. The - and + buttons set how many pieces of fuel go on the fire in one go. The Burns button picks the fuel: Any (the worker chooses, as before), or one fuel only. Cook: firewood, peat or charcoal. Smelter and Blacksmith: charcoal, coke, black coal or brown coal. Couriers are asked for the fuel picked.
+- **The Cook presses fruit while her pots cook.** Before, the press and the barrels were her last job, and a kitchen that always had a meal to cook never got to them.
+- **Rendered fat comes off the fire.** The game swaps the pot for a dirty pot when fat is done, and the Cook did not see it as finished. She now takes the fat and gets a clean pot back.
+- **Builders leave finished buildings alone.** They no longer go back by themselves to dig out ground and fill gaps (a builder dug out the block under a fire pit added by hand). A finished building is only touched again by Repair or an upgrade. Config `BuildersTidyFinishedBuildings` turns the old way back on.
+
 ## Roof shingles in any colour (0.213.25)
 
 Not tested in game yet.

@@ -197,7 +197,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
                 kind = want;
                 batch = System.Math.Min(ingots, have / perIngot);
                 int heat = ColonyManager.MeltTemperature(want, pack);
-                if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat)) > 0) return Go(Work.Load, pit!.Pos, "smelter-loading");
+                if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s)) > 0) return Go(Work.Load, pit!.Pos, "smelter-loading");
                 return FetchFuel(colony, hut, storage, heat);
             }
             var oreChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && want.IsOre(s.Itemstack)));
@@ -234,7 +234,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             kind = want;
             batch = plan.Sum(p => p.Pieces * want.UnitsPer[p.Code]) / 100;
             int heat = ColonyManager.MeltTemperature(want, pack.Where(want.IsOre));
-            if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat)) > 0) return Go(Work.Alloy, pit.Pos, "smelter-mixing");
+            if (m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s)) > 0) return Go(Work.Alloy, pit.Pos, "smelter-mixing");
             return FetchFuel(colony, hut, storage, heat);
         }
 
@@ -362,9 +362,9 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         if (m.FreeMoldSides(hut) == 0 && !Has(ColonyManager.IsIngotMold))
             m.EnsureCraftRequest(colony, hut, MoldCode, m.Config.SmelterMolds);
         int heat = ColonyManager.MeltTemperature(want, m.PackItems(citizen));
-        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat);
+        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s);
         if (!Has(hot) && !(pit != null && !pit.fuelSlot.Empty && hot(pit.fuelSlot.Itemstack)))
-            m.EnsureCraftRequest(colony, hut, m.CodeInWarehouse(colony, hot) ?? m.Config.SmelterFuelCode, m.Config.SmelterFuel * 4);
+            m.EnsureCraftRequest(colony, hut, m.FuelRequestCode(hut, m.CodeInWarehouse(colony, hot) ?? m.Config.SmelterFuelCode), m.FuelPer(hut, m.Config.SmelterFuel) * 4);
         if (want.Alloy == null && !Has(want.IsOre) && m.CodeInWarehouse(colony, want.IsOre) is { } ore)
             m.EnsureCraftRequest(colony, hut, ore, ColonyManager.PiecesPerIngot(want, new AssetLocation(ore)) * m.Config.SmelterIngotsPerBatch);
     }
@@ -397,7 +397,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
     bool PlanFuel(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, BlockEntityFirepit pit, int heat)
     {
         var m = manager!;
-        if ((!pit.fuelSlot.Empty && ColonyManager.IsSmeltFuel(pit.fuelSlot.Itemstack, heat)) || m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat)) > 0)
+        if ((!pit.fuelSlot.Empty && ColonyManager.IsSmeltFuel(pit.fuelSlot.Itemstack, heat)) || m.PackCount(citizen, s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s)) > 0)
         {
             return Go(Work.Fuel, pit.Pos, "smelter-lighting");
         }
@@ -408,15 +408,15 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
     {
         var m = manager!;
         // Only fuel the smelter keeps in its pack (0.213.21): anything else it fetched went straight back, forever.
-        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat) && (ColonyManager.IsSmeltFuel(s, m.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(s));
+        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat) && m.FuelChoiceOk(hut, s) && (ColonyManager.IsSmeltFuel(s, m.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(s));
         var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && hot(s.Itemstack)));
         if (chest != null)
         {
             SetStatus("smelter-fetching-fuel");
-            return FetchSupplies(chest.Pos, hot, m.Config.SmelterFuel * 2);
+            return FetchSupplies(chest.Pos, hot, m.FuelPer(hut, m.Config.SmelterFuel) * 2);
         }
-        string code = m.CodeInWarehouse(colony, hot) ?? m.Config.SmelterFuelCode;
-        m.EnsureCraftRequest(colony, hut, code, m.Config.SmelterFuel * 4);
+        string code = m.FuelRequestCode(hut, m.CodeInWarehouse(colony, hot) ?? m.Config.SmelterFuelCode);
+        m.EnsureCraftRequest(colony, hut, code, m.FuelPer(hut, m.Config.SmelterFuel) * 4);
         SetStatus("smelter-needs-fuel");
         return false;
     }

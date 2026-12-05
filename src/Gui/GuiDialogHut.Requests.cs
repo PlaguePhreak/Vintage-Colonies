@@ -46,6 +46,30 @@ public partial class GuiDialogHut
             y = AutoFlagSwitch(composer, "sparefuel", "fuel", "createacolony:hut-keep-spare-fuel", snapshot.KeepSpareFuel, y);
             perPage--;
         }
+        // Fuel per cook (0.213.26, Aaron): how much fuel goes on the fire in one go, and which fuel.
+        if (snapshot.FuelPer > 0)
+        {
+            composer.AddStaticText(Lang.Get("createacolony:hut-fuel-per-cook", snapshot.FuelPer), GuiKit.Body(), ElementBounds.Fixed(0, y + 5, 170, 25));
+            string kindName = Lang.Get("createacolony:fuelkind-" + (string.IsNullOrEmpty(snapshot.FuelKind) ? "any" : snapshot.FuelKind));
+            if (Officer)
+            {
+                composer.AddSmallButton("-", () => SendText(ColonyAction.SetHutAutoFlag, BuildingId, "fuelper|" + Math.Max(1, snapshot.FuelPer - 1)), ElementBounds.Fixed(175, y, 34, 28));
+                composer.AddSmallButton("+", () => SendText(ColonyAction.SetHutAutoFlag, BuildingId, "fuelper|" + Math.Min(64, snapshot.FuelPer + 1)), ElementBounds.Fixed(213, y, 34, 28));
+                if (snapshot.FuelKinds.Count > 0)
+                {
+                    var kinds = new System.Collections.Generic.List<string> { "" };
+                    kinds.AddRange(snapshot.FuelKinds);
+                    string next = kinds[(kinds.IndexOf(snapshot.FuelKind ?? "") + 1) % kinds.Count];
+                    var kindBounds = ElementBounds.Fixed(262, y, 290, 28);
+                    composer.AddSmallButton(Lang.Get("createacolony:hut-fuel-kind", kindName), () => SendText(ColonyAction.SetHutAutoFlag, BuildingId, "fuelkind|" + next), kindBounds);
+                    composer.AddHoverText(Lang.Get("createacolony:hut-fuel-kind-hint"), GuiKit.Detail(), 260, kindBounds);
+                }
+            }
+            else if (snapshot.FuelKinds.Count > 0)
+                composer.AddStaticText(Lang.Get("createacolony:hut-fuel-kind", kindName), GuiKit.Body(), ElementBounds.Fixed(262, y + 5, 290, 25));
+            y += 38;
+            perPage--;
+        }
         if (rows.Count == 0)
         {
             composer.Text(Lang.Get("createacolony:requests-none"), GuiKit.Body(), 0, y, Width);

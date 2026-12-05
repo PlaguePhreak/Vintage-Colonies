@@ -50,7 +50,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     /// into, and rotten crocks and pots it takes to wash.
     /// </summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
-        ColonyManager.IsFirewood(stack) || ColonyManager.IsCleanPot(stack) || meal?.Uses(stack) == true || bake?.Uses(stack) == true
+        (ColonyManager.IsFirewood(stack) || fuel(stack)) || ColonyManager.IsCleanPot(stack) || meal?.Uses(stack) == true || bake?.Uses(stack) == true
         || manager!.IsEmptyCrock(stack) || manager.IsRottenMeal(stack)
         // Rendered fat, to seal crocks with (ColonyManager.Fat.cs), and raw fat on its way to the pot.
         || ColonyManager.IsRenderedFat(stack) || rendering && ColonyManager.IsRawFat(stack)
@@ -73,6 +73,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     bool brewing;
     /// <summary>Whether the cook is pressing fruit or carrying juice now, so it keeps the fruit, the juice and a barrel for the rack.</summary>
     bool juicing;
+    /// <summary>What this cook burns under her pots: firewood, or the fuel the hut is set to (Fuel per cook, 0.213.26).</summary>
+    System.Func<ItemStack, bool> fuel = ColonyManager.IsFirewood;
 
     protected override string WorkAnimation(ItemSlot? hand) => "interactstatic";
 
@@ -140,12 +142,13 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
+        fuel = m.CookFuel(hut);
         m.UpgradeKitchenList(colony, hut);
         // Ingredients on the kitchen shelves (a vegetable basket, an egg shelf) are used as well as the hut storage.
         storage = storage.Concat(m.KitchenShelves(colony, hut)).ToList();
         // Firewood is asked for ahead, with the food, not only once a meal is ready for the fire (0.208.2).
-        if (m.PackCount(citizen, ColonyManager.IsFirewood) == 0 && !storage.Any(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsFirewood(s.Itemstack))))
-            m.EnsureCookRequest(colony, hut, "game:firewood", m.Config.CookFirewood * 4);
+        if (m.PackCount(citizen, fuel) == 0 && !storage.Any(c => c.Inventory.Any(s => !s.Empty && fuel(s.Itemstack))))
+            m.EnsureCookRequest(colony, hut, m.FuelRequestCode(hut, "game:firewood"), m.FuelPer(hut, m.Config.CookFirewood) * 4);
         // The oven first: baked bread burns if it is left in too long.
         if (PlanOven(colony, citizen, hut, storage) is { } baking) return baking;
         // Expanded Foods: dough at the mixing bowl, boiled food at the saucepan, as the Crafting recipes tab asks.
@@ -184,10 +187,13 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             {
                 // While it cooks, food goes down to the cellar.
                 if (CoolFood(colony, citizen, hut)) return true;
+                // 0.213.26 (Aaron): with every pot on the fire she presses fruit and sees to the barrels instead of
+                // standing by. Before, juice came last, and a kitchen that always has a meal to cook never got to it.
+                if (PlanJuice(colony, citizen, hut)) return true;
                 SetStatus("cooking");
                 return false;
             }
-            if (!pit.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0) return Go(Work.Fuel, pit, "firepit-lighting");
+            if (!pit.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0) return Go(Work.Fuel, pit, "firepit-lighting");
             return FetchFirewood(colony, hut, storage);
         }
 
@@ -244,7 +250,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             if (pack.Any(wanted.IsRaw))
             {
                 kind = wanted;
-                if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0) return Go(Work.Load, pit, "cooking");
+                if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0) return Go(Work.Load, pit, "cooking");
                 return FetchFirewood(colony, hut, storage);
             }
             var chest = m.SoonestToSpoil(storage, wanted.IsRaw);
@@ -472,7 +478,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             return false;
         }
 
-        if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0) return Go(Work.LoadMeal, pit, "cooking-meal");
+        if (pit.IsBurning || !pit.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0) return Go(Work.LoadMeal, pit, "cooking-meal");
         return FetchFirewood(colony, hut, storage);
     }
 
@@ -505,7 +511,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         if (oven.Tops.Any(m.OvenIsBaking))
         {
             if (oven.Fire.IsBurning || IsUnreachable(oven.Fire.Pos)) return null;
-            if (!oven.Fire.fuelSlot.Empty || m.PackCount(citizen, ColonyManager.IsFirewood) > 0)
+            if (!oven.Fire.fuelSlot.Empty || m.PackCount(citizen, fuel) > 0)
             {
                 work = Work.OvenFuel;
                 SetStatus("oven-lighting");
@@ -533,7 +539,7 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
             return null;
         }
         // Firewood comes along, so the cook can light the oven straight after loading it.
-        if (!oven.Fire.IsBurning && oven.Fire.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsFirewood) == 0) return FetchFirewood(colony, hut, storage);
+        if (!oven.Fire.IsBurning && oven.Fire.fuelSlot.Empty && m.PackCount(citizen, fuel) == 0) return FetchFirewood(colony, hut, storage);
         var free = tops.FirstOrDefault(t => plan.Kind.IsPie ? t.Inventory.All(s => s.Empty) : t.Inventory.Any(s => s.Empty));
         if (free == null) return null;
         work = Work.OvenLoad;
@@ -669,13 +675,13 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
     bool FetchFirewood(Colony colony, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
-        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsFirewood(s.Itemstack)));
+        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && fuel(s.Itemstack)));
         if (chest != null)
         {
             SetStatus("fetching-firewood");
-            return FetchSupplies(chest.Pos, ColonyManager.IsFirewood, System.Math.Max(m.Config.CookFirewood * 2, m.Config.CookMealFirewood));
+            return FetchSupplies(chest.Pos, fuel, System.Math.Max(m.Config.CookFirewood * 2, m.FuelPer(hut, m.Config.CookMealFirewood)));
         }
-        m.EnsureCookRequest(colony, hut, "game:firewood", m.Config.CookFirewood * 4);
+        m.EnsureCookRequest(colony, hut, m.FuelRequestCode(hut, "game:firewood"), m.FuelPer(hut, m.Config.CookFirewood) * 4);
         SetStatus("needs-firewood");
         return false;
     }

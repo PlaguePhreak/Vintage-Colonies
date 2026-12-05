@@ -290,6 +290,10 @@ public class Building
     /// firing in its storage and asks again when it drops below that. On by default. The hut's Requests tab.
     /// </summary>
     [ProtoMember(4910, IsRequired = true)] public bool KeepSpareFuel = true;
+    /// <summary>Fuel per cook (0.213.26): how many pieces of fuel this hut's worker puts on the fire in one go. 0 = the mod's own number.</summary>
+    [ProtoMember(4912)] public int FuelPerUse;
+    /// <summary>Fuel per cook (0.213.26): the one fuel this hut burns (firewood, peat, charcoal, coke, blackcoal, browncoal). Empty = the worker chooses.</summary>
+    [ProtoMember(4913)] public string FuelKind = "";
     /// <summary>Auto housing: false when this home's beds are given out by hand only.</summary>
     [ProtoMember(3702, IsRequired = true)] public bool TakesAutoResidents = true;
     /// <summary>A Composter's Hut: its compost heap, how much rot and dry grass is on it (ColonyManager.Composting.cs).</summary>

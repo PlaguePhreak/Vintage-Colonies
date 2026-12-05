@@ -325,8 +325,9 @@ public partial class ColonyManager
     /// <summary>Adds fuel hot enough for this if the fire pit has none, and lights it.</summary>
     public void FuelSmelterFire(Colony colony, CitizenRecord smelter, BlockEntityFirepit pit, int temperature)
     {
+        var workHut = WorkHutOf(colony, smelter);
         if ((pit.fuelSlot.Empty || !IsSmeltFuel(pit.fuelSlot.Itemstack, temperature))
-            && TakeFromPack(colony, smelter, s => IsSmeltFuel(s, temperature), Config.SmelterFuel) is { } fuel)
+            && TakeFromPack(colony, smelter, s => IsSmeltFuel(s, temperature) && FuelChoiceOk(workHut, s), FuelPer(workHut, Config.SmelterFuel)) is { } fuel)
         {
             if (!pit.fuelSlot.Empty) AddToPack(colony, smelter, pit.fuelSlot.Itemstack);
             pit.fuelSlot.Itemstack = fuel;

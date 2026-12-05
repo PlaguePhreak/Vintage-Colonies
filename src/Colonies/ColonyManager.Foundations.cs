@@ -63,6 +63,21 @@ public partial class ColonyManager
     /// </summary>
     void TickUpkeep(Colony colony)
     {
+        if (!Config.BuildersTidyFinishedBuildings)
+        {
+            // An upkeep order that was open when this was turned off is dropped.
+            foreach (var open in colony.Buildings.Where(b => b.Upkeep && !b.Repairing).ToList())
+            {
+                open.Upkeep = false;
+                open.TargetLevel = 0;
+                open.Cursor = 0;
+                open.BuilderCitizenId = 0;
+                BuildStatus.Remove(open.BuildingId);
+                CancelBuildRequests(colony, open);
+                MarkDirty(colony);
+            }
+            return;
+        }
         if (Config.BuildingUpkeepSeconds <= 0) return;
         long now = sapi.World.ElapsedMilliseconds;
         foreach (var building in colony.Buildings.Where(b => b.Level > 0 && !b.HasWorkOrder && !b.Removing && b.Type != BuildingTypes.MineshaftEntrance))
