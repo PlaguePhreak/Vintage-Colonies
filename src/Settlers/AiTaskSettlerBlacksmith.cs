@@ -19,7 +19,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
 {
-    enum Work { Heat, Fuel, TakeHot, Smith }
+    enum Work { Heat, Fuel, TakeHot, Smith, Repair }
 
     Work work;
     ColonyManager.SmithKind? kind;
@@ -36,9 +36,11 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
 
     /// <summary>It carries charcoal, and the ingots and handle for the piece it is making.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
-        ColonyManager.IsForgeFuel(stack) || kind?.IsIngot(stack) == true || kind?.IsHandle(stack) == true;
+        ColonyManager.IsForgeFuel(stack) || kind?.IsIngot(stack) == true || kind?.IsHandle(stack) == true
+        // Smithing Plus: broken tool pieces and the bits to mend them with (ColonyManager.ToolRepair.cs).
+        || manager!.IsBrokenToolPiece(stack) || manager.Config.RepairTools && stack.Collectible.Code.Path.StartsWith("metalbit-") && manager.PackItems(Citizen!).Any(manager.IsBrokenToolPiece);
 
-    protected override string WorkAnimation(ItemSlot? hand) => work == Work.Smith && HoldsTool ? base.WorkAnimation(hand) : "interactstatic";
+    protected override string WorkAnimation(ItemSlot? hand) => work is Work.Smith or Work.Repair && HoldsTool ? base.WorkAnimation(hand) : "interactstatic";
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
@@ -87,6 +89,8 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         }
         kind = null;
         strikes = 0;
+
+        if (PlanRepair(colony, citizen, hut, storage, anvil) is { } repairing) return repairing;
 
         var wanted = m.WantedSmithing(colony, hut, citizen, anvil.OwnMetalTier);
         if (wanted.Count == 0)
@@ -144,6 +148,48 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         return false;
     }
 
+    /// <summary>
+    /// Smithing Plus (ColonyManager.ToolRepair.cs): a broken tool piece it carries is repaired at the anvil once it
+    /// has the metal; else the metal, then broken pieces lying in the colony's chests, are fetched. Null when there
+    /// is nothing to repair.
+    /// </summary>
+    bool? PlanRepair(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, BlockEntityAnvil anvil)
+    {
+        var m = manager!;
+        if (!m.Config.RepairTools) return null;
+        var piece = m.PackItems(citizen).FirstOrDefault(m.IsBrokenToolPiece);
+        if (piece == null)
+        {
+            if (m.PackFull(citizen)) return null;
+            var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && m.IsBrokenToolPiece(s.Itemstack))) ?? m.BrokenPieceChest(colony, hut, IsUnreachable);
+            if (chest == null) return null;
+            SetStatus("smith-fetching-broken");
+            return FetchSupplies(chest.Pos, m.IsBrokenToolPiece, 4);
+        }
+        if (m.RepairMetal(colony, citizen, piece) is not { } metal)
+        {
+            SetStatus("smith-repair-needs-metal");
+            return null;
+        }
+        int have = m.PackCount(citizen, s => metal.Match(s));
+        if (have >= metal.Count)
+        {
+            repairStrikes = 0;
+            return Go(Work.Repair, anvil.Pos, "smith-repairing");
+        }
+        ItemMatch fits = s => metal.Match(s);
+        var metalChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && fits(s.Itemstack)))
+            ?? m.BrewSupplyChest(colony, hut, fits, IsUnreachable);
+        if (metalChest != null && !m.PackFull(citizen))
+        {
+            SetStatus("smith-fetching-repair-metal");
+            return FetchSupplies(metalChest.Pos, fits, metal.Count - have);
+        }
+        return null;
+    }
+
+    int repairStrikes;
+
     bool PlanFuel(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, BlockEntityForge forge)
     {
         if (forge.FuelLevel > 0 || manager!.PackCount(citizen, ColonyManager.IsForgeFuel) > 0) return Go(Work.Fuel, forge.Pos, "smith-lighting");
@@ -189,6 +235,13 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                 break;
             case Work.TakeHot:
                 if (ba.GetBlockEntity(target) is BlockEntityForge hotForge) m.TakeFromForge(colony, citizen, hotForge);
+                break;
+            case Work.Repair:
+                if (Hand is { } repairHand && HoldsTool) m.WearTool(entity, repairHand);
+                entity.World.PlaySoundAt(new AssetLocation("sounds/effect/anvilhit"), target.X + 0.5, target.Y + 0.5, target.Z + 0.5, null, true, 16);
+                if (++repairStrikes < System.Math.Max(1, m.Config.ToolRepairStrikes)) break;
+                repairStrikes = 0;
+                if (!m.FinishRepair(colony, hut, citizen)) MarkUnreachable(target);
                 break;
             case Work.Smith:
                 if (kind == null) break;

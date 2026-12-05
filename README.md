@@ -12,6 +12,17 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Smithing Plus support: the Blacksmith repairs tools (0.213.14)
+
+Not tested in game yet. Smithing Plus stays a separate mod; nothing of it is in Vintage Colonies.
+
+- With Smithing Plus, a metal tool that breaks leaves a broken piece. A settler whose tool breaks now picks that piece up, so it comes home instead of lying where it broke.
+- The Blacksmith fetches broken pieces from any storage and repairs them at the anvil with a hammer. A repair takes 4 metal bits of the same metal, or 1 ingot when there are too few bits (config ToolRepairBits).
+- The repaired tool goes into the Blacksmith's storage. It keeps Smithing Plus's count of breaks, so each repair lowers its top durability a little, as for a player.
+- The Blacksmith no longer lists "ingot" as a thing to make (Smithing Plus adds an ingot-into-ingot recipe).
+- The Smelter reads how much metal a mold takes from the mold itself, so Smithing Plus's "dynamic mold units" setting is safe.
+- Without Smithing Plus none of this changes anything.
+
 ## Smelter: no more endless hoes, ingots stay ingots (0.213.13)
 
 Not tested in game yet.

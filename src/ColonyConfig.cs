@@ -1572,6 +1572,12 @@ public class ColonyConfig
     public bool CookBrews = true;
     /// <summary>Juice and cider at the Cook's Hut (ColonyManager.Juice.cs, 0.213.11): whether the cook presses fruit at a fruit press, ripens the juice and pours a cup for unhappy settlers.</summary>
     public bool CookPresses = true;
+    /// <summary>Smithing Plus support (ColonyManager.ToolRepair.cs, 0.213.14): settlers pick up the broken piece a tool leaves and the Blacksmith repairs it.</summary>
+    public bool RepairTools = true;
+    /// <summary>Metal bits one tool repair takes (Smithing Plus: a broken head lacks a fifth of its metal); with too few bits, one ingot.</summary>
+    public int ToolRepairBits = 4;
+    /// <summary>Hammer strikes one tool repair takes.</summary>
+    public int ToolRepairStrikes = 6;
     /// <summary>Feed that herders and families put in troughs before any other (0.213.12, Aaron: mash before grain, so grain is kept for people).</summary>
     public string[] FeedFirst = { "*:pressedmash-*" };
     /// <summary>The cook only takes fruit for pressing while the colony has this many days of food (0 = always press).</summary>

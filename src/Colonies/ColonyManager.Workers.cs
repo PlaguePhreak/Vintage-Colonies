@@ -392,6 +392,8 @@ public partial class ColonyManager
             && FindCitizen(settler.ColonyId, settler.CitizenId) is { } owner)
         {
             LogEvent(colony, "event-tool-broke", owner.Name, toolName);
+            // Smithing Plus leaves a broken piece at the settler's feet: it goes home in the pack (ColonyManager.ToolRepair.cs).
+            PickUpBrokenPiece(colony, owner, worker);
         }
     }
 

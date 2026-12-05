@@ -74,6 +74,8 @@ public partial class ColonyManager
             {
                 var piece = recipe.Output?.ResolvedItemstack;
                 if (piece == null || recipe.Voxels == null) continue;
+                // Smithing Plus adds an "ingot into itself" recipe (its ingot.json): never a thing to make (0.213.14).
+                if (piece.Collectible.FirstCodePart() == "ingot") continue;
                 int voxels = recipe.Voxels.Cast<bool>().Count(v => v);
                 int ingots = (int)Math.Ceiling(voxels / (double)perIngot);
                 if (ingots <= 0 || ingots > Config.BlacksmithMaxIngots) continue;
@@ -332,7 +334,7 @@ public partial class ColonyManager
         var kinds = SmithKindsFor(colony, hut.Type);
         var recipeInputs = HasHutRecipes(hut.Type) ? HutRecipeInputs(colony, hut) : _ => false;
         bool armourer = hut.Type == BuildingTypes.Armourer;
-        return s => !IsIngot(s) && !IsBloom(s) && !IsForgeFuel(s) && !kinds.Any(k => k.IsHandle(s)) && !recipeInputs(s)
+        return s => !IsIngot(s) && !IsBloom(s) && !IsForgeFuel(s) && !IsBrokenToolPiece(s) && !(Config.RepairTools && s.Collectible.Code.Path.StartsWith("metalbit-")) && !kinds.Any(k => k.IsHandle(s)) && !recipeInputs(s)
             && !(armourer && (ArmourerMendLeft(s) > 1 - Config.ArmourerMendBelow || IsArmourPart(s)));
     }
 

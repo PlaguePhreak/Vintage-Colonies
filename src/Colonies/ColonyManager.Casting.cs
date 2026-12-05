@@ -25,7 +25,17 @@ public partial class ColonyManager
     public static string? MoldType(Block? b) => b is BlockToolMold ? b.Variant?["tooltype"] : null;
 
     /// <summary>Metal units a tool mold takes when full (the block's "requiredUnits", 100 for most heads).</summary>
-    static int MoldUnits(BlockEntityToolMold mold) => Math.Max(1, mold.Block?.Attributes?["requiredUnits"].AsInt(100) ?? 100);
+    static int MoldUnits(BlockEntityToolMold mold)
+    {
+        // The mold's own number first: Smithing Plus can change it per mold ("dynamic mold units", 0.213.14).
+        try
+        {
+            if (MoldUnitsField?.GetValue(mold) is int own && own > 0) return own;
+        }
+        catch (Exception) { }
+        return Math.Max(1, mold.Block?.Attributes?["requiredUnits"].AsInt(100) ?? 100);
+    }
+    static readonly System.Reflection.FieldInfo? MoldUnitsField = typeof(BlockEntityToolMold).GetField("requiredUnits", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
 
     readonly Dictionary<(string Colony, string Type), (long Ms, bool Wanted)> castWanted = new();
 
