@@ -365,6 +365,7 @@ public partial class ColonyManager : ModSystem
                 config.HutRecipeOutputs["craftsman"] = makesForge.Append("forge").ToArray();
             if (config.MayorMakers != null && config.MayorMakers.TryGetValue("craftsman", out var mayorForge) && !mayorForge.Contains("game:forge"))
                 config.MayorMakers["craftsman"] = mayorForge.Append("game:forge").ToArray();
+            if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.MayorBuildOrder209)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
             // V32MORE
         }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;

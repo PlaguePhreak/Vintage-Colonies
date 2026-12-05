@@ -2186,6 +2186,19 @@ public class ColonyConfig
     public int MayorSettlersPerFoodHut = 5;
     /// <summary>A second Builder's Hut once the colony has this many settlers.</summary>
     public int MayorSecondBuilderAt = 5;
+    /// <summary>Patch after test 5 (0.214.0): the Mayor moves a worker the colony can spare into an empty hut the colony waits on, once a game day. Never a settler whose job a player chose.</summary>
+    public bool MayorMovesWorkers = true;
+    /// <summary>0.214.0: the Mayor lays a new field by the farm when every field is in use and food is under MayorFieldFoodDays.</summary>
+    public bool MayorAddsFields = true;
+    public double MayorFieldFoodDays = 5;
+    /// <summary>0.214.0: a second Builder's Hut when this many builds are open and one has waited a game day for materials (0 = off).</summary>
+    public int MayorBuildsWaitingForBuilder = 4;
+    /// <summary>0.214.0: a second Forester's Hut when firewood has been short for a game day.</summary>
+    public bool MayorSecondForester = true;
+    /// <summary>0.214.0: the Miner's Hut as soon as a prospector has found a deposit, whatever the settler count.</summary>
+    public bool MayorMinerOnDeposit = true;
+    /// <summary>0.214.0 (Aaron 4 Dec 01:19): one home more than there are families, and grown children move into it.</summary>
+    public bool MayorSpareHome = true;
     /// <summary>How many huts of one type the Mayor builds to meet a need.</summary>
     public int MayorMaxPerType = 2;
     /// <summary>The Mayor keeps this many work orders going for each builder: one in work and one queued (0.201.0).</summary>
@@ -2346,13 +2359,23 @@ public class ColonyConfig
         "15:church", "15:graveyard", "15:school", "15:archive", "15:barracks", "15:bakery", "15:fisher", "15:quarry", "15:stonemason", "15:tailor", "15:explorer", "15:composter", "15:fletcher", "15:apiary"
     };
 
-    /// <summary>Since 0.209.0 (Aaron): Builder first, Charcoal Burner from 4 settlers, Smelter from 6.</summary>
-    public static string[] NewMayorBuildOrder() => new[]
+    /// <summary>The build order of 0.209.0 to 0.213.35, to tell a config nobody changed.</summary>
+    public static readonly string[] MayorBuildOrder209 =
     {
         "0:builder", "0:gatherer", "0:craftsman", "0:warehouse", "0:residence", "0:forester", "0:farmer", "0:cook", "0:potter", "0:courierstation",
         "4:charcoalburner",
         "6:hunter", "6:guardtower", "6:sawmill", "6:healer", "6:smelter",
         "10:prospector", "10:miner", "10:blacksmith", "10:market", "10:tavern", "10:chickencoop", "10:piggery", "10:shepherd", "10:butcher", "10:tannery",
+        "15:church", "15:graveyard", "15:school", "15:archive", "15:barracks", "15:bakery", "15:fisher", "15:quarry", "15:stonemason", "15:tailor", "15:explorer", "15:composter", "15:fletcher", "15:apiary"
+    };
+
+    /// <summary>Since 0.209.0 (Aaron): Builder first, Charcoal Burner from 4 settlers, Smelter from 6. Since 0.214.0 the Prospector comes with the Smelter (test 5 step-in).</summary>
+    public static string[] NewMayorBuildOrder() => new[]
+    {
+        "0:builder", "0:gatherer", "0:craftsman", "0:warehouse", "0:residence", "0:forester", "0:farmer", "0:cook", "0:potter", "0:courierstation",
+        "4:charcoalburner",
+        "6:hunter", "6:guardtower", "6:sawmill", "6:healer", "6:smelter", "6:prospector",
+        "10:miner", "10:blacksmith", "10:market", "10:tavern", "10:chickencoop", "10:piggery", "10:shepherd", "10:butcher", "10:tannery",
         "15:church", "15:graveyard", "15:school", "15:archive", "15:barracks", "15:bakery", "15:fisher", "15:quarry", "15:stonemason", "15:tailor", "15:explorer", "15:composter", "15:fletcher", "15:apiary"
     };
     /// <summary>

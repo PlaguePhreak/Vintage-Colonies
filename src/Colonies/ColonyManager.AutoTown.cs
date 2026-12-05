@@ -61,6 +61,29 @@ public partial class ColonyManager
         return given;
     }
 
+    /// <summary>
+    /// A grown child living in their parents' home moves into a Residence nobody lives in (0.214.0, Aaron 4 Dec 01:19:
+    /// "grown children move into the spare home by themselves, so a new family can start"). One a call. Returns 1 or 0.
+    /// </summary>
+    int GrownChildMovesOut(Colony colony, List<(Building B, BlockPos Min, BlockPos Max)> boxes, List<(Building B, BlockPos Min, BlockPos Max)> homes, Dictionary<BlockPos, int> beds)
+    {
+        if (!Config.MayorSpareHome) return 0;
+        bool Inside(BlockPos p, BlockPos min, BlockPos max) => p.X >= min.X && p.X <= max.X && p.Y >= min.Y && p.Y <= max.Y && p.Z >= min.Z && p.Z <= max.Z;
+        var lived = colony.Citizens.Where(c => c.Alive && !c.Visitor && c.HomeBedPos != null).Select(c => c.HomeBedPos!).ToList();
+        var empty = homes.FirstOrDefault(h => h.B.Type == BuildingTypes.Residence && !lived.Any(p => Inside(p, h.Min, h.Max)));
+        if (empty.B == null) return 0;
+        var parents = colony.Citizens.Where(c => c.Alive).ToDictionary(c => c.CitizenId);
+        var grown = colony.Citizens.FirstOrDefault(c => c.Alive && !c.Visitor && !c.IsChild && c.PartnerId == 0 && c.HomeBedPos != null
+            && c.ParentIds.Any(id => parents.TryGetValue(id, out var p) && p.HomeBedPos != null
+                && ResidenceAt(colony, p.HomeBedPos, boxes) is { } theirs && ResidenceAt(colony, c.HomeBedPos, boxes) == theirs));
+        if (grown == null) return 0;
+        var mine = beds.Where(kv => Inside(kv.Key, empty.Min, empty.Max)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        if (mine.Count == 0 || !Rehouse(colony, new List<CitizenRecord> { grown }, mine)) return 0;
+        LogEvent(colony, "event-grown-moves-out", grown.Name, BuildingName(empty.B));
+        AddThought(grown, "newhome", Config.NewHomeMood);
+        return 1;
+    }
+
     /// <summary>Moves settlers with no home into homes with room for their household. Returns how many moved.</summary>
     public int AutoHouse(Colony colony)
     {
@@ -97,6 +120,7 @@ public partial class ColonyManager
                 break;
             }
         }
+        moved += GrownChildMovesOut(colony, boxes, homes, beds);
         if (moved > 0) SaveColony(colony);
         return moved;
     }

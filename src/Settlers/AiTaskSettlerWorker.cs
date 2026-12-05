@@ -429,9 +429,16 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     bool HasSurplus(CitizenRecord citizen)
     {
         var items = manager!.PackItems(citizen);
-        return items.Any(s => !IsMyTool(s) && !Stock(s) && !Keeps(s) && !ColonyManager.IsLadderStack(s))
+        return LaddersOver(citizen) > 0 || items.Any(s => !IsMyTool(s) && !Stock(s) && !Keeps(s) && !ColonyManager.IsLadderStack(s))
             || items.Where(s => Stock(s) && !Keeps(s)).Sum(s => s.StackSize) > CarryReserve(citizen);
     }
+
+    /// <summary>
+    /// Ladders carried over ScaffoldCarry (0.214.0, after test 5: Tamsin kept the cave explorer's 64 ladders after she
+    /// became the Charcoal Burner). The Explorer keeps its own load.
+    /// </summary>
+    int LaddersOver(CitizenRecord citizen) => Job == Jobs.Explorer ? 0
+        : System.Math.Max(0, manager!.PackCount(citizen, ColonyManager.IsLadderStack) - System.Math.Max(0, manager.Config.ScaffoldCarry));
 
     public override void StartExecute()
     {
@@ -624,6 +631,16 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     {
         var storage = manager!.HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
         manager.UnloadPack(colony, citizen, storage, s => !IsMyTool(s) && !Stock(s) && !Keeps(s) && !ColonyManager.IsLadderStack(s));
+        if (LaddersOver(citizen) is > 0 and var over && manager.TakeFromPack(colony, citizen, ColonyManager.IsLadderStack, over) is { } ladders)
+        {
+            foreach (var chest in storage)
+            {
+                if (ladders.StackSize <= 0) break;
+                manager.PutItems(chest, ladders);
+            }
+            if (ladders.StackSize > 0) manager.AddToPack(colony, citizen, ladders);
+            else manager.Diary(citizen, "put away the ladders it no longer needs");
+        }
 
         // Stock the job keeps for the piece it is making (a meal's ingredients) is not surplus (0.209.13).
         ItemMatch spare = s => Stock(s) && !Keeps(s);

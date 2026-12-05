@@ -1140,6 +1140,10 @@ public class Colony
     /// planning but is free to be hired into a hut. The citizen id, or 0.
     /// </summary>
     [ProtoMember(4812)] public int WorkingMayorId;
+    /// <summary>The game day the Mayor last moved a worker into a hut that held the colony up (0.214.0).</summary>
+    [ProtoMember(4813)] public int MayorLastMoveDay;
+    /// <summary>The game day the Mayor last laid (or looked to lay) a new field (0.214.0).</summary>
+    [ProtoMember(4814)] public int MayorLastFieldDay;
     /// <summary>Hut types skipped with Skip this one, until the next day (type|day).</summary>
     [ProtoMember(4808)] public List<string> MayorSkipToday = new();
     /// <summary>Why the Mayor did nothing at the last look (a lang key and its args), shown on the Mayor tab.</summary>

@@ -180,6 +180,9 @@ public partial class ColonyManager
         EnsureBuilderJob(colony, mayor);
         SetMayorIdle(colony, "");
         if (colony.MayorMode == MayorModes.Off) return;
+        // Patch after test 5 (0.214.0): staff a hut the colony waits on, lay a field when the farm is full.
+        MayorMovesWorker(colony, mayor);
+        MayorAddsField(colony, mayor);
         MayorThinks(colony, mayor);
         LogMayorLook(colony, mayor);
     }
@@ -624,6 +627,12 @@ public partial class ColonyManager
         if (settlers >= Config.MayorSecondBuilderAt && CountOf(colony, BuildingTypes.Builder) < 2 && !Skipped(colony, BuildingTypes.Builder)
             && NewBuilding(colony, BuildingTypes.Builder, "mayor-why-builder", new[] { settlers.ToString() }) is { } builder) return builder;
 
+        // More Builder's and Forester's Huts, the Miner once ore is found (0.214.0, step-ins of test 5).
+        if (room && GrowthStep(colony, mayor, room, ref why) is { } growth) return growth;
+
+        // A spare home (0.214.0, Aaron 4 Dec 01:19): once every family has a home and the start huts are built.
+        if (room && SpareHomeStep(colony) is { } spare) return spare;
+
         // Another Warehouse when the storage is nearly full (0.209.4, Aaron).
         // At most one every two days, so a Warehouse that got no chests yet is not followed by a row of them.
         double hoursNow = sapi.World.Calendar.TotalHours;
@@ -824,6 +833,22 @@ public partial class ColonyManager
         var plan = NewBuilding(colony, BuildingTypes.Residence, "mayor-why-homes", new[] { needed.ToString() });
         if (plan == null) why ??= "mayor-idle-nospot|@building-" + BuildingTypes.Residence;
         return plan;
+    }
+
+    /// <summary>
+    /// One home more than there are families (0.214.0, Aaron's answers of 4 Dec 01:19): only once every family has a
+    /// home and the start huts are built, one at a time. A grown child moves into it by itself (AutoHouse).
+    /// </summary>
+    MayorPlan? SpareHomeStep(Colony colony)
+    {
+        if (!Config.MayorSpareHome || HomesNeeded(colony) > 0 || UnfinishedStartHut(colony) != null) return null;
+        if (Skipped(colony, BuildingTypes.Residence) || !CanMayorBuild(colony, BuildingTypes.Residence)) return null;
+        var homes = colony.Buildings.Where(b => b.Type == BuildingTypes.Residence && !b.Removing).ToList();
+        if (homes.Any(b => b.Level == 0 || b.HasWorkOrder)) return null;
+        if (homes.Count > Families(colony)) return null;
+        if (colony.Citizens.Any(c => c.Alive && !c.Visitor && !c.IsChild && c.HomeBedPos == null)) return null;
+        MayorNote(colony, "Homes: every family has a home, so a spare one is planned for newcomers and grown children.");
+        return NewBuilding(colony, BuildingTypes.Residence, "mayor-why-spare-home", Array.Empty<string>());
     }
 
     /// <summary>
