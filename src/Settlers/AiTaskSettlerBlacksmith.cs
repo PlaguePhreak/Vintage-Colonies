@@ -23,6 +23,8 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
 
     Work work;
     ColonyManager.SmithKind? kind;
+    /// <summary>The piece it is still gathering ingots or a handle for (0.213.15): those stay in the pack, else they went straight back into the hut.</summary>
+    ColonyManager.SmithKind? pending;
     int strikes;
 
     public AiTaskSettlerBlacksmith(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
@@ -37,6 +39,8 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     /// <summary>It carries charcoal, and the ingots and handle for the piece it is making.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
         ColonyManager.IsForgeFuel(stack) || kind?.IsIngot(stack) == true || kind?.IsHandle(stack) == true
+        || pending?.IsIngot(stack) == true || pending?.IsHandle(stack) == true
+        || manager!.Config.RepairTools && ColonyManager.IsIngot(stack) && manager.PackItems(Citizen!).Any(manager.IsBrokenToolPiece)
         // Smithing Plus: broken tool pieces and the bits to mend them with (ColonyManager.ToolRepair.cs).
         || manager!.IsBrokenToolPiece(stack) || manager.Config.RepairTools && stack.Collectible.Code.Path.StartsWith("metalbit-") && manager.PackItems(Citizen!).Any(manager.IsBrokenToolPiece);
 
@@ -88,6 +92,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             return FetchFuel(colony, hut, storage);
         }
         kind = null;
+        pending = null;
         strikes = 0;
 
         if (PlanRepair(colony, citizen, hut, storage, anvil) is { } repairing) return repairing;
@@ -114,6 +119,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
                 var handleChest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && want.IsHandle(s.Itemstack)));
                 if (handleChest != null && !m.PackFull(citizen))
                 {
+                    pending = want;
                     SetStatus("smith-fetching-handle");
                     return FetchSupplies(handleChest.Pos, want.IsHandle, 4);
                 }
@@ -133,6 +139,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && want.IsIngot(s.Itemstack)));
             if (chest != null && !m.PackFull(citizen))
             {
+                pending = want;
                 SetStatus("smith-fetching-ingots");
                 return FetchSupplies(chest.Pos, want.IsIngot, want.Ingots - have);
             }
@@ -140,6 +147,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             if (want.FromBloom || m.CodeInWarehouse(colony, want.IsIngot) != null)
             {
                 m.EnsureCraftRequest(colony, hut, want.Ingot.ToString(), want.Ingots - have);
+                pending = want;
                 SetStatus("smith-waiting-ingots");
                 return false;
             }

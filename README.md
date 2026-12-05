@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Blacksmith no longer puts its ingots back (0.213.15)
+
+Not tested in game yet.
+
+- The Blacksmith took ingots out of the hut and put them straight back, over and over. It now keeps the ingots and the handle for the piece it is about to make, and an ingot for a tool repair.
+
 ## Smithing Plus support: the Blacksmith repairs tools (0.213.14)
 
 Not tested in game yet. Smithing Plus stays a separate mod; nothing of it is in Vintage Colonies.
