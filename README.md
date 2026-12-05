@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Blacksmith's Hut in the Default Test1 pack (0.213.20)
+
+- Aaron's Blacksmith's Hut level 1 (10 x 12 x 14, with a forge, a copper anvil, a barrel, 2 storage vessels and a tool rack) is in the Default Test1 pack, as exported.
+
 ## Blacksmith finishes heads and blades that had no handle (0.213.19)
 
 Not tested in game yet. Found in a read-through of the code, not in game.
