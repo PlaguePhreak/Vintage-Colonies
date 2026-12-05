@@ -901,6 +901,20 @@ public class ColonyConfig
     public bool FleeWhenAttacked = true;
     /// <summary>A hurt settler keeps running (or hiding) this many seconds after the last blow, unless the attacker dies first.</summary>
     public float FleeSeconds = 30f;
+    /// <summary>
+    /// Fresh start (0.214.0, Aaron 3 Dec): a settler that runs from an attacker keeps running and hiding with no time
+    /// limit while the attacker is near, and only stops once it is dead or gone. It then stays home to recover when
+    /// under RecoverBelowHealth (now half), keeps away from the attack spot for the rest of the day, and works near home first.
+    /// Off = the old 30 second flee.
+    /// </summary>
+    public bool FreshStart = true;
+    /// <summary>After a fresh start (fled, recovered, ate, slept, recalled) a worker looks for work this close to home first, for this many game hours.</summary>
+    public int FreshStartNearBlocks = 40;
+    public double FreshStartNearHours = 1;
+    /// <summary>Armed settlers fight back even with a guard near, side by side with it (Aaron: "fight back together").</summary>
+    public bool FightBackWithGuards = true;
+    /// <summary>A Hunter only runs below this share of its health (Aaron, 3 Dec: under half).</summary>
+    public float HunterFleeBelowHealth = 0.5f;
     /// <summary>A hurt settler runs to a guard within this many blocks, if that is better than going home; a guard this close also answers the alarm outside the colony.</summary>
     public float FleeGuardRadius = 48f;
     /// <summary>Once safe, a settler stops running when its attacker is further away than this.</summary>
@@ -1345,7 +1359,7 @@ public class ColonyConfig
     /// <summary>Hurt settlers (not guards) go home to their bed to recover.</summary>
     public bool RecoverAtHome = true;
     /// <summary>A settler goes home to recover below this share of its health, and gets up again at RecoverUntilHealth.</summary>
-    public float RecoverBelowHealth = 0.4f;
+    public float RecoverBelowHealth = 0.5f;
     public float RecoverUntilHealth = 0.9f;
     /// <summary>Health a settler resting in bed gets back each in-game hour, on top of what it heals anyway.</summary>
     public float RestHealPerHour = 2f;

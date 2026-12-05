@@ -366,6 +366,8 @@ public partial class ColonyManager : ModSystem
             if (config.MayorMakers != null && config.MayorMakers.TryGetValue("craftsman", out var mayorForge) && !mayorForge.Contains("game:forge"))
                 config.MayorMakers["craftsman"] = mayorForge.Append("game:forge").ToArray();
             if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.MayorBuildOrder209)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
+            // Fresh start (Aaron, 3 Dec): a hurt settler goes home to recover at half its health (was 0.4).
+            if (Math.Abs(config.RecoverBelowHealth - 0.4f) < 0.001f) config.RecoverBelowHealth = 0.5f;
             // V32MORE
         }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;

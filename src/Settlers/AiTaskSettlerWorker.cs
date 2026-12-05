@@ -195,6 +195,26 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             }
         }
 
+        // Fresh start (0.214.0, Aaron: "when they return home, they try to do work closer to home before going out
+        // far"): first a pass where far targets count as out of reach, then the full range.
+        if (manager.FreshNearHome(citizen))
+        {
+            bool found;
+            manager.NearHomePass(citizen);
+            try { found = PlanJob(colony, citizen, hut, storage); }
+            finally { manager.NearHomePass(null); }
+            if (found) return true;
+            manager.EndFreshNearHome(citizen);
+        }
+        if (PlanJob(colony, citizen, hut, storage)) return true;
+
+        // Nothing left to do: bring the harvest home and wait for things to grow.
+        if (CanDeposit && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
+        return Wait();
+    }
+
+    bool PlanJob(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
+    {
         if (WorkBeforeRecipes(colony, hut))
         {
             if (PlanWork(colony, citizen, hut, storage)) return true;
@@ -205,10 +225,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             if (PlanRecipe(colony, citizen, hut, storage)) return true;
             if (PlanWork(colony, citizen, hut, storage)) return true;
         }
-
-        // Nothing left to do: bring the harvest home and wait for things to grow.
-        if (CanDeposit && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
-        return Wait();
+        return false;
     }
 
     /// <summary>

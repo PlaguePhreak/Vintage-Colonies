@@ -238,6 +238,7 @@ public partial class ColonyManager
     {
         var goal = new Vec3d(pos.X + 0.5, pos.Y, pos.Z + 0.5);
         if (IsOffLimits(colony, citizen, goal) || GaveUpOn(citizen, goal, out _)) return true;
+        if (OutsideNearHomePass(colony, citizen, goal)) return true;
         if (FailedGoalAt(citizen.CitizenId, goal, false) is { } f && f.RestUntilHours > sapi.World.Calendar.TotalHours) return true;
         if (IsOwnPlace(colony, citizen, goal)) return false;
         // A place another settler gave up (0.212.0, fix 4).

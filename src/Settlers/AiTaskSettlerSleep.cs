@@ -104,6 +104,7 @@ public class AiTaskSettlerSleep : SettlerTaskBase
             // Step off the bed so the settler does not start the day standing on it.
             SettlerJump.To(entity, bedPos.X + 0.5, bedPos.Y + 1, bedPos.Z + 0.5);
         }
+        if (lyingDown && Citizen is { } woke) manager?.MarkFreshStart(woke, "woke up");
         lyingDown = false;
         base.FinishExecute(cancelled);
     }

@@ -181,6 +181,7 @@ public class AiTaskSettlerEat : SettlerTaskBase
     public override void FinishExecute(bool cancelled)
     {
         StopAnimation("eat");
+        if (eating && Citizen is { } fed) manager?.MarkFreshStart(fed, "ate");
         PutDownFood(entity);
         if (sitting) SettlerSeats.StandUp(entity);
         sitting = false;

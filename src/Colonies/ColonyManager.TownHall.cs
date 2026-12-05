@@ -42,9 +42,14 @@ public partial class ColonyManager
         // The walk it was on is dropped first (0.207.0): a recalled settler kept its old far-away goal and set
         // straight off back to it (Aaron, test 4). The rescue of lost settlers already does this.
         entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.StopTasks();
+        var from = entity.Pos.AsBlockPos;
         FarJump(entity, spot);
         // A fresh start: nothing is off limits or given up any more (0.200.0).
         ForgetWalkTrouble(citizen.CitizenId);
+        MarkFreshStart(citizen, "recalled to the Town Hall");
+        // Log and diary line (0.214.0, test 5 report lines): who was called back, from where.
+        Mod.Logger.Notification("[createacolony] [recall] {0} called back to the Town Hall from {1}", citizen.Name, from.ToLocalPosition(sapi));
+        Diary(citizen, "called back to the Town Hall from " + from.ToLocalPosition(sapi));
         return null;
     }
 
