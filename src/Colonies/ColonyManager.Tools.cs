@@ -135,10 +135,18 @@ public partial class ColonyManager
     {
         var townHall = GetBuilding(colony, colony.TownHallPos);
         var chests = (townHall == null ? Enumerable.Empty<BlockEntityContainer>() : HutStorage(colony, townHall)).Concat(WarehouseContainers(colony));
-        // With no Courier (0.207.0, bug 163): a tool lying in any other hut's storage is fetched too.
-        if (anyHutBut != null && !HasCourier(colony))
-            chests = chests.Concat(colony.Buildings.Where(b => b != anyHutBut && b.Type != BuildingTypes.TownHall && IsWorkerHut(b.Type)).SelectMany(b => HutStorage(colony, b)));
-        return chests.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && isTool(s.Itemstack)));
+        var found = chests.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && isTool(s.Itemstack)));
+        if (found != null || anyHutBut == null) return found;
+        // A tool lying in any other hut's storage is fetched too: with no Courier (0.207.0, bug 163), and since
+        // 0.213.13 with one as well (test 5 day 77: a copper pickaxe, 2 axes and 3 hoes lay in the Smelter's Hut for a
+        // day while a Prospector stood idle for a pickaxe). Never the Smelter's own hammer.
+        foreach (var b in colony.Buildings.Where(b => b != anyHutBut && !b.Removing && b.Type != BuildingTypes.TownHall && IsWorkerHut(b.Type)))
+        {
+            bool smelter = b.Type == BuildingTypes.Smelter;
+            var chest = HutStorage(colony, b).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && isTool(s.Itemstack) && !(smelter && IsCrushHammer(s.Itemstack))));
+            if (chest != null) return chest;
+        }
+        return null;
     }
 
     /// <summary>True when a living settler works as a Courier.</summary>

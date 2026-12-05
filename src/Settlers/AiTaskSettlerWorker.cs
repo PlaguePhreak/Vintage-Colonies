@@ -167,7 +167,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         {
             var toolChest = storage.FirstOrDefault(c => c.Inventory.Any(s => IsToolStack(s.Itemstack)))
                 // Not in the hut: one in the Town Hall's storage or the warehouse is fetched by the worker (0.201.0).
-                ?? manager.SpareToolChest(colony, s => IsToolStack(s));
+                ?? manager.SpareToolChest(colony, s => IsToolStack(s), hut);
             toolFetchMatch = null;
             if (toolChest != null) return Go(Step.FetchTool, toolChest.Pos);
             if (CanDeposit && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);

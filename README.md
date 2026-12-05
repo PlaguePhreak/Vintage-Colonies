@@ -18,6 +18,7 @@ Not tested in game yet.
 
 - The Smelter cast copper hoes without end and the Farmer never took one. The game gives hoes and shovels no tool tier, so the mod could not tell a copper hoe from a flint one. It now tells metal tools by what they are made of.
 - The Smelter chopped her own copper ingots back into copper bits. She now only breaks ore chunks.
+- A worker with no tool now also looks in every other hut's storage for one and goes to get it, with or without a Courier. Before, new copper tools lay in the Smelter's Hut until a Courier moved them.
 - Mold racks in the Smelter's Hut are used: tool molds she does not need now stand on the racks (5 each), and she takes one off again when its tool is wanted. Ingot molds stay in the storage. The report lists each rack.
 
 ## Mash for the animals and a home with a garden (0.213.12)
