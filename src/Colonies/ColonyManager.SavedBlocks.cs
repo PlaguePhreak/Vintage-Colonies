@@ -96,7 +96,7 @@ public partial class ColonyManager
             if (find(code) is not { IsMissing: false } wanted || wanted.Variant == null) continue;
             foreach (var stack in paid)
             {
-                foreach (string v in SwappableVariants)
+                foreach (string v in Swappable(wanted))
                 {
                     string? has = VariantOf(wanted, v);
                     string? brought = VariantOf(stack.Collectible, v);

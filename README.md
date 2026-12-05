@@ -12,6 +12,14 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Roof shingles in any colour (0.213.25)
+
+Not tested in game yet.
+
+- A build that asks for burned clay shingles takes any colour, like wood, stone and storage vessels. The Potter makes them when a build asks: red from red clay, black from blue clay, fire-coloured from fire clay (orange, tan, brown, cream and gray need a beehive kiln, which the colony does not have).
+- The roof is built in the colour the builder brought.
+- Needs "any wood or stone" on for the colony (on by default).
+
 ## The Blacksmith gets the hammer cast for it (0.213.24)
 
 Not tested in game yet.

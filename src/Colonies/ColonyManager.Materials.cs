@@ -28,7 +28,12 @@ public partial class ColonyManager
     /// (0.209.16, Aaron: designs with blue vessels waited for ever in a world with only red clay).
     /// </summary>
     static string[] Swappable(CollectibleObject c) =>
-        c.Code?.Domain == "game" && c.Code.Path.StartsWith("storagevessel-") ? SwappableWithColor : SwappableVariants;
+        c.Code?.Domain == "game" && c.Code.Path.StartsWith("storagevessel-") ? SwappableWithColor
+        // Burned roof shingles in any colour (0.213.25, Aaron: use whatever is on hand). A pit kiln only makes red,
+        // black and fire-clay ones; orange, tan, brown, cream and gray need a beehive kiln (game shingle.json).
+        : c.Code?.Domain == "game" && c.Code.Path.StartsWith("shingle-burned-") ? SwappableShingle
+        : SwappableVariants;
+    static readonly string[] SwappableShingle = { "type" };
     /// <summary>A fire pit's stage once it is finished (cold, lit or burnt out); 1 to 4 are under construction.</summary>
     const int FirepitReady = 5;
     const int FirepitFirewood = 4;
