@@ -146,6 +146,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Smithing Plus support: settlers bring broken tools home and the Blacksmith repairs them (0.213.14, 5 Dec 2026, not tested yet)
 - Blacksmith keeps the ingots it fetched instead of putting them back (0.213.15, 5 Dec 2026, not tested yet)
 - Once a Blacksmith works, it smiths the colony's tools and the Smelter only pours ingots (0.213.16, 5 Dec 2026, not tested yet)
+- Tool repairs at the anvil now finish (0.213.17, 5 Dec 2026, not tested yet)
 - The game's shelves in a Cook's Hut hold filled crocks and bowl meals (0.213.9, 5 Dec 2026, not tested yet)
 - Fix: filling in a mine on a hillside no longer fills the open air beside it (0.213.8, 4 Dec 2026, not tested yet)
 - Fix: workers take a tool from the tool bar into the hand again (0.213.7, 4 Dec 2026, not tested yet)

@@ -183,7 +183,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
         int have = m.PackCount(citizen, s => metal.Match(s));
         if (have >= metal.Count)
         {
-            repairStrikes = 0;
+            // The strikes are counted across plans (0.213.17): setting them back here meant a repair never ended.
             return Go(Work.Repair, anvil.Pos, "smith-repairing");
         }
         ItemMatch fits = s => metal.Match(s);

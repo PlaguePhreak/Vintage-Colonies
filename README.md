@@ -12,6 +12,12 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Tool repairs now finish (0.213.17)
+
+Not tested in game yet.
+
+- The Blacksmith hammered a broken tool forever: the count of hammer strikes started again before every strike. It now counts on, and the repair ends after 6 strikes (config ToolRepairStrikes).
+
 ## The Blacksmith takes over tool making (0.213.16)
 
 Not tested in game yet.
