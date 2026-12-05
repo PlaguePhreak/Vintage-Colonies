@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 29;
+    public const int CurrentConfigVersion = 30;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -973,6 +973,8 @@ public class ColonyConfig
     public bool TakeSpareFuelBack = true;
     /// <summary>The piece a Blacksmith hammers lies on the anvil and changes shape with each strike (0.213.27). For show only.</summary>
     public bool ShowSmithingOnAnvil = true;
+    /// <summary>A Blacksmith and a Smelter do no hot metal work without tongs, and wear them out (0.213.28, Aaron). The Craftsman makes wooden ones.</summary>
+    public bool SmithsNeedTongs = true;
     /// <summary>How far from the Cook's Hut, in blocks, the cook looks for a fire pit.</summary>
     public int CookFirepitRadius = 8;
     /// <summary>Raw food that needs more heat than this to cook is left to players (a fire pit with firewood reaches about 700).</summary>
@@ -1235,7 +1237,7 @@ public class ColonyConfig
     {
         ["forester"] = new[] { "firewood", "stick", "debarkedlog", "torch" },
         // Reed baskets, reed chests, crude doors and torches (0.202.0): builds ask for them and no other hut made them.
-        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder-stick*", "cobblestone", "bow-crude*", "pan",
+        ["craftsman"] = new[] { "basket", "stationarybasket", "baskettrap", "door-crude*", "torch", "wattle", "hut", "ladder-stick*", "cobblestone", "bow-crude*", "pan", "tongs",
             // 0.210.4 (Aaron, winter): grass clothes, so everyone has something on before there is a Tanner or Tailor.
             "clothes-upperbody-grass*", "clothes-lowerbody-grass*", "clothes-foot-strawsandals*", "clothes-head-straw-hat*" },
         // Mudbrick and daub for the builds (0.205.0, Aaron): the Potter makes them from clay, dry grass and soil (daub also takes sand).
@@ -2364,7 +2366,7 @@ public class ColonyConfig
         ["potter"] = new[] { "game:bowl-*", "game:crock-*", "game:storagevessel-*", "game:claypot-*", "game:crucible-*", "game:toolmold-*", "game:ingotmold-*", "game:mudbrick-*", "game:daubraw-*", "game:shingle-burned-*" },
         ["stonemason"] = new[] { "game:cobblestone-*", "game:cobblestonestairs-*", "game:cobblestoneslab-*", "game:stonepath-*", "game:forge" },
         ["charcoalburner"] = new[] { "game:charcoal" },
-        ["craftsman"] = new[] { "game:*head-flint", "game:*head-granite", "game:*-flint", "game:knife-*", "game:axe-*", "game:shovel-*", "game:hoe-*", "game:wattle-*", "game:basket*", "game:stationarybasket*", "game:door-crude*", "game:ladder-*", "game:packeddirt", "game:cobblestone-*" },
+        ["craftsman"] = new[] { "game:*head-flint", "game:*head-granite", "game:*-flint", "game:knife-*", "game:axe-*", "game:shovel-*", "game:hoe-*", "game:wattle-*", "game:basket*", "game:stationarybasket*", "game:door-crude*", "game:ladder-*", "game:packeddirt", "game:cobblestone-*", "game:tongs" },
         ["farmer"] = new[] { "game:grain-*", "game:vegetable-*", "game:seeds-*", "game:flaxfibers", "game:flaxtwine" },
         ["hunter"] = new[] { "game:redmeat-raw", "game:bushmeat-raw", "game:poultry-raw", "game:hide-*", "game:fat" },
         ["cook"] = new[] { "game:bread-*", "game:redmeat-cooked", "game:bushmeat-cooked", "game:poultry-cooked" },

@@ -157,6 +157,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Builds take burned roof shingles in any colour; the Potter makes them on request (0.213.25, 5 Dec 2026, not tested yet)
 - Fuel per cook setting on fuel huts, Cook presses while pots cook, rendered fat taken from the dirty pot, builders leave finished buildings alone (0.213.26, 5 Dec 2026, not tested yet)
 - The Blacksmith's work shows on the anvil and changes shape with each strike (0.213.27, 5 Dec 2026, not tested yet)
+- Blacksmith and Smelter need tongs for hot metal; the Craftsman makes wooden ones (0.213.28, 5 Dec 2026, not tested yet)
 - The game's shelves in a Cook's Hut hold filled crocks and bowl meals (0.213.9, 5 Dec 2026, not tested yet)
 - Fix: filling in a mine on a hillside no longer fills the open air beside it (0.213.8, 4 Dec 2026, not tested yet)
 - Fix: workers take a tool from the tool bar into the hand again (0.213.7, 4 Dec 2026, not tested yet)

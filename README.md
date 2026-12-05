@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Tongs for the Blacksmith and the Smelter (0.213.28)
+
+Not tested in game yet.
+
+- A Blacksmith and a Smelter do no hot metal work without tongs: no forge work, no loading or pouring a crucible. Their status says "needs tongs". Cold jobs go on (breaking ore, taking cooled ingots out of molds, fitting heads on sticks).
+- They fetch tongs from their hut, the Warehouse or another hut. When there are none they ask for a pair, and the Craftsman makes wooden tongs (the game's recipe: 6 sticks and 1 rope, 35 uses).
+- The tongs show in the off hand. One use wears off each time hot ingots come out of the forge or a crucible is poured. A worn-out pair is gone and a new one is asked for.
+- Metal tongs count as tongs too, but nobody is told to make them yet.
+- Config `SmithsNeedTongs` turns it off. Config version 30.
+
 ## The Blacksmith's work shows on the anvil (0.213.27)
 
 Not tested in game yet.

@@ -40,7 +40,7 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
 
     /// <summary>It carries charcoal, and the ingots and handle for the piece it is making.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
-        ColonyManager.IsForgeFuel(stack) || kind?.IsIngot(stack) == true || kind?.IsHandle(stack) == true
+        ColonyManager.IsForgeFuel(stack) || ColonyManager.IsTongs(stack) || kind?.IsIngot(stack) == true || kind?.IsHandle(stack) == true
         || pending?.IsIngot(stack) == true || pending?.IsHandle(stack) == true
         || manager!.Config.RepairTools && ColonyManager.IsIngot(stack) && manager.PackItems(Citizen!).Any(manager.IsBrokenToolPiece)
         // Smithing Plus: broken tool pieces and the bits to mend them with (ColonyManager.ToolRepair.cs).
@@ -51,6 +51,23 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
     /// <summary>Forge fuel this hut may burn (Fuel per cook, 0.213.26).</summary>
     bool ForgeFuel(ItemStack s) => ColonyManager.IsForgeFuel(s) && manager!.FuelChoiceOk(fuelHut, s);
     Building? fuelHut;
+
+    /// <summary>Tongs first (0.213.28): null when the settler has a pair, else the plan to get one or to wait for it.</summary>
+    bool? PlanTongs(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
+    {
+        var m = manager!;
+        if (m.HasTongs(citizen)) return null;
+        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsTongs(s.Itemstack)))
+            ?? m.SpareToolChest(colony, s => ColonyManager.IsTongs(s), hut);
+        if (chest != null && !m.PackFull(citizen) && !IsUnreachable(chest.Pos))
+        {
+            SetStatus("fetching-tongs");
+            return FetchSupplies(chest.Pos, s => ColonyManager.IsTongs(s), 1);
+        }
+        m.EnsureCraftRequest(colony, hut, "game:tongs", 1);
+        SetStatus("needs-tongs");
+        return false;
+    }
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
@@ -71,6 +88,9 @@ public class AiTaskSettlerBlacksmith : AiTaskSettlerWorker
             SetStatus("smith-no-anvil");
             return false;
         }
+
+        // No hot metal work without tongs (0.213.28, Aaron).
+        if (PlanTongs(colony, citizen, hut, storage) is { } tongs) return tongs;
 
         // Ingots in the forge: take them out once hot, else keep the fire going.
         if (forge.WorkItemStack is { } heating)

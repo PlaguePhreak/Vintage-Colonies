@@ -301,6 +301,7 @@ public partial class ColonyManager
     {
         var stack = forge.WorkItemSlot.Itemstack;
         if (stack == null) return;
+        WearTongs(colony, smith);
         forge.WorkItemSlot.Itemstack = null;
         forge.WorkItemSlot.MarkDirty();
         AddToPack(colony, smith, stack);

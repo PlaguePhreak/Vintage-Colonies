@@ -345,6 +345,15 @@ public partial class ColonyManager : ModSystem
             config.SmelterCasts = casts.ToArray();
             // V28MORE
         }
+        if (config.ConfigVersion < 30)
+        {
+            // 0.213.28: the Craftsman makes wooden tongs for the Blacksmith and the Smelter.
+            if (config.HutRecipeOutputs != null && config.HutRecipeOutputs.TryGetValue("craftsman", out var makesTongs) && !makesTongs.Contains("tongs"))
+                config.HutRecipeOutputs["craftsman"] = makesTongs.Append("tongs").ToArray();
+            if (config.MayorMakers != null && config.MayorMakers.TryGetValue("craftsman", out var mayorTongs) && !mayorTongs.Contains("game:tongs"))
+                config.MayorMakers["craftsman"] = mayorTongs.Append("game:tongs").ToArray();
+            // V30MORE
+        }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;
     }
 

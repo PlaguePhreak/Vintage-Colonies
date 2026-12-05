@@ -4434,6 +4434,8 @@
 	"workstatus-smith-needs-ingots": "needs ingots for what it keeps (put some in the hut storage or the warehouse)",
 	"workstatus-smith-lighting": "lighting the forge",
 	"workstatus-smith-fetching-fuel": "fetching charcoal",
+	"workstatus-needs-tongs": "needs tongs for hot metal (the Craftsman makes them from 6 sticks and a rope)",
+	"workstatus-fetching-tongs": "fetching tongs",
 	"workstatus-smith-needs-fuel": "needs charcoal or coal for the forge (put some in the hut storage or the warehouse)",
 	"activity-blacksmith-heat": "Heating ingots in the forge",
 	"activity-blacksmith-fuel": "Lighting the forge",

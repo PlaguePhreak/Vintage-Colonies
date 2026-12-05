@@ -209,6 +209,8 @@ public partial class ColonyManager
 
         // The offhand item shows in the left hand, or a torch in the dark; a shield raised in a fight shows even then.
         var offhand = ToolBarItems(citizen)[OffhandSlot];
+        // Tongs a Blacksmith or Smelter carries show in the off hand (0.213.28).
+        if (offhand == null && Config.SmithsNeedTongs) offhand = CarriedItems(citizen).FirstOrDefault(s => IsTongs(s));
         var left = offhand != null && IsShield(offhand) && ShieldIsUp(settler) ? offhand
             : (Config.CarryTorches ? TorchToHold(citizen, settler) : null) ?? offhand;
         if (left?.Block is BlockLantern && !left.Attributes.HasAttribute("material")) left = WithLanternParts(left.Clone());

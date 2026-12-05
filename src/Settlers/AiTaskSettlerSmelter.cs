@@ -40,11 +40,28 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
 
     /// <summary>It carries fuel, crucibles and molds; ingots and blooms go to the hut.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
-        ColonyManager.IsEmptyCrucible(stack) || ColonyManager.IsFullCrucible(stack) || ColonyManager.IsIngotMold(stack) || ColonyManager.IsToolMold(stack)
+        ColonyManager.IsEmptyCrucible(stack) || ColonyManager.IsTongs(stack) || ColonyManager.IsFullCrucible(stack) || ColonyManager.IsIngotMold(stack) || ColonyManager.IsToolMold(stack)
         || ColonyManager.ToolFits(stack, EnumTool.Hammer, 0) || manager!.IsCrushable(stack)
         || ColonyManager.IsSmeltFuel(stack, manager!.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(stack);
 
     protected override string WorkAnimation(ItemSlot? hand) => "interactstatic";
+
+    /// <summary>Tongs first (0.213.28): null when the settler has a pair, else the plan to get one or to wait for it.</summary>
+    bool? PlanTongs(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
+    {
+        var m = manager!;
+        if (m.HasTongs(citizen)) return null;
+        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsTongs(s.Itemstack)))
+            ?? m.SpareToolChest(colony, s => ColonyManager.IsTongs(s), hut);
+        if (chest != null && !m.PackFull(citizen) && !IsUnreachable(chest.Pos))
+        {
+            SetStatus("fetching-tongs");
+            return FetchSupplies(chest.Pos, s => ColonyManager.IsTongs(s), 1);
+        }
+        m.EnsureCraftRequest(colony, hut, "game:tongs", 1);
+        SetStatus("needs-tongs");
+        return false;
+    }
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
@@ -75,6 +92,9 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         if (!m.PackFull(citizen) && m.CastReady(hut) is { } cast) return Go(Work.Collect, cast.Pos, "smelter-collecting-cast");
         placingTool = null;
         if (bloomery != null && !m.PackFull(citizen) && ColonyManager.BloomReady(bloomery)) return Go(Work.TakeBloom, bloomery.Pos, "smelter-taking-bloom");
+
+        // No hot metal work without tongs (0.213.28, Aaron).
+        if (PlanTongs(colony, citizen, hut, storage) is { } tongs) return tongs;
 
         // Why the fire pit cannot take a new crucible right now (null when it can).
         string? pitBusy = pit == null ? "no-firepit" : null;
@@ -462,7 +482,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
                 if (ba.GetBlockEntity(target) is BlockEntityBloomery doneBloomery) m.TakeBloom(colony, hut, citizen, doneBloomery);
                 break;
             case Work.Pour:
-                if (ba.GetBlockEntity(target) is BlockEntityFirepit pourPit) m.PourCrucible(colony, hut, citizen, pourPit);
+                if (ba.GetBlockEntity(target) is BlockEntityFirepit pourPit && m.PourCrucible(colony, hut, citizen, pourPit) > 0) m.WearTongs(colony, citizen);
                 break;
         }
     }
