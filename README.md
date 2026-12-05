@@ -12,9 +12,9 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
-## Four more Default Test1 builds (0.214.4)
+## Five more Default Test1 builds (0.214.4)
 
-Aaron's exports of 5 Dec 08:35, imported as they are into the Default Test1 pack (testbuilds1): Charcoal Burner's Hut level 1 (12x7x11, a 5 by 5 patch of Charcoal pit markers), Miner's Hut level 1 (10x8x10), Prospector's Hut level 1 (7x7x7) and Sawmill level 1 (7x8x7). Each has its hut block, a Front of build marker and buried Ground floor markers. The Miner's Hut has no Mine marker, so the miner picks its own shaft spot as before.
+Aaron's exports of 5 Dec 08:35, imported as they are into the Default Test1 pack (testbuilds1): Charcoal Burner's Hut level 1 (12x7x11, a 5 by 5 patch of Charcoal pit markers), Miner's Hut level 1 (10x8x10), Prospector's Hut level 1 (7x7x7), Sawmill level 1 (7x8x7) and Chicken Coop level 1 (10x4x11, 7 hen boxes, 3 small troughs, a wattle fence with 2 gates; export 08:38). Each has its hut block, a Front of build marker and buried Ground floor markers. The Miner's Hut has no Mine marker, so the miner picks its own shaft spot as before.
 
 ## Charcoal pit marker (0.214.3)
 

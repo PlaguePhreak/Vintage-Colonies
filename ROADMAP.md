@@ -169,6 +169,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Making beeswax: the Cook presses honeycomb at a fruit press, or the Beekeeper squeezes it into a bucket (0.214.1, 5 Dec 2026, not tested yet).
 - Code review fixes: Blacksmith ingot loop, raiders through walls, Farmer puts in a gate, settlers keep going home at night, anvil show, and 10 more (0.214.2, 5 Dec 2026, not tested yet).
 - Charcoal pit marker: the Charcoal Burner digs its pit inside the markers of the design, sized to need (0.214.3, 5 Dec 2026, not tested yet).
+- Default Test1 gets Aaron's Charcoal Burner's Hut, Miner's Hut, Prospector's Hut, Sawmill and Chicken Coop, level 1 each (0.214.4, 5 Dec 2026, not tested yet).
 - The game's shelves in a Cook's Hut hold filled crocks and bowl meals (0.213.9, 5 Dec 2026, not tested yet)
 - Fix: filling in a mine on a hillside no longer fills the open air beside it (0.213.8, 4 Dec 2026, not tested yet)
 - Fix: workers take a tool from the tool bar into the hand again (0.213.7, 4 Dec 2026, not tested yet)
