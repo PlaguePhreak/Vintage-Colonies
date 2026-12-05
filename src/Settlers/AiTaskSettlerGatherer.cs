@@ -52,7 +52,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     /// <summary>True while the colony's food is low and there are roots to roast.</summary>
     bool roasting;
     /// <summary>What it does at the fire pit it walks to: put roots on, or take roasted ones off.</summary>
-    enum FireWork { None, Cook, Collect }
+    enum FireWork { None, Cook, Collect, Relight }
     FireWork fireWork;
     long nextPitTryMs;
 
@@ -83,6 +83,29 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         {
             fireWork = FireWork.Collect;
             SetStatus("roots-collect");
+            return GoWork(pit.Pos);
+        }
+        // 0.215.2 (test 6.1, bug 22): a fire that went out with raw food still on it is fed and lit again, as a player
+        // would; before, a cold pit with one raw tule root on it was left alone for good.
+        if (!pit.IsBurning && !pit.inputSlot.Empty && !ColonyManager.FireHasFood(pit))
+        {
+            roasting = true; // the fuel it fetches for this stays in its pack
+            if (!m.CanFuel(colony, hut, citizen, pit))
+            {
+                SetStatus("roots-no-firewood");
+                return false;
+            }
+            if (pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsCookingFuel) == 0)
+            {
+                var fuelChest = storage.Where(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)))
+                    .OrderBy(c => c.Inventory.Where(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)).Min(s => ColonyManager.CookingFuelRank(s.Itemstack))).FirstOrDefault()
+                    ?? m.HomeSupply(colony, hut, ColonyManager.IsCookingFuel);
+                if (fuelChest == null || m.PackFull(citizen)) return false;
+                SetStatus("roots-fetch");
+                return FetchSupplies(fuelChest.Pos, ColonyManager.IsCookingFuel, m.Config.CookFirewood);
+            }
+            fireWork = FireWork.Relight;
+            SetStatus("roots-roast");
             return GoWork(pit.Pos);
         }
         if (!m.FoodLow(colony, entity) || !pit.inputSlot.Empty) return false;
@@ -259,6 +282,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             fireWork = FireWork.None;
             if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityFirepit pit) return;
             if (work == FireWork.Collect && ColonyManager.FireHasFood(pit)) m.EmptyFirepit(colony, citizen, pit);
+            else if (work == FireWork.Relight && !pit.IsBurning) m.FuelFirepit(colony, citizen, pit);
             else if (work == FireWork.Cook && pit.inputSlot.Empty
                 && m.PackItems(citizen).FirstOrDefault(m.IsCookableRoot) is { } root && m.KitchenKindOf(root) is { } kind)
             {

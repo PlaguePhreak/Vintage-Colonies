@@ -80,6 +80,8 @@ public class GuiDialogTownHall : GuiDialog
     // Which page of the Permissions tab (0 players, 1 ranks, 2 the log) and of Settings (0 general, 1 town).
     int permPage;
     int settingsPage;
+    /// <summary>The page of the Town settings (0.215.2, bug 20): 0 Colony, 1 Messages, 2 Testing.</summary>
+    int townPage;
     int chosenRank;
     string pendingRankName = "";
     string pendingRankRename = "";
@@ -1559,6 +1561,18 @@ public class GuiDialogTownHall : GuiDialog
     /// </summary>
     void ComposeTownSettings(GuiComposer composer, double y)
     {
+        // Three pages (0.215.2, test 6.1 bug 20, Aaron): the Town page had grown past the bottom of the window.
+        y = PageButtons(composer, new[] { "settings-town-colony", "settings-town-messages", "settings-town-testing" }, townPage, p => townPage = p, y, 120);
+        if (townPage == 1)
+        {
+            ComposeTownMessages(composer, y);
+            return;
+        }
+        if (townPage == 2)
+        {
+            ComposeTownTesting(composer, y);
+            return;
+        }
         y = TownSwitch(composer, "autohiring", "createacolony:autohiring", "createacolony:autohiring-hint", snapshot.AutoHiring,
             on => SendText(ColonyAction.SetAutoHiring, on ? "1" : "0"), y);
         y = TownSwitch(composer, "autohousing", "createacolony:autohousing", "createacolony:autohousing-hint", snapshot.AutoHousing,
@@ -1567,10 +1581,11 @@ public class GuiDialogTownHall : GuiDialog
             on => SendText(ColonyAction.SetStartingFood, on ? "1" : "0"), y);
         y = TownSwitch(composer, "fastcrafting", "createacolony:fastcrafting", "createacolony:fastcrafting-hint", snapshot.FastCrafting,
             on => SendText(ColonyAction.SetFastCrafting, on ? "1" : "0"), y);
-        y = TownSwitch(composer, "entermessages", "createacolony:entermessages", "createacolony:entermessages-hint", snapshot.EnterMessages,
-            on => SendText(ColonyAction.SetEnterMessages, "on|" + (on ? "1" : "0")), y);
-        y = TownSwitch(composer, "telloutsiders", "createacolony:telloutsiders", "createacolony:telloutsiders-hint", snapshot.TellOutsiders,
-            on => SendText(ColonyAction.SetEnterMessages, "outsiders|" + (on ? "1" : "0")), y);
+    }
+
+    /// <summary>Town settings, Testing page: the switches for test worlds.</summary>
+    void ComposeTownTesting(GuiComposer composer, double y)
+    {
         y = TownSwitch(composer, "settlersunhurt", "createacolony:settlersunhurt", "createacolony:settlersunhurt-hint", snapshot.SettlersUnhurt,
             on => SendText(ColonyAction.SetTestSafety, "unhurt|" + (on ? "1" : "0")), y);
         y = TownSwitch(composer, "noenemies", "createacolony:noenemies", "createacolony:noenemies-hint", snapshot.NoEnemies,
@@ -1579,6 +1594,15 @@ public class GuiDialogTownHall : GuiDialog
             on => SendText(ColonyAction.SetTestSafety, "report|" + (on ? "1" : "0")), y);
         y = TownSwitch(composer, "mayorfree", "createacolony:mayorfree", "createacolony:mayorfree-hint", snapshot.MayorFreeHuts,
             on => SendText(ColonyAction.MayorAction, "free|" + (on ? "1" : "0")), y);
+    }
+
+    /// <summary>Town settings, Messages page: what players are told when they walk into or out of the colony.</summary>
+    void ComposeTownMessages(GuiComposer composer, double y)
+    {
+        y = TownSwitch(composer, "entermessages", "createacolony:entermessages", "createacolony:entermessages-hint", snapshot.EnterMessages,
+            on => SendText(ColonyAction.SetEnterMessages, "on|" + (on ? "1" : "0")), y);
+        y = TownSwitch(composer, "telloutsiders", "createacolony:telloutsiders", "createacolony:telloutsiders-hint", snapshot.TellOutsiders,
+            on => SendText(ColonyAction.SetEnterMessages, "outsiders|" + (on ? "1" : "0")), y);
 
         y = composer.Section(Lang.Get("createacolony:enter-texts"), y, Width);
         if (!Officer)

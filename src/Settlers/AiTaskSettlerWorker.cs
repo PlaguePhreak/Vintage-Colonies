@@ -375,7 +375,9 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                     ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
                     int need = quantity * batches;
                     if (m.PackCount(citizen, fits) + m.CountItems(storage, fits) >= need) continue;
-                    string? code = m.CodeInWarehouse(colony, fits) ?? (part.Code is { } c && !c.Path.Contains('*') ? c.ToString() : null);
+                    // 0.215.2 (test 6.1, bug 23): a part of any type (the packed dirt recipe takes any soil, game:soil-*) is
+                    // asked for by its wildcard; before, it was never asked for, so no soil came and no packed dirt was made.
+                    string? code = m.CodeInWarehouse(colony, fits) ?? part.Code?.ToString();
                     if (code != null && !m.HutMakesItself(colony, hut, fits, code)) m.EnsureCraftRequest(colony, hut, code, need);
                 }
             }

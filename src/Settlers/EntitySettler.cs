@@ -55,6 +55,17 @@ public class EntitySettler : EntityHumanoid
             // the land in view. Settlers are sent out to SettlerSeenRange (the player must have the land loaded too).
             if (manager.Config.SettlerSeenRange > SimulationRange) SimulationRange = manager.Config.SettlerSeenRange;
         }
+        else
+        {
+            // 0.215.2 (test 6.1, bug 21): when a hat or other worn thing goes on or off, the game rebuilds the model at
+            // once, but the head and face stayed black until the settler's next animation redrew it. The look is
+            // redrawn again a moment later, when the new clothing and skin are in place, as it is on a player.
+            WatchedAttributes.RegisterModifiedListener("wearablesInv", () =>
+            {
+                foreach (int ms in new[] { 250, 1000 })
+                    api.Event.RegisterCallback(_ => { if (State != EnumEntityState.Despawned) MarkShapeModified(); }, ms);
+            });
+        }
     }
 
     /// <summary>The game calls this every tick on both sides; settlers do their hand poses and fidgets on the server.</summary>

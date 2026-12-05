@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Patch 0.215.2 (during Test 6.1)
+
+Aaron 5 Dec 11:27, "lets add all these fixes now" (Test world 6 doc, section "Patch during test 6.1"). Not tested in game yet.
+
+- Bug 15, settlers vanishing far out ("duplicate entityid"): the mod handed far-away land back by throwing it away unsaved, so an old copy of a settler stayed in the saved land, and changes out there since the last autosave were lost (felled trees, picked-up clay). Now the game unloads that land itself and saves it first.
+- Bug 20: the Town Hall's Settings > Town page is split into Colony, Messages and Testing pages.
+- Bug 21: a settler's head and face no longer go black when a hat goes on or off; the look is redrawn a moment later.
+- Bug 22: a fire pit that went out with raw food on it gets fuel (cheapest first) and is lit again.
+- Bug 23: the Craftsman asks for any soil for packed dirt (the recipe takes any soil, which was never asked for).
+
 ## Hotfix 0.215.1 (Test 6.1)
 
 - A Town Hall saved before 0.215.0 failed to load its new storage and the game threw away its block data (log: "Failed loading blockentity TownHall"). It now gets an empty storage instead. The colony itself was never touched, and the mod re-links the Town Hall block by itself.
