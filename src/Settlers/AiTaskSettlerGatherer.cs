@@ -66,6 +66,8 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         fireWork = FireWork.None;
         roasting = false;
         if (!m.Config.GathererDigsRoots) return false;
+        // 0.215.4 (test 6.1, Aaron): the fire only at the start and the end of her day, not in the middle of her work.
+        if (!m.FireTendingTime(colony, citizen)) return false;
         var pit = m.HomeFirepit(colony, hut);
         if (pit == null)
         {
@@ -122,7 +124,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         if (rootChest != null && !m.PackFull(citizen))
         {
             SetStatus("roots-fetch");
-            return FetchSupplies(rootChest.Pos, m.IsCookableRoot, m.Config.CookBatch);
+            return FetchSupplies(rootChest.Pos, m.IsCookableRoot, m.Config.GathererRoastBatch);
         }
         if (!carries) return false;
         // 0.215.0 (test 6, bug 14): any cooking fuel, the hut's own peat or sticks first, then home or warehouse.
@@ -287,7 +289,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             else if (work == FireWork.Cook && pit.inputSlot.Empty
                 && m.PackItems(citizen).FirstOrDefault(m.IsCookableRoot) is { } root && m.KitchenKindOf(root) is { } kind)
             {
-                m.LoadFirepit(colony, citizen, pit, kind);
+                m.LoadFirepit(colony, citizen, pit, kind, m.Config.GathererRoastBatch);
             }
             return;
         }

@@ -1047,6 +1047,14 @@ public class ColonyConfig
     public int CookBatch = 4;
     /// <summary>Firewood a cook puts in the fire pit at once.</summary>
     public int CookFirewood = 4;
+    /// <summary>
+    /// 0.215.4 (test 6.1, Aaron): the Gatherer sees to her fire pit only at the start and the end of her day, so it no
+    /// longer cuts her gathering short. Hours after she gets up, and hours before bedtime, when she may tend it.
+    /// </summary>
+    public float GathererFireMorningHours = 1.5f;
+    public float GathererFireEveningHours = 2f;
+    /// <summary>Roots the Gatherer puts on the fire at once (0.215.4): the whole stack roasts together while she is out.</summary>
+    public int GathererRoastBatch = 32;
     /// <summary>Firewood the cook puts on the fire for a pot meal (0.213.22): a stew cooks longer than a grilled piece.</summary>
     public int CookMealFirewood = 8;
     /// <summary>The Smelter takes unburnt fuel off the fire pit after the last pour, the Blacksmith out of the forge once the ingots are hot (0.213.22).</summary>

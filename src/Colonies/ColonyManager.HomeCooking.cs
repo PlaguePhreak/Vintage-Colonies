@@ -226,6 +226,20 @@ public partial class ColonyManager
         && (input.Block is BlockCookingContainer
             || input.Collectible.CombustibleProps is { SmeltedStack: not null, SmeltingType: EnumSmeltType.Cook or EnumSmeltType.Convert or EnumSmeltType.Bake });
 
+    /// <summary>
+    /// 0.215.4 (test 6.1, Aaron): true in the first GathererFireMorningHours after the settler gets up and in the last
+    /// GathererFireEveningHours before bedtime, the times a Gatherer sees to her fire pit: roots and fuel on in the
+    /// morning, roasted roots off and the fire fed again in the evening.
+    /// </summary>
+    public bool FireTendingTime(Colony colony, CitizenRecord citizen)
+    {
+        float hour = sapi.World.Calendar.HourOfDay;
+        float wake = (WakeHour(colony) + TraitAdd(citizen, "sleepEnd") + 24) % 24;
+        float bed = (BedHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
+        float sinceWake = (hour - wake + 24) % 24, toBed = (bed - hour + 24) % 24;
+        return sinceWake <= Config.GathererFireMorningHours || toBed <= Config.GathererFireEveningHours;
+    }
+
     /// <summary>True when the fire pit holds anything finished to take off (cooked food, or anything else in its output).</summary>
     public static bool FireHasOutput(BlockEntityFirepit pit) => !pit.outputSlot.Empty;
 

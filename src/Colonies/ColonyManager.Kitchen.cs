@@ -145,10 +145,10 @@ public partial class ColonyManager
     }
 
     /// <summary>Puts raw food in the fire pit, with firewood, and lights it.</summary>
-    public void LoadFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit, KitchenKind kind)
+    public void LoadFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit, KitchenKind kind, int batch = 0)
     {
         if (!pit.inputSlot.Empty) return;
-        var raw = TakeFromPack(colony, cook, kind.IsRaw, Config.CookBatch);
+        var raw = TakeFromPack(colony, cook, kind.IsRaw, batch > 0 ? batch : Config.CookBatch);
         if (raw == null) return;
         pit.inputSlot.Itemstack = raw;
         pit.inputSlot.MarkDirty();
