@@ -7,7 +7,7 @@ public class ColonyConfig
 {
     public const string FileName = "createacolony.json";
     /// <summary>Bumped when a default changes in a way old config files should pick up; see ColonyManager.UpgradeConfig.</summary>
-    public const int CurrentConfigVersion = 30;
+    public const int CurrentConfigVersion = 31;
 
     /// <summary>Which defaults this file has been brought up to. Files from before 0.33.0 have none, so read as 0.</summary>
     public int ConfigVersion;
@@ -2363,7 +2363,7 @@ public class ColonyConfig
         ["miner"] = new[] { "game:ore-*", "game:nugget-*" },
         ["smelter"] = new[] { "game:ingot-*", "game:metalbit-*" },
         ["blacksmith"] = new[] { "game:*-copper", "game:*-tinbronze", "game:*-iron", "game:nailsandstrips-*" },
-        ["potter"] = new[] { "game:bowl-*", "game:crock-*", "game:storagevessel-*", "game:claypot-*", "game:crucible-*", "game:toolmold-*", "game:ingotmold-*", "game:mudbrick-*", "game:daubraw-*", "game:shingle-burned-*" },
+        ["potter"] = new[] { "game:bowl-*", "game:crock-*", "game:storagevessel-*", "game:claypot-*", "game:crucible-*", "game:toolmold-*", "game:ingotmold-*", "game:mudbrick-*", "game:daubraw-*", "game:shingle-burned-*", "fromgoldencombs:ceramicbroodpot-*", "fromgoldencombs:hivetop-*" },
         ["stonemason"] = new[] { "game:cobblestone-*", "game:cobblestonestairs-*", "game:cobblestoneslab-*", "game:stonepath-*", "game:forge" },
         ["charcoalburner"] = new[] { "game:charcoal" },
         ["craftsman"] = new[] { "game:*head-flint", "game:*head-granite", "game:*-flint", "game:knife-*", "game:axe-*", "game:shovel-*", "game:hoe-*", "game:wattle-*", "game:basket*", "game:stationarybasket*", "game:door-crude*", "game:ladder-*", "game:packeddirt", "game:cobblestone-*", "game:tongs" },

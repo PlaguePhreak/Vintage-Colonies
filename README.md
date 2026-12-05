@@ -12,6 +12,16 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Beekeeper sets up ceramic hives (0.213.33)
+
+Not tested in game yet. Needs From Golden Combs.
+
+- With the Apiary's Hive type set to **Ceramic hives**, the Beekeeper sets the hives up itself, one at a time, up to the hut's hive limit.
+- It asks for a fired ceramic brood pot. The Potter forms and fires it. The Beekeeper sets it on a free Beehive marker, or on a fitting spot near the hut when the design has none free.
+- Then it asks for a honey pot, puts it on top, and moves bees in from a spare skep as before.
+- Langstroth hives are not set up by the Beekeeper yet. Put those in the design or place them by hand.
+- Config version 31.
+
 ## Hive type on the Apiary (0.213.32)
 
 Not tested in game yet.

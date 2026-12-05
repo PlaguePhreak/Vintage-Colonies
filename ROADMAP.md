@@ -162,6 +162,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - The Blacksmith uses the forge and anvil inside its design first; report lists forges and anvils (0.213.30, 5 Dec 2026, not tested yet)
 - Beehive marker for Apiary designs: the Beekeeper sets hives on those spots first (0.213.31, 5 Dec 2026, not tested yet)
 - Hive type setting on the Apiary: skeps, ceramic or Langstroth hives, at any hut level (0.213.32, 5 Dec 2026, not tested yet)
+- The Beekeeper sets up ceramic hives itself; the Potter makes the parts (0.213.33, 5 Dec 2026, not tested yet). Langstroth hives still to do.
 - The game's shelves in a Cook's Hut hold filled crocks and bowl meals (0.213.9, 5 Dec 2026, not tested yet)
 - Fix: filling in a mine on a hillside no longer fills the open air beside it (0.213.8, 4 Dec 2026, not tested yet)
 - Fix: workers take a tool from the tool bar into the hand again (0.213.7, 4 Dec 2026, not tested yet)

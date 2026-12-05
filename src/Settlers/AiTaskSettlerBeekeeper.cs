@@ -20,7 +20,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
 {
-    enum Work { None, Harvest, Scrape, PutTop, Fill, Lift, Place, SetSwarm, SetWild, LiftWild, TakeFrames, Rack, PutFrames, Brood }
+    enum Work { None, Harvest, Scrape, PutTop, Fill, Lift, Place, SetSwarm, SetWild, LiftWild, TakeFrames, Rack, PutFrames, Brood, SetPot }
 
     Work work;
 
@@ -105,6 +105,29 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                 SetStatus("beekeeper-fetching");
                 return FetchSupplies(potChest.Pos, ColonyManager.IsHoneyPot, 1);
             }
+            // None on hand (0.213.33): the Potter is asked for one.
+            if (hut.HiveType == "ceramic") m.EnsureCraftRequest(colony, hut, ColonyManager.GoldenCombsModId + ":hivetop-*-fired", 1);
+        }
+
+        // Hive type "Ceramic hives" (0.213.33, Aaron): the beekeeper sets the hives up itself. One at a time: a fired
+        // brood pot from the Potter goes on a free Beehive marker (else a fitting spot near the hut); its honey pot follows above.
+        if (fillCeramic && hut.HiveType == "ceramic" && count < limit && !hives.Any(h => !h.Skep && !h.Langstroth && (!h.Colony || h.NoTop)))
+        {
+            if (m.PackCount(citizen, ColonyManager.IsBroodPot) > 0)
+            {
+                if ((m.DesignHiveSpot(colony, hut) ?? m.SkepSpot(colony, hut.HutPos, 2, System.Math.Max(3, radius - 1), 4, 4)) is { } potSpot && !IsUnreachable(potSpot))
+                {
+                    work = Work.SetPot;
+                    SetStatus("beekeeper-setpot");
+                    return GoWork(potSpot);
+                }
+            }
+            else if (!m.PackFull(citizen) && storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsBroodPot(s.Itemstack))) is { } broodChest)
+            {
+                SetStatus("beekeeper-fetching");
+                return FetchSupplies(broodChest.Pos, ColonyManager.IsBroodPot, 1);
+            }
+            else m.EnsureCraftRequest(colony, hut, ColonyManager.GoldenCombsModId + ":ceramicbroodpot-*-notop", 1);
         }
 
         // Langstroth hives: frames out, to the Frame Rack, and back in.
@@ -320,6 +343,10 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                 break;
             case Work.Place:
                 if (!m.SetSkep(colony, citizen, target, true)) MarkUnreachable(target);
+                m.ForgetApiaryScan(hut);
+                break;
+            case Work.SetPot:
+                if (!m.SetBroodPot(colony, citizen, target)) MarkUnreachable(target);
                 m.ForgetApiaryScan(hut);
                 break;
             case Work.SetSwarm:

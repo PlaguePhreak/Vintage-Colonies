@@ -337,6 +337,32 @@ public partial class ColonyManager
 
     // ---- Work ----
 
+    /// <summary>A fired From Golden Combs ceramic brood pot without bees, as an item (0.213.33).</summary>
+    public static bool IsBroodPot(ItemStack? s) =>
+        s?.Block != null && s.Collectible.Code.Domain == GoldenCombsModId && s.Collectible.FirstCodePart() == "ceramicbroodpot" && s.Block.Variant["top"] == "notop";
+
+    /// <summary>Sets a ceramic brood pot the beekeeper carries down at the spot (0.213.33). False if the spot is taken or it carries none.</summary>
+    public bool SetBroodPot(Colony colony, CitizenRecord citizen, BlockPos pos)
+    {
+        var ba = sapi.World.BlockAccessor;
+        var here = ba.GetBlock(pos);
+        if (here.Id != 0 && here.Replaceable < 6000) return false;
+        var stack = TakeFromPack(colony, citizen, IsBroodPot, 1);
+        if (stack?.Block == null) return false;
+        try
+        {
+            ba.SetBlock(stack.Block.BlockId, pos, stack);
+            Diary(citizen, "set a ceramic hive down");
+            return true;
+        }
+        catch (Exception e)
+        {
+            sapi.Logger.Warning("[createacolony] Could not set a ceramic hive at {0}: {1}", pos, e.Message);
+            AddToPack(colony, citizen, stack);
+            return false;
+        }
+    }
+
     /// <summary>Sets a skep the beekeeper carries down at the spot. False if the spot is taken or it carries none.</summary>
     public bool SetSkep(Colony colony, CitizenRecord citizen, BlockPos pos, bool withBees)
     {
