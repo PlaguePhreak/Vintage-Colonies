@@ -14,6 +14,8 @@ Changing any of those would stop old worlds from loading their colonies, so leav
 
 ## The Sawyer makes the fruit press (0.213.10)
 
+The pack Default Test1 now has level 3 of the Cook's Hut, with shelves, a fruit press and a barrel rack.
+
 "Fruit press" is on the Sawmill tab. It takes 9 boards, 2 resin, 1 rendered fat and 1 metal rod, with a hammer and a chisel. The Sawyer fetches the parts and tools from its hut storage, or asks for them. Settlers do not use the press yet.
 
 ## Crocks on shelves (0.213.9)
