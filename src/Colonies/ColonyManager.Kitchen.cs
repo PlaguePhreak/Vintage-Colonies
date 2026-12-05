@@ -145,18 +145,45 @@ public partial class ColonyManager
     }
 
     /// <summary>Puts raw food in the fire pit, with firewood, and lights it.</summary>
-    public void LoadFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit, KitchenKind kind)
+    public void LoadFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit, KitchenKind kind, int batch = 0, bool fuelForBatch = false)
     {
         if (!pit.inputSlot.Empty) return;
-        var raw = TakeFromPack(colony, cook, kind.IsRaw, Config.CookBatch);
+        var raw = TakeFromPack(colony, cook, kind.IsRaw, batch > 0 ? batch : Config.CookBatch);
         if (raw == null) return;
         pit.inputSlot.Itemstack = raw;
         pit.inputSlot.MarkDirty();
-        FuelFirepit(colony, cook, pit);
+        FuelFirepit(colony, cook, pit, fuelForBatch);
+    }
+
+    /// <summary>
+    /// 0.215.6 (test 6.1, bug 24, Aaron): how many pieces of this fuel cook what is on the fire pit, and no more.
+    /// A fire pit cooks one piece at a time; a root at its top heat (its maxTemperature, 300 for reed roots) takes
+    /// meltingDuration / (heat / meltingPoint) seconds, and a big stack warms up slowly first (about 3 s a piece).
+    /// </summary>
+    public static int FuelForBatch(BlockEntityFirepit pit, ItemStack fuel)
+    {
+        var input = pit.inputSlot.Itemstack;
+        if (input == null) return 1;
+        // What still burns now counts too.
+        float done = Math.Max(0f, pit.inputStackCookingTime) + (pit.IsBurning ? pit.fuelBurnTime : 0f);
+        return FuelFor(input, input.StackSize, fuel, done);
+    }
+
+    /// <summary>Pieces of fuel to cook count of this food on a fire pit, less seconds already done (bug 24).</summary>
+    public static int FuelFor(ItemStack food, int count, ItemStack fuel, float done = 0f)
+    {
+        var props = food.Collectible.CombustibleProps;
+        var burn = fuel.Collectible.CombustibleProps;
+        if (props == null || burn == null || burn.BurnDuration <= 0) return 1;
+        float heat = props.MaxTemperature > 0 ? Math.Min(props.MaxTemperature, burn.BurnTemperature) : burn.BurnTemperature;
+        float rate = Math.Clamp((int)(heat / Math.Max(1f, props.MeltingPoint)), 1, 30);
+        float seconds = count * (props.MeltingDuration / rate + 3f) + 10f - done;
+        if (seconds <= 0) return 0;
+        return Math.Max(1, (int)Math.Ceiling(seconds / burn.BurnDuration));
     }
 
     /// <summary>Adds firewood to the fire pit if it has none, and lights it if it is not burning.</summary>
-    public void FuelFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit)
+    public void FuelFirepit(Colony colony, CitizenRecord cook, BlockEntityFirepit pit, bool forBatch = false)
     {
         // A pot of stew cooks far longer than a grilled piece (0.213.22, Aaron): it gets more wood in one go.
         int load = pit.inputSlot.Itemstack?.Collectible is BlockCookingContainer ? Math.Max(Config.CookFirewood, Config.CookMealFirewood) : Config.CookFirewood;
@@ -164,7 +191,10 @@ public partial class ColonyManager
         var workHut = WorkHutOf(colony, cook);
         load = FuelPer(workHut, load);
         var burns = CookFuel(workHut);
-        if (pit.fuelSlot.Empty && TakeFromPack(colony, cook, s => burns(s), load) is { } wood)
+        // Bug 24 (0.215.6): the Gatherer puts on only what this batch of roots needs.
+        if (forBatch && PackItems(cook).Where(s => burns(s)).OrderBy(CookingFuelRank).FirstOrDefault() is { } sample)
+            load = Math.Max(pit.IsBurning ? 0 : 1, FuelForBatch(pit, sample));
+        if (pit.fuelSlot.Empty && load > 0 && TakeCheapestFuel(colony, cook, s => burns(s), load) is { } wood)
         {
             pit.fuelSlot.Itemstack = wood;
             pit.fuelSlot.MarkDirty();

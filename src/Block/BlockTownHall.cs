@@ -49,6 +49,7 @@ public class BlockTownHall : Block, IWandPlaceable
         }
         player.SendMessage(0, Lang.GetL(player.LanguageCode, "createacolony:founded", colony!.Name), EnumChatType.Notification);
         manager.SpawnStartingSettlers(colony);
+        manager.GiveStartingFood(colony);
         player.SendMessage(0, Lang.GetL(player.LanguageCode, "createacolony:settlers-arrived", colony.Citizens.Count, colony.Name), EnumChatType.Notification);
         return null;
     }
@@ -57,6 +58,15 @@ public class BlockTownHall : Block, IWandPlaceable
     {
         // With the Builder's Wand in hand the placement window opens instead.
         if (Items.ItemBuildersWand.TryUse(world, byPlayer, blockSel.Position)) return true;
+        // Sneaking opens the Town Hall's own storage, like a hut's (0.215.0).
+        if (byPlayer.Entity.Controls.ShiftKey)
+        {
+            if (world.Side == EnumAppSide.Server && world.BlockAccessor.GetBlockEntity(blockSel.Position) is BlockEntityTownHall storage)
+            {
+                storage.OnPlayerRightClick(byPlayer, blockSel);
+            }
+            return true;
+        }
         // The client asks the server for the Town Hall window; the server decides what to show.
         if (world.Side == EnumAppSide.Client)
         {

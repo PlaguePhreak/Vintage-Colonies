@@ -375,16 +375,19 @@ public partial class ColonyManager
         if (SoilWanted(colony)) NoteSoilPatch(colony, hut);
         if (SticksWanted(colony)) NoteLeafPatch(colony, hut, from);
         var order = GatherOrderNow(colony, hut);
-        BlockPos? best = null;
-        double bestDist = double.MaxValue;
-        int bestRank = int.MaxValue;
+        // Bug 26 (0.215.6, Aaron): with a day or more of food, the reed tops asked for (for binding and the like)
+        // come before food; and while reeds within ReedsNearBlocks of the hut still have tops it may take, nothing
+        // further out than FarTripCapBlocks is gone for.
+        bool topsUrgent = FoodDays(colony) >= Config.CattailUrgentFoodDays;
+        var candidates = new List<(BlockPos Pos, int Rank, int Sub, double Dist, double FromHut, bool NearTops)>();
         foreach (var (pos, ready) in scanner.Found.ToList())
         {
             // Out of loaded land, what it is cannot be told: after everything else.
-            int spotRank = order.Count;
+            int spotRank = order.Count, sub = 0;
+            string? kind = null;
             if (ba.GetChunkAtBlockPos(pos) != null)
             {
-                string? kind = Forage(colony, pos);
+                kind = Forage(colony, pos);
                 if (kind == null && !IsFruitBearer(ba.GetBlockEntity(pos)) && !IsWildCrop(ba.GetBlock(pos), pos))
                 {
                     scanner.Found.Remove(pos); // picked, broken, or never worth it
@@ -394,23 +397,39 @@ public partial class ColonyManager
                 if (kind == null || !MayForage(colony, hut, pos)) continue;
                 if (kind == "herb" && HerbStocked(colony, hut, ba.GetBlock(pos))) continue;
                 // Bug 128: a thing nobody asked for is left once the colony has enough of it (the hut filled with clay).
-                if (kind is not ("herb" or "cutting" or "fruit" or "leaf") && !IsRequested(colony, ba.GetBlock(pos)) && ForageStocked(colony, hut, ba.GetBlock(pos))) continue;
+                // 0.215.0: per row "keep up to" numbers on the Allowed to collect tab; food has no limit unless one is set.
+                if (kind is not ("herb" or "cutting" or "fruit" or "leaf") && !IsRequested(colony, ba.GetBlock(pos)) && ForageStocked(colony, hut, ba.GetBlock(pos), ForageKey(pos), kind)) continue;
                 // Cuttings take a knife, and only as many as the colony keeps.
                 if (kind == "cutting" && (!hasKnife || CuttingBlock(ba.GetBlockEntity(pos)) is not { } cutting || CuttingsStocked(colony, hut, cutting))) continue;
                 spotRank = order.IndexOf(GatherCategory(colony, ba.GetBlock(pos), kind));
                 // What a request asks for comes before the collecting order (0.214.0, test 5 bug 11: copper bits were
                 // marked but not fetched while the Smelter waited for copper).
                 if (Config.GatherRequestedFirst && kind is "loose" or "ore" && IsRequested(colony, ba.GetBlock(pos))) spotRank = -1;
+                // 0.215.5 (bug 25): among requested things, the earliest request's first, then the nearest.
+                if (kind != "fruit" && IsRequested(colony, ba.GetBlock(pos))) sub = RequestOrderOf(colony, RequestSamples(ba.GetBlock(pos)));
+                if (kind == "reed" && topsUrgent && TopsWanted(colony, ba.GetBlock(pos))) spotRank = -1;
             }
             else if (!ready) continue;
-            if (spotRank > bestRank || skip(pos) || !CanWorkAt(colony, pos)) continue;
-            double dist = pos.DistanceSqTo(from.X, from.Y, from.Z);
-            if (spotRank == bestRank && dist >= bestDist) continue;
+            if (skip(pos) || !CanWorkAt(colony, pos)) continue;
+            double dx = pos.X - hut.HutPos.X, dz = pos.Z - hut.HutPos.Z;
+            double fromHut = System.Math.Sqrt(dx * dx + dz * dz);
+            bool nearTops = fromHut <= Config.ReedsNearBlocks && kind == "reed";
+            candidates.Add((pos.Copy(), spotRank, sub, pos.DistanceSqTo(from.X, from.Y, from.Z), fromHut, nearTops));
+        }
+        bool capFar = Config.FarTripCapBlocks > 0 && candidates.Any(c => c.NearTops);
+        BlockPos? best = null;
+        double bestDist = double.MaxValue;
+        int bestRank = int.MaxValue, bestSub = int.MaxValue;
+        foreach (var c in candidates.OrderBy(c => c.Rank).ThenBy(c => c.Sub).ThenBy(c => c.Dist))
+        {
+            if (capFar && c.FromHut > Config.FarTripCapBlocks) continue;
             // Nothing to stand on beside it but water (0.200.0): reeds out in a lake are left alone.
-            if (walker != null && ba.GetChunkAtBlockPos(pos) != null && !DryStandNear(walker, pos)) continue;
-            best = pos;
-            bestDist = dist;
-            bestRank = spotRank;
+            if (walker != null && ba.GetChunkAtBlockPos(c.Pos) != null && !DryStandNear(walker, c.Pos)) continue;
+            best = c.Pos;
+            bestDist = c.Dist;
+            bestRank = c.Rank;
+            bestSub = c.Sub;
+            break;
         }
         rank = bestRank;
         return best;
@@ -557,6 +576,7 @@ public partial class ColonyManager
         else if (kind == "cutting")
         {
             if (!TakeCutting(colony, hut, worker, pos)) return false;
+            WearCarriedTool(colony, worker, s => IsKnife(s)); // 0.215.0 (bug 9): a knife wears with each use
         }
         else
         {
@@ -564,10 +584,17 @@ public partial class ColonyManager
             // Reeds drop their tops whatever the hand holds, as the game's own breaking does.
             var drops = kind == "reed" ? ToolDrops(block, null) : kind == "root" ? RootDrops(block, pos) : DropsOf(block, pos);
             if (Map.MarkerSubjects.OreKey(block) is { } ore) NoteOreHint(colony, hut, pos, ore);
-            if (kind == "reed") CutReeds(block, pos);
+            long brokeAt = sapi.World.ElapsedMilliseconds;
+            if (kind == "reed")
+            {
+                CutReeds(block, pos);
+                WearCarriedTool(colony, worker, s => IsKnife(s)); // 0.215.0 (bug 9)
+            }
             else BreakQuietly(pos);
             if (kind == "crop") ForgetPickedCrops(colony, pos);
             StoreHarvest(colony, hut, worker, drops, pos);
+            // 0.215.0 (test 6, bug 16): what fell on the ground anyway (a dug reed's tops) is picked up before it walks off.
+            PickUpDropsNear(colony, hut, worker, pos, brokeAt - 500);
         }
         AddStat(hut, "gathered");
         gatherPicks[hut.BuildingId] = gatherPicks.GetValueOrDefault(hut.BuildingId) + 1;

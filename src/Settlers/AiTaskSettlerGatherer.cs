@@ -43,7 +43,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     /// low the roots and firewood it is taking to the fire.
     /// </summary>
     protected override bool AlsoKeeps(ItemStack stack) => IsRecipeTool(stack) || ColonyManager.IsPan(stack) && InPanMode
-        || (roasting && (manager!.IsCookableRoot(stack) || ColonyManager.IsFirewood(stack)))
+        || (roasting && (manager!.IsCookableRoot(stack) || ColonyManager.IsCookingFuel(stack)))
         || (keepCuttings && manager!.IsCutting(stack));
 
     /// <summary>A knife in its hand or pack: for cutting grass and taking bush cuttings.</summary>
@@ -52,9 +52,27 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
     /// <summary>True while the colony's food is low and there are roots to roast.</summary>
     bool roasting;
     /// <summary>What it does at the fire pit it walks to: put roots on, or take roasted ones off.</summary>
-    enum FireWork { None, Cook, Collect }
+    enum FireWork { None, Cook, Collect, Relight, Watch }
     FireWork fireWork;
     long nextPitTryMs;
+    /// <summary>
+    /// Bug 24 (0.215.6, Aaron): after putting roots on, the Gatherer stays by the fire until the batch is done and
+    /// takes each roasted root off, so nothing chars; given up after GathererWatchMinutes in case the fire stalls.
+    /// </summary>
+    bool tendingBatch;
+    long tendUntilMs;
+
+    /// <summary>Fuel to fetch for the roots: enough for the batch (bug 24), at least one piece.</summary>
+    int FuelToFetch(CitizenRecord citizen, BlockEntityContainer chest, BlockEntityFirepit pit)
+    {
+        var m = manager!;
+        var fuel = chest.Inventory.Where(sl => !sl.Empty && ColonyManager.IsCookingFuel(sl.Itemstack)).Select(sl => sl.Itemstack)
+            .OrderBy(ColonyManager.CookingFuelRank).FirstOrDefault();
+        var roots = pit.inputSlot.Itemstack ?? m.PackItems(citizen).FirstOrDefault(m.IsCookableRoot);
+        if (fuel == null || roots == null) return m.Config.CookFirewood;
+        int count = pit.inputSlot.Itemstack != null ? roots.StackSize : System.Math.Min(m.Config.GathererRoastBatch, m.PackCount(citizen, m.IsCookableRoot));
+        return System.Math.Max(1, ColonyManager.FuelFor(roots, count, fuel));
+    }
 
     /// <summary>
     /// Roasting roots (ColonyManager.Roots.cs): roasted roots on the fire pit by the hut are taken off first. While
@@ -66,7 +84,13 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         fireWork = FireWork.None;
         roasting = false;
         if (!m.Config.GathererDigsRoots) return false;
+        long nowMs = entity.World.ElapsedMilliseconds;
+        if (tendingBatch && nowMs > tendUntilMs) tendingBatch = false;
+        // 0.215.4 (test 6.1, Aaron): the fire only at the start and the end of her day, not in the middle of her work;
+        // once a batch is on she sees it through (bug 24).
+        if (!tendingBatch && !m.FireTendingTime(colony, citizen)) return false;
         var pit = m.HomeFirepit(colony, hut);
+        if (pit == null) tendingBatch = false;
         if (pit == null)
         {
             // No fire pit by the hut (0.209.0, Aaron): with roots to roast and food low, it lays one itself from
@@ -77,13 +101,54 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             if (!hasRoots || !m.SetUpFirepit(colony, hut, citizen)) return false;
             pit = m.HomeFirepit(colony, hut);
         }
-        if (pit == null || IsUnreachable(pit.Pos)) return false;
+        if (pit == null || IsUnreachable(pit.Pos))
+        {
+            tendingBatch = false;
+            return false;
+        }
         workRange = 2.5f;
-        if (ColonyManager.FireHasFood(pit) && pit.inputSlot.Empty)
+        // 0.215.3 (bug 22, Aaron): anything finished on the fire is taken off, also while raw food still sits on a cold fire.
+        // While she watches a batch (bug 24), each roasted root comes off as soon as it is done.
+        if (ColonyManager.FireHasOutput(pit) && (tendingBatch || pit.inputSlot.Empty || !pit.IsBurning) && !m.PackFull(citizen))
         {
             fireWork = FireWork.Collect;
             SetStatus("roots-collect");
             return GoWork(pit.Pos);
+        }
+        // 0.215.2 (test 6.1, bug 22): a fire that went out with raw food still on it is fed and lit again, as a player
+        // would; before, a cold pit with one raw tule root on it was left alone for good.
+        if (ColonyManager.FireWentOutWithFood(pit))
+        {
+            roasting = true; // the fuel it fetches for this stays in its pack
+            if (!m.CanFuel(colony, hut, citizen, pit))
+            {
+                SetStatus("roots-no-firewood");
+                return false;
+            }
+            if (pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsCookingFuel) == 0)
+            {
+                var fuelChest = storage.Where(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)))
+                    .OrderBy(c => c.Inventory.Where(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)).Min(s => ColonyManager.CookingFuelRank(s.Itemstack))).FirstOrDefault()
+                    ?? m.HomeSupply(colony, hut, ColonyManager.IsCookingFuel);
+                if (fuelChest == null || m.PackFull(citizen)) return false;
+                SetStatus("roots-fetch");
+                return FetchSupplies(fuelChest.Pos, ColonyManager.IsCookingFuel, FuelToFetch(citizen, fuelChest, pit));
+            }
+            fireWork = FireWork.Relight;
+            SetStatus("roots-roast");
+            return GoWork(pit.Pos);
+        }
+        // Bug 24: a batch still on a burning fire is watched, standing by the pit.
+        if (tendingBatch && !pit.inputSlot.Empty && pit.IsBurning && m.IsCookableRoot(pit.inputSlot.Itemstack!))
+        {
+            fireWork = FireWork.Watch;
+            SetStatus("roots-watch");
+            return GoWork(pit.Pos);
+        }
+        if (tendingBatch && pit.inputSlot.Empty && !ColonyManager.FireHasOutput(pit))
+        {
+            tendingBatch = false;
+            m.Diary(citizen, "roasted a batch of roots and took it off the fire");
         }
         if (!m.FoodLow(colony, entity) || !pit.inputSlot.Empty) return false;
         bool carries = m.PackCount(citizen, m.IsCookableRoot) > 0;
@@ -98,18 +163,27 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         if (rootChest != null && !m.PackFull(citizen))
         {
             SetStatus("roots-fetch");
-            return FetchSupplies(rootChest.Pos, m.IsCookableRoot, m.Config.CookBatch);
+            return FetchSupplies(rootChest.Pos, m.IsCookableRoot, m.Config.GathererRoastBatch);
         }
         if (!carries) return false;
-        if (!pit.IsBurning && pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsFirewood) == 0
-            && m.HomeSupply(colony, hut, ColonyManager.IsFirewood) is { } wood)
+        // 0.215.0 (test 6, bug 14): any cooking fuel, the hut's own peat or sticks first, then home or warehouse.
+        if (!pit.IsBurning && pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsCookingFuel) == 0
+            && (storage.Where(c => c.Inventory.Any(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)))
+                .OrderBy(c => c.Inventory.Where(s => !s.Empty && ColonyManager.IsCookingFuel(s.Itemstack)).Min(s => ColonyManager.CookingFuelRank(s.Itemstack))).FirstOrDefault()
+                ?? m.HomeSupply(colony, hut, ColonyManager.IsCookingFuel)) is { } wood)
         {
             SetStatus("roots-fetch");
-            return FetchSupplies(wood.Pos, ColonyManager.IsFirewood, m.Config.CookFirewood);
+            return FetchSupplies(wood.Pos, ColonyManager.IsCookingFuel, FuelToFetch(citizen, wood, pit));
         }
         fireWork = FireWork.Cook;
         SetStatus("roots-roast");
         return GoWork(pit.Pos);
+    }
+
+    void StartTending()
+    {
+        tendingBatch = true;
+        tendUntilMs = entity.World.ElapsedMilliseconds + (long)(manager!.Config.GathererWatchMinutes * 60_000);
     }
 
     protected override bool PlanFirst(Colony colony, CitizenRecord citizen, Building hut) =>
@@ -157,6 +231,14 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             looking = cutting = false;
             return true;
         }
+        // 0.215.0 (test 6, bug 4, Aaron): home as soon as it carries what a hut is waiting for, not only with a full pack.
+        if (!lookOnly && storage.Count > 0 && HutDistance(hut, entity.Pos.AsBlockPos) > 6 && manager!.RequestPackCanFill(colony, citizen, hut) is { } filled)
+        {
+            looking = cutting = false;
+            SetStatus("heading-home-request");
+            if (manager.PathDebug) manager.Mod.Logger.Notification("[requests] {0}: heads home with {1} for request {2}", citizen.Name, filled.ItemCode, filled.RequestId);
+            return GoDeposit(storage[0].Pos);
+        }
         // Home before dark (0.200.0): as bedtime nears it only goes as far out as it can still walk back from, and
         // when it is farther out than that already it turns for home. Near the hut it works until bedtime.
         double reach = System.Math.Max(24, manager!.HomeReach(colony, citizen));
@@ -179,7 +261,11 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         bool knife = HasKnife(citizen);
         var spot = lookOnly ? null : manager!.NextForage(colony, hut, entity.Pos.XYZ, Skip, knife, out rank, entity);
         // Dry grass the colony is waiting for is one of its requests: it goes where requests are on the collecting order.
-        bool grassFirst = spot == null || manager.GatherOrderNow(colony, hut).IndexOf(ColonyManager.GatherRequests) <= rank;
+        // 0.215.5 (test 6.1, bug 25): with other requested things about too, grass only when the dry grass was asked for
+        // first. Before, grass always won, and the soil for the Builder's packed dirt was never dug.
+        int requestsAt = manager.GatherOrderNow(colony, hut).IndexOf(ColonyManager.GatherRequests);
+        bool grassFirst = spot == null || requestsAt < rank
+            || (requestsAt == rank && manager.GrassRequestOrder(colony) <= manager.RequestOrderAt(colony, spot));
         if (!lookOnly && grassFirst && manager!.GrassShort(colony) > 0 && !knife)
         {
             // Cutting grass takes a knife: the colony's starting kit has one (0.201.0), else ask for one, and pick other things meanwhile.
@@ -247,11 +333,17 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             var work = fireWork;
             fireWork = FireWork.None;
             if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityFirepit pit) return;
-            if (work == FireWork.Collect && ColonyManager.FireHasFood(pit)) m.EmptyFirepit(colony, citizen, pit);
+            if (work == FireWork.Collect && ColonyManager.FireHasOutput(pit)) m.EmptyFirepit(colony, citizen, pit);
+            else if (work == FireWork.Relight && !pit.IsBurning)
+            {
+                m.FuelFirepit(colony, citizen, pit, forBatch: true);
+                if (pit.IsBurning && pit.inputSlot.Itemstack is { } onFire && m.IsCookableRoot(onFire)) StartTending();
+            }
             else if (work == FireWork.Cook && pit.inputSlot.Empty
                 && m.PackItems(citizen).FirstOrDefault(m.IsCookableRoot) is { } root && m.KitchenKindOf(root) is { } kind)
             {
-                m.LoadFirepit(colony, citizen, pit, kind);
+                m.LoadFirepit(colony, citizen, pit, kind, m.Config.GathererRoastBatch, fuelForBatch: true);
+                if (!pit.inputSlot.Empty) StartTending();
             }
             return;
         }

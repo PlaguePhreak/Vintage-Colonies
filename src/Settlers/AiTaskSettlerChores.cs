@@ -29,7 +29,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
     const float PlotReach = 2f;
     const float WaterReach = 4.5f;
 
-    enum Step { Fetch, Work, Store, Skin, Cook, Collect, Feed, Eggs, Garden }
+    enum Step { Fetch, Work, Store, Skin, Cook, Collect, Feed, Eggs, Garden, Relight }
 
     string gardenWhat = "";
 
@@ -156,7 +156,18 @@ public class AiTaskSettlerChores : SettlerTaskBase
     {
         var m = manager!;
         if (!m.Config.JoblessCookAtHome || m.HomeFirepit(colony, home) is not { } pit || IsUnreachable(pit.Pos)) return false;
-        if (ColonyManager.FireHasFood(pit)) return At(Step.Collect, pit.Pos);
+        // 0.215.3 (test 6.1, bug 22, Aaron): anything finished is taken off, also while raw food sits on a cold fire.
+        if (ColonyManager.FireHasOutput(pit) && (pit.inputSlot.Empty || !pit.IsBurning) && !m.PackFull(citizen)) return At(Step.Collect, pit.Pos);
+        // A fire that went out with food still on it is fed and lit again. Before, it was left cold for good.
+        if (ColonyManager.FireWentOutWithFood(pit) && m.CanFuel(colony, home, citizen, pit))
+        {
+            if (pit.fuelSlot.Empty && m.PackCount(citizen, ColonyManager.IsCookingFuel) == 0)
+            {
+                return m.HomeSupply(colony, home, ColonyManager.IsCookingFuel) is { } fuel && !m.PackFull(citizen)
+                    && Fetch(fuel.Pos, ColonyManager.IsCookingFuel, m.Config.CookFirewood);
+            }
+            return At(Step.Relight, pit.Pos);
+        }
         // Something is cooking already, or there is nothing to burn.
         if (!pit.inputSlot.Empty || !m.CanFuel(colony, home, citizen, pit)) return false;
         if (m.PackCount(citizen, RawFood) == 0)
@@ -338,6 +349,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
             case Step.Skin:
             case Step.Cook:
             case Step.Collect:
+            case Step.Relight:
             case Step.Feed:
             case Step.Eggs:
             case Step.Garden:
@@ -388,7 +400,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
     float StepSeconds() => step switch
     {
         Step.Skin => Hand is { } hand && entity.World.GetEntityById(carcassId) is { } carcass ? ColonyManager.SkinSeconds(carcass, hand, entity) : 1f,
-        Step.Cook or Step.Collect => manager!.Config.CookSecondsPerStep,
+        Step.Cook or Step.Collect or Step.Relight => manager!.Config.CookSecondsPerStep,
         _ => manager!.Config.FarmerSecondsPerBlock
     };
 
@@ -432,9 +444,12 @@ public class AiTaskSettlerChores : SettlerTaskBase
                 m.GainWorkXp(colony, citizen, Jobs.Herdsman);
                 break;
             case Step.Collect:
-                if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityFirepit fire || !ColonyManager.FireHasFood(fire)) return;
+                if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityFirepit fire || !ColonyManager.FireHasOutput(fire)) return;
                 gathered.Add(fire.outputSlot.Itemstack.Collectible.Code.ToString());
                 m.EmptyFirepit(colony, citizen, fire);
+                break;
+            case Step.Relight:
+                if (entity.World.BlockAccessor.GetBlockEntity(target) is BlockEntityFirepit cold && !cold.IsBurning) m.FuelFirepit(colony, citizen, cold);
                 break;
         }
     }
@@ -532,6 +547,7 @@ public class AiTaskSettlerChores : SettlerTaskBase
         Step.Skin => Lang.Get("createacolony:activity-chores-skin"),
         Step.Cook => Lang.Get("createacolony:activity-chores-cook"),
         Step.Collect => Lang.Get("createacolony:activity-chores-collect"),
+        Step.Relight => Lang.Get("createacolony:activity-chores-cook"),
         Step.Feed => Lang.Get("createacolony:activity-chores-feed"),
         Step.Eggs => Lang.Get("createacolony:activity-chores-eggs"),
         Step.Garden => Lang.Get("createacolony:activity-chores-garden"),

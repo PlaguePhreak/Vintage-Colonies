@@ -369,7 +369,7 @@ public partial class ColonyManager
                 bool found = ore.Code == site.HintOre;
                 if ((ore.Factor < least && !found) || site.MinedOut.Contains(ore.Code)) continue;
                 if (hut.MineOre.Length > 0 && ore.Code != hut.MineOre) continue;
-                if (!MayCollect(hut, "ore-" + ore.Code)) continue;
+                if (!MayCollect(hut, "ore-" + ore.Code) || OverCollectLimit(colony, hut, "ore-" + ore.Code)) continue; // 0.215.0: keep up to
                 // Ore a gatherer found lying here comes first, then a stronger reading; between equal ones, the nearer.
                 double score = (found ? 1 : 0) + ore.Factor - distance / 10000;
                 if (score <= bestScore) continue;
@@ -384,7 +384,7 @@ public partial class ColonyManager
             double distance = Math.Sqrt(dx * dx + dz * dz);
             if (distance > radius || taken.Any(t => t.Equals(hint.Pos))) continue;
             if (hut.MineOre.Length > 0 && hint.Ore != hut.MineOre) continue;
-            if (!MayCollect(hut, "ore-" + hint.Ore)) continue;
+            if (!MayCollect(hut, "ore-" + hint.Ore) || OverCollectLimit(colony, hut, "ore-" + hint.Ore)) continue;
             double score = 1 - distance / 10000;
             if (score <= bestScore) continue;
             bestSite = new OreSite { Pos = hint.Pos.Copy(), TotalDays = hint.TotalDays, HintOre = hint.Ore };

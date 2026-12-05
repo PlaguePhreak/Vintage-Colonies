@@ -35,7 +35,8 @@ public class AiTaskSettlerFlee : SettlerTaskBase
     public override bool ShouldExecute() =>
         manager != null && Colony != null && Citizen is { } citizen && manager.FleesWhenHurt(citizen)
         && manager.FleeState(entity) is { Hits: > 0 } // a helper that was never hit has nothing to run from (Support allies)
-        && !manager.FightsBack(Colony, citizen, entity); // armed and no guard near: AiTaskSettlerDefend
+        && !manager.FightsBack(Colony, citizen, entity) // armed and no guard near: AiTaskSettlerDefend
+        && !manager.HunterStandsGround(citizen, entity, manager.FleeingFrom(entity)); // bug 29: a hunter fights its prey
 
     public override void StartExecute()
     {
@@ -86,6 +87,7 @@ public class AiTaskSettlerFlee : SettlerTaskBase
         var m = manager!;
         if (m.FleeState(entity) is not { } state || Colony is not { } colony || Citizen is not { } citizen || !m.FleesWhenHurt(citizen)) return false;
         if (m.FightsBack(colony, citizen, entity)) return false; // hands over to AiTaskSettlerDefend
+        if (m.HunterStandsGround(citizen, entity, state.Attacker)) return false; // bug 29: the hunter turns on it
         attacker = state.Attacker;
         m.KeepFleeing(entity, attacker);
         bool hitAgain = state.Hits != seenHits;

@@ -405,8 +405,11 @@ public partial class ColonyManager
     /// True when the colony (warehouse and this hut) has config GathererItemKeep of what the block drops already,
     /// so the gatherer leaves it (bug 128). Checked every 30 seconds per thing.
     /// </summary>
-    bool ForageStocked(Colony colony, Building hut, Block block)
+    bool ForageStocked(Colony colony, Building hut, Block block, string? key = null, string? kind = null)
     {
+        // 0.215.0: a row with a "keep up to" number goes by it, counting the whole colony; food has no limit by default.
+        if (key != null && CollectLimit(hut, key) > 0) return OverCollectLimit(colony, hut, key);
+        if (kind is "mushroom" or "crop" or "root") return false;
         if (Config.GathererItemKeep <= 0) return false;
         long now = sapi.World.ElapsedMilliseconds;
         if (forageStock.TryGetValue((hut.BuildingId, block.Id), out var cached) && now - cached.Ms < 30_000) return cached.Stocked;

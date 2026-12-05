@@ -43,6 +43,9 @@ public class AiTaskSettlerEat : SettlerTaskBase
     bool sitting;
     long nextSearchMs;
     string? eatingName;
+    /// <summary>What it eats now, for the crumbs; and when the next bite sound and crumbs come (0.215.0, bug 13).</summary>
+    ItemStack? eatenStack;
+    float nextBiteAt, nextCrumbsAt;
     readonly Dictionary<BlockPos, long> unreachable = new();
 
     /// <summary>Never given up, however often the walk fails (0.200.0).</summary>
@@ -142,6 +145,7 @@ public class AiTaskSettlerEat : SettlerTaskBase
         }
 
         eatTime += dt;
+        Bites();
         return eatTime < (sitting ? SitEatSeconds : EatSeconds);
     }
 
@@ -165,12 +169,41 @@ public class AiTaskSettlerEat : SettlerTaskBase
         return false;
     }
 
+    /// <summary>
+    /// 0.215.0 (test 6, bug 13, Aaron): eating looks and sounds like a player eating: the hand to the mouth and the chewing sound
+    /// a bite about every second and a half, and crumbs of the food in front of the mouth, as the game does for a player.
+    /// </summary>
+    void Bites()
+    {
+        if (eatenStack == null) return;
+        var world = entity.World;
+        if (eatTime >= nextBiteAt)
+        {
+            world.PlaySoundAt(new AssetLocation("game:sounds/player/eat"), entity, null, true, 16, 1f);
+            // The player's eating movement is one second long and eases out at its end (the player holds the button
+            // and the game starts it again), so each bite starts it afresh; before, it played once and the settler sat still.
+            if (nextBiteAt > 0.5f) entity.AnimManager.StopAnimation("eat");
+            entity.AnimManager.StartAnimation("eat");
+            nextBiteAt += 1.5f;
+        }
+        if (eatTime >= nextCrumbsAt && eatenStack.Collectible != null)
+        {
+            var mouth = entity.Pos.AheadCopy(0.4).XYZ;
+            mouth.Add(entity.LocalEyePos.X, entity.LocalEyePos.Y - 0.4, entity.LocalEyePos.Z);
+            world.SpawnCubeParticles(mouth, eatenStack, 0.3f, 4, 0.5f);
+            nextCrumbsAt += 0.25f;
+        }
+    }
+
     bool TakeFood()
     {
         var citizen = Citizen;
         if (citizen == null || entity.World.BlockAccessor.GetBlockEntity(containerPos!) is not BlockEntityContainer container) return false;
         bool atTable = manager!.IsServedMeal(Colony!, container);
         eatingName = manager.EatFood(Colony!, citizen, entity, container, out var eaten);
+        eatenStack = eaten?.Clone();
+        nextBiteAt = 0.5f;
+        nextCrumbsAt = 0.6f;
         if (eatingName != null) manager.NoteMeal(Colony!, citizen, atTable);
         if (eatingName != null && eaten != null && manager.Config.HoldFoodToEat) HoldFood(entity, eaten);
         // Packs food for later while at the store, so the next meals are eaten on the go.
@@ -188,6 +221,7 @@ public class AiTaskSettlerEat : SettlerTaskBase
         seat = null;
         eating = false;
         eatingName = null;
+        eatenStack = null;
         base.FinishExecute(cancelled);
     }
 

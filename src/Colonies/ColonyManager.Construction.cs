@@ -709,10 +709,10 @@ public partial class ColonyManager
     }
 
     /// <summary>What a hut's storage can give away: what its worker does not need and its Minimum stock tab does not keep.</summary>
-    public System.Func<ItemStack, bool> SpareAt(Colony colony, Building hut)
+    public System.Func<ItemStack, bool> SpareAt(Colony colony, Building hut, bool ignoreMinStock = false)
     {
         var isJunk = hut.Type == BuildingTypes.Builder ? BuilderHutJunk(colony, hut) : WorkerHutJunk(colony, hut);
-        if (hut.MinStock.Count == 0) return isJunk;
+        if (hut.MinStock.Count == 0 || ignoreMinStock) return isJunk;
         return s => isJunk(s) && !IsMinStock(hut, s);
     }
 

@@ -24,7 +24,7 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
     /// <summary>How far below a block a builder looks for the ground to stand on while working on it.</summary>
     const int GroundSearchDepth = 12;
 
-    enum Step { Fetch, Stash, FetchTool, Work, StepAside }
+    enum Step { Fetch, Stash, FetchTool, Work, StepAside, PickLoose }
 
     Step step;
     BlockPos target = new BlockPos(0);
@@ -151,17 +151,25 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         // Since 0.207.0 (bug 164) that is anything the build still needs, not only what the next block costs.
         if (!manager.HasCourier(colony) && !manager.PackFull(citizen))
         {
-            var short_ = manager.MaterialsNeeded(colony, order, blueprint)
+            var shortCodes = manager.MaterialsNeeded(colony, order, blueprint)
                 .Where(n => manager.PackCount(citizen, ColonyManager.Matcher(n.Key)) < n.Value.Count)
-                .Select(n => ColonyManager.Matcher(n.Key)).ToList();
-            var wanted = fits.Concat(short_).ToList();
+                .Select(n => n.Key).Concat(missing.Select(c => c.Code)).Distinct().ToList();
+            // 0.215.0 (test 6, bug 6): only what another hut can spare and what better-placed requests leave over.
             if (manager.WarehouseContainers(colony).Concat(colony.Buildings.Where(b => b != hut && b.Type != BuildingTypes.TownHall && ColonyManager.IsWorkerHut(b.Type)).SelectMany(b => manager.HutStorage(colony, b)))
-                .FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && wanted.Any(m => m(s.Itemstack)))) is { } away)
+                .FirstOrDefault(c => shortCodes.Any(code => manager.BuilderMayTake(colony, order, c, code).Max > 0)) is { } away)
             {
                 manager.BuildStatus[order.BuildingId] = "building";
                 fetchAway = true;
                 return Go(Step.Fetch, away.Pos);
             }
+        }
+
+        // 0.215.0 (test 6, bug 2, Aaron): loose sticks, flint or stones the build waits for that lie nearby are picked up
+        // by hand, as a player would, instead of waiting for the Gatherer.
+        if (manager.LooseSpotFor(colony, hut, citizen, entity, p => unreachable.Contains(p)) is { } loose)
+        {
+            manager.BuildStatus[order.BuildingId] = "picking-up-loose";
+            return Go(Step.PickLoose, loose);
         }
 
         // Nothing to build with: ask couriers and wait.
@@ -405,6 +413,9 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
             case Step.FetchTool:
                 FetchTool(colony, citizen);
                 break;
+            case Step.PickLoose:
+                if (manager!.EnsureBuilderHut(colony, citizen) is { } pickHut && !manager.PickLoose(colony, pickHut, citizen, target)) unreachable.Add(target.Copy());
+                break;
             case Step.Stash:
                 Stash(colony, citizen);
                 if (!manager!.PackEmpty(citizen)) return false;
@@ -470,6 +481,20 @@ public class AiTaskSettlerBuilder : SettlerTaskBase
         if (from == storage) manager.UnloadPack(colony, citizen, storage, s => !matchers.Any(m => m(s)) && !ColonyManager.IsBuilderTool(s));
 
         var nowMatchers = costs.Select(c => ColonyManager.Matcher(c.Code)).ToList();
+        if (from != storage)
+        {
+            // From another hut or the warehouse (0.215.0, bug 6): only what it may take, never other huts' things.
+            var chest = from[0];
+            foreach (var code in costs.Select(c => c.Code).Concat(needs.Keys).Distinct().ToList())
+            {
+                var (may, max) = manager.BuilderMayTake(colony, order, chest, code);
+                if (max <= 0) continue;
+                int need = needs.TryGetValue(code, out var nn) ? nn.Count : costs.First(c => c.Code == code).Count;
+                int already = manager.PackCount(citizen, ColonyManager.Matcher(code));
+                Load(colony, citizen, from, may, System.Math.Min(need, already + max));
+            }
+            return;
+        }
         foreach (var cost in costs)
         {
             var current = ColonyManager.Matcher(cost.Code);

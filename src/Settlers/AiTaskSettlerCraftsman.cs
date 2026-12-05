@@ -22,18 +22,36 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
     Work work;
     ColonyManager.KnapKind? kind;
     int strikes;
+    /// <summary>The colony's Fast crafting switch, read at each plan (0.215.0).</summary>
+    bool fast;
+    /// <summary>Chips still to knock off the stone on the ground (0.215.0).</summary>
+    int chipsLeft;
 
     public AiTaskSettlerCraftsman(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
     protected override string Job => Jobs.Craftsman;
     protected override string HutType => BuildingTypes.Craftsman;
     /// <summary>Tools first (bug 148: sticks asked for a spear went into wattle): knapping and hafting before the hut's recipes.</summary>
-    protected override bool WorkBeforeRecipes(Colony colony, Building hut) => true;
+    /// <summary>
+    /// 0.215.4 (test 6.1, Aaron): the most urgent thing comes first, knapped or crafted. Before, every knapping came
+    /// before every recipe, so the Builder's packed dirt and reed chests waited behind arrowheads kept in stock.
+    /// A stone already half knapped on the ground is finished first.
+    /// </summary>
+    protected override bool WorkBeforeRecipes(Colony colony, Building hut)
+    {
+        var m = manager!;
+        if (!colony.FastCrafting && m.KnapSurfaceOf(hut) != null) return true;
+        int knap = m.WantedKnapping(colony, hut, null).Select(k => m.MakeUrgency(colony, hut, k.Key)).DefaultIfEmpty(int.MaxValue).Min();
+        if (knap == int.MaxValue) return false;
+        int recipe = m.WantedRecipes(colony, hut, null).Select(k => m.MakeUrgency(colony, hut, k.Key)).DefaultIfEmpty(int.MaxValue).Min();
+        return knap <= recipe;
+    }
     protected override EnumTool Tool => EnumTool.Knife; // unused: knapping is done with a stone in hand
     protected override bool NeedsTool => false;
     protected override bool WorkNeedsTool => false;
     protected override ItemMatch Stock => _ => false;
-    protected override float WorkSeconds => work == Work.Knap ? manager!.Config.CraftsmanSecondsPerStrike : manager!.Config.CraftsmanSecondsPerHaft;
+    protected override float WorkSeconds => work == Work.Knap ? (fast ? manager!.Config.CraftsmanSecondsPerStrike : manager!.Config.StrikeSeconds) : manager!.Config.CraftsmanSecondsPerHaft;
+    protected override bool StrikeWork => work == Work.Knap;
 
     /// <summary>It carries the stone, the head and the handle for what it is making.</summary>
     protected override bool AlsoKeeps(ItemStack stack) =>
@@ -44,6 +62,15 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
         var m = manager!;
+        fast = colony.FastCrafting;
+        // A stone half knapped on the ground (0.215.0): the same craftsman finishes it first, while it has hands free.
+        if (!fast && m.KnapSurfaceOf(hut) is { } surface && !IsUnreachable(surface.Pos) && m.KnapKindOnSurface(hut) is { } onGround)
+        {
+            kind = onGround;
+            work = Work.Knap;
+            SetStatus("craftsman-knapping");
+            return GoWork(surface.Pos);
+        }
         var wanted = m.WantedKnapping(colony, hut, citizen);
         if (kind != null && !wanted.Contains(kind))
         {
@@ -99,6 +126,13 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
             {
                 kind = want;
                 strikes = 0;
+                // 0.215.0 (bug 8): the stone goes down on the ground and is knapped chip by chip, as a player does.
+                if (!fast && m.FindKnapSpot(colony, hut) is { } spot && !IsUnreachable(spot))
+                {
+                    work = Work.Knap;
+                    SetStatus("craftsman-knapping");
+                    return GoWork(spot);
+                }
                 return Go(Work.Knap, hut, "craftsman-knapping");
             }
             int batch = System.Math.Clamp(m.CraftWant(colony, hut, want.Key) - m.KnapStock(colony, hut, want, citizen), 1, m.Config.CraftsmanBatch);
@@ -207,6 +241,16 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
         switch (work)
         {
             case Work.Knap:
+                if (!fast && !target.Equals(hut.HutPos))
+                {
+                    chipsLeft = m.KnapStrike(colony, hut, citizen, kind, target);
+                    if (chipsLeft < 0)
+                    {
+                        chipsLeft = 0;
+                        MarkUnreachable(target);
+                    }
+                    break;
+                }
                 entity.World.PlaySoundAt(new AssetLocation("sounds/player/knap" + (entity.World.Rand.Next(2) + 1)), target.X + 0.5, target.Y + 0.5, target.Z + 0.5, null, true, 16);
                 if (++strikes < m.Config.CraftsmanStrikes) break;
                 strikes = 0;
@@ -221,5 +265,6 @@ public class AiTaskSettlerCraftsman : AiTaskSettlerWorker
 
     protected override string DescribeWork() => kind == null ? Lang.Get("createacolony:activity-craftsman-idle")
         : work == Work.Haft ? Lang.Get("createacolony:activity-craftsman-haft", kind.Sample.GetName())
+        : !fast && chipsLeft > 0 ? Lang.Get("createacolony:activity-craftsman-chips", kind.Piece.GetName(), chipsLeft)
         : Lang.Get("createacolony:activity-craftsman-knap", kind.Piece.GetName(), strikes, manager?.Config.CraftsmanStrikes ?? 0);
 }

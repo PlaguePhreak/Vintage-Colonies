@@ -26,12 +26,25 @@ public partial class ColonyManager
     /// <summary>A creature that makes a settler run when it hurts it: any living creature but players and other settlers.</summary>
     static bool IsAttackerToFlee(Entity? e) => e is EntityAgent { Alive: true } && e is not EntityPlayer && e is not EntitySettler;
 
+    /// <summary>
+    /// Bug 29 (0.215.6, Aaron): a Hunter hurt by an animal that is not a predator (no wolf, bear, hyena or drifter)
+    /// fights it instead of running, until its health drops under HunterFleeBelowHealth.
+    /// </summary>
+    public bool HunterStandsGround(CitizenRecord citizen, Entity settler, Entity? attacker)
+    {
+        if (citizen.JobCode != Jobs.Hunter || citizen.IsDowned || attacker == null || IsDangerous(attacker.Properties)) return false;
+        return settler.GetBehavior<EntityBehaviorHealth>() is not { } hp || hp.Health >= hp.MaxHealth * Config.HunterFleeBelowHealth;
+    }
+
     void StartFleeing(Colony colony, CitizenRecord citizen, EntitySettler settler, Entity attacker)
     {
         int hits = FleeState(settler) is { } running ? running.Hits + 1 : 1;
-        if (hits == 1) LogEvent(colony, "event-fled", citizen.Name, attacker.GetName());
+        bool stands = HunterStandsGround(citizen, settler, attacker);
+        if (hits == 1 && !stands) LogEvent(colony, "event-fled", citizen.Name, attacker.GetName());
+        if (hits == 1 && stands) Diary(citizen, $"hurt by {attacker.GetName()}: fights it");
         // Fresh start (0.214.0, Aaron): the attack spot is off limits to this settler for the rest of the day.
-        if (hits == 1 && Config.FreshStart && !IsOwnPlace(colony, citizen, settler.Pos.XYZ))
+        // Not for a hunter fighting its prey (bug 29): it would leave the kill lying there unskinned.
+        if (hits == 1 && !stands && Config.FreshStart && !IsOwnPlace(colony, citizen, settler.Pos.XYZ))
         {
             offLimits[citizen.CitizenId] = (settler.Pos.XYZ.Clone(), Math.Floor(sapi.World.Calendar.TotalDays) + 1);
             Diary(citizen, $"attacked by {attacker.GetName()} at {settler.Pos.AsBlockPos.ToLocalPosition(sapi)}: keeps away from there for the rest of the day");

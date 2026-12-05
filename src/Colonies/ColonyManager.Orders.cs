@@ -26,6 +26,8 @@ public partial class ColonyManager
         /// <summary>How many of a thing (by its key on the hut's tab) a hut makes for others.</summary>
         public readonly Dictionary<(int BuildingId, string Key), int> Orders = new();
         public readonly HashSet<int> Makers = new();
+        /// <summary>The best rank (RequestRank) of the requests behind each order (0.215.0, bug 5).</summary>
+        public readonly Dictionary<(int BuildingId, string Key), int> Urgency = new();
     }
 
     readonly ConditionalWeakTable<Colony, OrderBook> orderBooks = new();
@@ -64,7 +66,7 @@ public partial class ColonyManager
         if (makers.Count == 0) return book;
         var warehouse = WarehouseContainers(colony).ToList();
         var stacks = WarehouseStacks(warehouse);
-        foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
+        foreach (var request in RequestsInOrder(colony))
         {
             if (request.Remaining <= 0) continue;
             var match = Matcher(request.ItemCode);
@@ -74,6 +76,8 @@ public partial class ColonyManager
             var key = (found.Hut.BuildingId, found.Key);
             book.Orders[key] = book.Orders.GetValueOrDefault(key) + shortBy;
             book.Makers.Add(found.Hut.BuildingId);
+            int rank = RequestRank(colony, request);
+            book.Urgency[key] = book.Urgency.TryGetValue(key, out int had) ? System.Math.Min(had, rank) : rank;
         }
         return book;
     }
@@ -216,9 +220,18 @@ public partial class ColonyManager
     ItemMatch SpareForOthers(Colony colony, Building hut)
     {
         var spare = SpareAt(colony, hut);
-        if (!GatherHuts.TryGetValue(hut.Type, out var kind) || hut.PickupNow) return spare;
+        // 0.215.0 (test 6, bug 11, Aaron): when another hut asks, the hut's Minimum stock (keep amount) gives way for
+        // what it makes or gathers itself (a Forester can always cut more firewood). What it cannot make stays kept.
+        ItemMatch givesWay = s => hut.MinStock.Count > 0 && IsMinStock(hut, s)
+            && HutMakesItself(colony, hut, x => x.Collectible == s.Collectible, s.Collectible.Code.ToString());
+        if (!GatherHuts.TryGetValue(hut.Type, out var kind) || hut.PickupNow)
+        {
+            if (hut.MinStock.Count == 0 || hut.PickupNow) return spare;
+            var junk = SpareAt(colony, hut, ignoreMinStock: true);
+            return s => spare(s) || givesWay(s) && junk(s);
+        }
         var worker = WorkerAt(colony, hut, kind.Job);
         bool keepSeeds = worker != null && PackCount(worker, kind.Stock) < SeedReserve(kind.Job);
-        return s => spare(s) || (s.Collectible.Tool != kind.Tool && !kind.Keeps(s) && !(keepSeeds && kind.Stock(s)) && !IsMinStock(hut, s));
+        return s => spare(s) || (s.Collectible.Tool != kind.Tool && !kind.Keeps(s) && !(keepSeeds && kind.Stock(s)) && (!IsMinStock(hut, s) || givesWay(s)));
     }
 }

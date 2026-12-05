@@ -71,10 +71,41 @@ public partial class ColonyManager
         _ => 0
     };
 
-    /// <summary>What a Cook's Hut burns: firewood, or the fuel it is set to.</summary>
+    /// <summary>
+    /// What a cooking fire pit burns (a Cook, a Gatherer roasting roots, a home): any fuel the game's fire pit takes
+    /// (0.215.0, test 6, bug 14, Aaron), or the fuel a Cook's Hut is set to. Charcoal and coke are left for the smiths.
+    /// </summary>
     public System.Func<ItemStack, bool> CookFuel(Building? hut) =>
-        hut == null || hut.Type != BuildingTypes.Cook || string.IsNullOrEmpty(hut.FuelKind) ? IsFirewood
+        hut == null || hut.Type != BuildingTypes.Cook || string.IsNullOrEmpty(hut.FuelKind) ? IsCookingFuel
         : s => FuelKindOf(s) == hut.FuelKind && s.Collectible.CombustibleProps is { BurnDuration: > 0 };
+
+    /// <summary>A fuel for a cooking fire: firewood, peat, sticks, brown or black coal. Never charcoal or coke (the smiths').</summary>
+    public static bool IsCookingFuel(ItemStack? s) => s != null && CookingFuelRank(s) < int.MaxValue;
+
+    /// <summary>Cheapest first (bug 14): firewood and peat, then sticks, then brown coal, then black coal; int.MaxValue for no cooking fuel.</summary>
+    public static int CookingFuelRank(ItemStack s)
+    {
+        if (s.Collectible.CombustibleProps is not { BurnDuration: > 0, BurnTemperature: > 0 }) return int.MaxValue;
+        string path = s.Collectible.Code.Path;
+        return FuelKindOf(s) switch
+        {
+            "firewood" or "peat" => 0,
+            "browncoal" => 2,
+            "blackcoal" => 3,
+            _ => path == "stick" ? 1 : int.MaxValue
+        };
+    }
+
+    /// <summary>Takes up to max pieces of the cheapest fuel the pack holds that passes the test (bug 14).</summary>
+    public ItemStack? TakeCheapestFuel(Colony colony, CitizenRecord citizen, ItemMatch burns, int max)
+    {
+        var best = PackItems(citizen).Where(s => burns(s)).OrderBy(CookingFuelRank).FirstOrDefault();
+        if (best == null) return null;
+        string code = best.Collectible.Code.ToString();
+        var taken = TakeFromPack(colony, citizen, s => s.Collectible.Code.ToString() == code, max);
+        if (taken != null) NoteFuelBurned(colony, taken);
+        return taken;
+    }
 
     /// <summary>The hut a worker works at, or null.</summary>
     public Building? WorkHutOf(Colony colony, CitizenRecord worker) => worker.WorkplacePos != null ? GetBuilding(colony, worker.WorkplacePos) : null;

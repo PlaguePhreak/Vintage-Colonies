@@ -121,4 +121,79 @@ public partial class ColonyManager
         Mod.Logger.Notification("[createacolony] [repair] {0} repaired a {1} with {2}x {3}", smith.Name, name, metal.Count, metal.Code);
         return true;
     }
+
+    /// <summary>
+    /// 0.215.0 (bug 8): the broken piece the smith mends lies on the anvil and gets its missing metal back voxel by
+    /// voxel, one strike each, until it is the head's shape again (the shape of the game's smithing recipe for it).
+    /// Returns the strikes the whole mend takes, or 0 when it cannot be shown (another piece is on the anvil, or the
+    /// head has no smithing recipe); the mend then takes the older few strikes.
+    /// </summary>
+    public int ShowRepair(BlockEntityAnvil anvil, CitizenRecord smith, int step)
+    {
+        if (!Config.ShowSmithingOnAnvil || AnvilWorkItemField == null) return 0;
+        var piece = PackItems(smith).FirstOrDefault(IsBrokenToolPiece);
+        if (piece == null || BrokenToolOf(piece) is not { } tool) return 0;
+        string toolCode = tool.Collectible.Code.ToString();
+        var kind = SmithKinds().FirstOrDefault(k => k.Key == toolCode && k.Recipe?.Voxels != null)
+            ?? SmithKinds().FirstOrDefault(k => k.Piece.Collectible.Code.ToString() == toolCode && k.Recipe?.Voxels != null);
+        if (kind?.Recipe?.Voxels is not { } recipeVoxels) return 0;
+        if (anvil.WorkItemStack != null && !AnvilFreeFor(anvil, smith)) return 0;
+        try
+        {
+            var goal = SmithPlanner.Goal(recipeVoxels);
+            byte[,,]? start = null;
+            if (piece.Attributes.GetBytes("voxels") is { } bytes)
+            {
+                try { start = BlockEntityAnvil.deserializeVoxels(bytes); } catch { start = null; }
+            }
+            if (start == null || start.GetLength(0) != 16 || start.GetLength(1) != 6 || start.GetLength(2) != 16)
+            {
+                // No shape saved with the piece: the head with a fifth of its metal gone, the same voxels every time.
+                start = new byte[16, 6, 16];
+                for (int x = 0; x < 16; x++)
+                    for (int y = 0; y < 6; y++)
+                        for (int z = 0; z < 16; z++)
+                            if (goal[x, y, z] && (x * 31 + y * 17 + z * 7) % 5 != 0) start[x, y, z] = 1;
+            }
+            // What has to change: missing metal from the bottom up, then spare metal from the top down.
+            var fixes = new List<(int X, int Y, int Z, byte To)>();
+            for (int y = 0; y < 6; y++)
+                for (int x = 0; x < 16; x++)
+                    for (int z = 0; z < 16; z++)
+                        if (goal[x, y, z] && start[x, y, z] != 1) fixes.Add((x, y, z, 1));
+            for (int y = 5; y >= 0; y--)
+                for (int x = 0; x < 16; x++)
+                    for (int z = 0; z < 16; z++)
+                        if (!goal[x, y, z] && start[x, y, z] != 0) fixes.Add((x, y, z, 0));
+            int total = Math.Clamp(fixes.Count, 1, 200);
+            if (anvil.WorkItemStack == null)
+            {
+                var shown = piece.Clone();
+                shown.StackSize = 1;
+                shown.Attributes.SetBool(AnvilShowMark, true);
+                AnvilWorkItemField.SetValue(anvil, shown);
+                anvilShowsCleared.Remove(anvil.Pos);
+                anvil.rotation = 0;
+            }
+            var w = anvil.WorkItemStack!;
+            w.Attributes.SetInt(AnvilShownBy, smith.CitizenId);
+            w.Attributes.SetDouble(AnvilShownAt, sapi.World.Calendar.TotalHours);
+            w.Attributes.SetBool(AnvilRealAttr, false);
+            anvil.SelectedRecipeId = kind.Recipe.RecipeId;
+            var now = (byte[,,])start.Clone();
+            // A long mend does several voxels a strike so it stays within 200 strikes.
+            int done = Math.Min(fixes.Count, (int)Math.Ceiling(step * fixes.Count / (double)total));
+            // Never quite whole on the anvil: the last strike makes the tool.
+            if (done >= fixes.Count) done = Math.Max(0, fixes.Count - 1);
+            for (int i = 0; i < done; i++) now[fixes[i].X, fixes[i].Y, fixes[i].Z] = fixes[i].To;
+            anvil.Voxels = now;
+            anvil.MarkDirty(true);
+            return total;
+        }
+        catch (Exception e)
+        {
+            Mod.Logger.Warning("[createacolony] [repair] could not show the mend on the anvil: " + e.Message);
+            return 0;
+        }
+    }
 }

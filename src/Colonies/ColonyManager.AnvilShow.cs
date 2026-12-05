@@ -41,7 +41,9 @@ public partial class ColonyManager
         if (w == null) return true;
         if (!AnvilShowsOurs(anvil)) return false;
         double at = w.Attributes.GetDouble(AnvilShownAt, -1);
-        if (at < 0 || sapi.World.Calendar.TotalHours - at > 0.25)
+        // Real strike-by-strike work (0.215.0) stays for its smith much longer: half-done work stays where it is.
+        double keep = w.Attributes.GetBool(AnvilRealAttr) && w.Attributes.GetInt(AnvilStepAttr, 0) > 0 ? Math.Max(0.25, Config.AnvilWorkKeepHours) : 0.25;
+        if (at < 0 || sapi.World.Calendar.TotalHours - at > keep)
         {
             ClearAnvilShow(anvil);
             return true;
@@ -50,7 +52,7 @@ public partial class ColonyManager
     }
 
     /// <summary>Lays the piece in the making on the anvil, as far along as the strikes so far. False when nothing is shown.</summary>
-    public bool ShowOnAnvil(BlockEntityAnvil anvil, SmithKind kind, ItemStack? hot, int strikes, CitizenRecord smith)
+    public bool ShowOnAnvil(BlockEntityAnvil anvil, SmithKind kind, ItemStack? hot, int strikes, CitizenRecord smith, bool fast = true)
     {
         if (!Config.ShowSmithingOnAnvil || AnvilWorkItemField == null || kind.Recipe?.Voxels is not { } goal) return false;
         if (anvil.WorkItemStack != null && !AnvilShowsOurs(anvil)) return false;
@@ -73,6 +75,17 @@ public partial class ColonyManager
             anvil.WorkItemStack!.Attributes.SetInt(AnvilShownBy, smith.CitizenId);
             anvil.WorkItemStack.Attributes.SetDouble(AnvilShownAt, sapi.World.Calendar.TotalHours);
             anvil.SelectedRecipeId = kind.Recipe.RecipeId;
+            if (hot != null) anvil.WorkItemStack.Collectible.SetTemperature(sapi.World, anvil.WorkItemStack, hot.Collectible.GetTemperature(sapi.World, hot), true);
+            anvil.WorkItemStack.Attributes.SetInt(AnvilStepAttr, strikes);
+            // 0.215.0 (bug 8): the shape after exactly these strikes by the game's anvil rules.
+            if (!fast && SmithPlanFor(kind) is { } plan)
+            {
+                anvil.WorkItemStack.Attributes.SetBool(AnvilRealAttr, true);
+                anvil.Voxels = (byte[,,])plan.States[Math.Clamp(strikes, 0, plan.States.Count - 1)].Clone();
+                anvil.MarkDirty(true);
+                return true;
+            }
+            anvil.WorkItemStack.Attributes.SetBool(AnvilRealAttr, false);
             var start = new byte[16, 6, 16];
             ItemIngot.CreateVoxelsFromIngot(sapi, ref start);
             // Never quite the finished shape: the piece is made by the last strike, not by the anvil.

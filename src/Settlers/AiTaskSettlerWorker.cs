@@ -47,6 +47,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>A thing from the hut's Crafting recipes tab being made now (the Work step crafts it), or null for the job's own work.</summary>
     ColonyManager.SawKind? craftKind;
     ColonyManager.SawRecipe? craftRecipe;
+    /// <summary>The Work step picks up a loose block by hand (0.215.0, bug 2), not the job's own work.</summary>
+    bool pickingLoose;
 
     protected AiTaskSettlerWorker(EntityAgent entity, JsonObject taskConfig, JsonObject aiConfig) : base(entity, taskConfig, aiConfig) { }
 
@@ -56,6 +58,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>The seeds this job keeps a stock of in its inventory.</summary>
     protected abstract ItemMatch Stock { get; }
     protected abstract float WorkSeconds { get; }
+    /// <summary>True while the work is strike-by-strike crafting (smithing, knapping, clay forming, mending at the anvil).</summary>
+    protected virtual bool StrikeWork => false;
 
     /// <summary>Picks the next thing to work on (calling GoWork or FetchSupplies) and sets the hut status. False when there is nothing.</summary>
     protected abstract bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage);
@@ -71,6 +75,12 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// kitchen shelves. Calls GoWork and returns true when there is some.
     /// </summary>
     protected virtual bool PlanFirst(Colony colony, CitizenRecord citizen, Building hut) => false;
+
+    /// <summary>
+    /// Work the job can do by hand while it waits for its tool (0.215.0, test 6, bug 3): calls GoWork and returns true
+    /// when there is some. Nothing by default.
+    /// </summary>
+    protected virtual bool PlanWithoutTool(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage) => false;
 
     /// <summary>
     /// True when the job's own work comes before the Crafting recipes tab: a Tailor mends first unless its
@@ -111,6 +121,56 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// <summary>True when the worker can work on the target from where it stands, without walking.</summary>
     protected virtual bool CloseEnough() => entity.Pos.XYZ.DistanceTo(target.ToVec3d().Add(0.5, 0.5, 0.5)) <= workRange + 0.5;
 
+    /// <summary>
+    /// An animal the work is aimed at (0.215.6, bug 28): while the blow or the draw goes on, the worker keeps
+    /// facing it, walks after it, and gives the swing up once it is CancelBeyond blocks out of reach.
+    /// </summary>
+    protected virtual Vintagestory.API.Common.Entities.Entity? MovingTarget => null;
+    /// <summary>Walks after the moving target while working (a swing); false stands to aim (a bow).</summary>
+    protected virtual bool FollowWhileWorking => true;
+    protected virtual float CancelBeyond => 2f;
+    bool workFollowing;
+    long followSetMs;
+
+    /// <summary>
+    /// Face the moving target and keep up with it mid-swing. False: it got away, the swing is given up.
+    /// </summary>
+    bool TrackMovingTarget()
+    {
+        if (MovingTarget is not { Alive: true } e) return true;
+        double dx = e.Pos.X - entity.Pos.X, dz = e.Pos.Z - entity.Pos.Z;
+        float yaw = (float)System.Math.Atan2(dx, dz);
+        entity.Pos.Yaw = yaw;
+        if (entity is EntityAgent agent) agent.BodyYaw = yaw;
+        double dist = entity.Pos.DistanceTo(e.Pos.XYZ);
+        if (dist > workRange + CancelBeyond) return false;
+        if (FollowWhileWorking && dist > workRange - 0.3)
+        {
+            long now = entity.World.ElapsedMilliseconds;
+            // The animal keeps moving: aim the walk at where it is now, once a second.
+            if (!workFollowing || now - followSetMs > 1000)
+            {
+                WalkTo(e.Pos.XYZ, System.Math.Max(0.8f, workRange - 0.5f));
+                followSetMs = now;
+            }
+            workFollowing = true;
+            KeepWalking();
+        }
+        else if (workFollowing)
+        {
+            StopWalking();
+            workFollowing = false;
+        }
+        return true;
+    }
+
+    void EndWorkFollowing()
+    {
+        if (!workFollowing) return;
+        StopWalking();
+        workFollowing = false;
+    }
+
     /// <summary>What a player would play for the current work.</summary>
     protected virtual string WorkAnimation(ItemSlot? hand) =>
         hand?.Itemstack?.Collectible.GetHeldTpHitAnimation(hand, entity) ?? "breakhand";
@@ -129,6 +189,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         if (colony == null || citizen == null || citizen.JobCode != Job || !ForRole(citizen.WorkRole)) return false;
         if (manager!.IsBrokenDown(citizen)) return false; // too unhappy to work
         craftRecipe = null;
+        pickingLoose = false;
 
         var hut = manager!.EnsureWorkplace(colony, citizen, HutType);
         if (hut == null) return false;
@@ -174,6 +235,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             // The colony's starting kit, handed out once per tool.
             if (manager.GiveStarterTool(colony, citizen, Tool, 0)) return Wait();
             RequestTool(colony, hut);
+            // 0.215.0 (test 6, bug 3): work a job can do by hand meanwhile (a Forester breaks leaves for sticks and seeds).
+            if (PlanWithoutTool(colony, citizen, hut, storage)) return true;
             SetStatus(NeedsToolStatus);
             return Wait();
         }
@@ -207,6 +270,16 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             manager.EndFreshNearHome(citizen);
         }
         if (PlanJob(colony, citizen, hut, storage)) return true;
+
+        // 0.215.0 (test 6, bug 2, Aaron): waiting for loose sticks, flint or stones the hut asked for that lie nearby,
+        // the worker picks them up itself, as a player would.
+        if (manager.LooseSpotFor(colony, hut, citizen, entity, IsUnreachable) is { } loose)
+        {
+            pickingLoose = true;
+            workRange = 2.5f;
+            SetStatus("picking-up-loose");
+            return GoWork(loose);
+        }
 
         // Nothing left to do: bring the harvest home and wait for things to grow.
         if (CanDeposit && HasSurplus(citizen)) return Go(Step.Deposit, storage[0].Pos);
@@ -285,13 +358,62 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                     return FetchSupplies(chest.Pos, fits, missing);
                 }
             }
+            // 0.215.0 (test 6, bug 7, Aaron): an input the hut makes itself is made here, never asked for. The Forester's Hut
+            // asked couriers for firewood for its sticks while it splits firewood from logs itself.
+            foreach (var r in want.Recipes)
+            {
+                if (r.Station != null) continue;
+                foreach (var (part, quantity) in r.Inputs)
+                {
+                    ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
+                    if (m.PackCount(citizen, fits) + m.CountItems(storage, fits) >= quantity) continue;
+                    if (m.OwnMakeFor(colony, hut, fits) is not { } inner || inner == want) continue;
+                    var innerReady = inner.Recipes.FirstOrDefault(ir => ir.Station == null && m.HasRecipeInputs(citizen, ir, Hand?.Itemstack));
+                    if (innerReady != null)
+                    {
+                        craftKind = inner;
+                        craftRecipe = innerReady;
+                        workRange = 2.5f;
+                        SetStatus("recipes-crafting");
+                        return GoWork(hut.HutPos);
+                    }
+                    // Its inputs in the hut storage: fetch them, then make it.
+                    foreach (var ir in inner.Recipes)
+                    {
+                        if (ir.Station != null || !m.CarriesTool(citizen, ir.Tool, Hand?.Itemstack) || !m.CarriesTool(citizen, ir.Tool2, Hand?.Itemstack)) continue;
+                        // 0.215.1 hotfix (test 6.1, Aaron 11:15): as bug 180, only fetch when pack and hut storage together
+                        // hold every input for at least one craft. Wilda fetched 4 dry grass for a recipe that takes more,
+                        // could not craft, put them back and fetched them again 1377 times.
+                        int innerCan = m.Config.HutRecipeBatch;
+                        foreach (var (ipart, iq) in ir.Inputs)
+                        {
+                            ItemMatch ifits = s => ipart.SatisfiesAsIngredient(s, false);
+                            innerCan = System.Math.Min(innerCan, (m.PackCount(citizen, ifits) + m.CountItems(storage, ifits)) / System.Math.Max(1, iq));
+                        }
+                        if (innerCan < 1) continue;
+                        foreach (var (ipart, iq) in ir.Inputs)
+                        {
+                            ItemMatch ifits = s => ipart.SatisfiesAsIngredient(s, false);
+                            int imissing = iq * innerCan - m.PackCount(citizen, ifits);
+                            if (imissing <= 0) continue;
+                            var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && ifits(s.Itemstack)));
+                            if (chest == null || m.PackFull(citizen)) continue;
+                            craftKind = inner;
+                            SetStatus("recipes-fetching");
+                            return FetchSupplies(chest.Pos, ifits, imissing);
+                        }
+                    }
+                }
+            }
             bool asked = false;
             foreach (var r in want.Recipes)
             {
                 if (r.Station != null) continue;
-                var codes = r.Inputs.Select(i => (Code: m.CodeInWarehouse(colony, s => i.Part.SatisfiesAsIngredient(s, false)), i.Quantity)).ToList();
-                if (codes.Any(c => c.Code == null)) continue;
-                foreach (var (code, quantity) in codes) m.EnsureCraftRequest(colony, hut, code!, quantity * batches);
+                var codes = r.Inputs.Select(i => (Code: m.CodeInWarehouse(colony, s => i.Part.SatisfiesAsIngredient(s, false)), i.Quantity,
+                    Own: m.HutMakesItself(colony, hut, s => i.Part.SatisfiesAsIngredient(s, false)), i.Part)).ToList();
+                if (codes.Any(c => c.Code == null && !c.Own)) continue;
+                foreach (var (code, quantity, own, part) in codes)
+                    if (!own && code != null && !m.HutAlreadyAsks(colony, hut, part)) m.EnsureCraftRequest(colony, hut, code, quantity * batches);
                 asked = true;
                 break;
             }
@@ -304,8 +426,10 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                     ItemMatch fits = s => part.SatisfiesAsIngredient(s, false);
                     int need = quantity * batches;
                     if (m.PackCount(citizen, fits) + m.CountItems(storage, fits) >= need) continue;
-                    string? code = m.CodeInWarehouse(colony, fits) ?? (part.Code is { } c && !c.Path.Contains('*') ? c.ToString() : null);
-                    if (code != null) m.EnsureCraftRequest(colony, hut, code, need);
+                    // 0.215.2 (test 6.1, bug 23): a part of any type (the packed dirt recipe takes any soil, game:soil-*) is
+                    // asked for by its wildcard; before, it was never asked for, so no soil came and no packed dirt was made.
+                    string? code = m.CodeInWarehouse(colony, fits) ?? part.Code?.ToString();
+                    if (code != null && !m.HutMakesItself(colony, hut, fits, code) && !m.HutAlreadyAsks(colony, hut, part)) m.EnsureCraftRequest(colony, hut, code, need);
                 }
             }
         }
@@ -472,6 +596,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     {
         workTime = 0;
         triedBeside = false;
+        workFollowing = false;
         if (step != Step.Work && Colony is { } colony && Citizen is { } citizen) PutAwayHand(colony, citizen);
         bool crafting = step == Step.Work && craftRecipe != null;
         if (crafting)
@@ -563,14 +688,33 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 if (workAnim == null)
                 {
                     if (craftRecipe != null) PrepareCraftHand(colony, citizen, craftRecipe);
-                    else PrepareHand(colony, citizen);
-                    workAnim = PlayShapeAnimation(craftRecipe != null && Hand?.Itemstack == null ? "interactstatic" : WorkAnimation(Hand), "build");
+                    else if (!pickingLoose) PrepareHand(colony, citizen);
+                    workAnim = PlayShapeAnimation(pickingLoose ? "breakhand" : craftRecipe != null && Hand?.Itemstack == null ? "interactstatic" : WorkAnimation(Hand), "build");
+                }
+                if (!TrackMovingTarget())
+                {
+                    // Bug 28: it ran out of reach mid-swing; chase it again instead of finishing a blow at nothing.
+                    StopWorkAnimation();
+                    EndWorkFollowing();
+                    if (!Plan()) return false;
+                    BeginStep();
+                    return true;
                 }
                 workTime += dt;
                 // A skilled worker gets the same work done in less time (ColonyManager.Skills.cs).
-                float seconds = craftRecipe != null ? manager!.Config.HutRecipeSecondsPerCraft : WorkSeconds;
-                if (workTime < seconds * manager!.WorkTimeFactor(colony, citizen)) return true;
-                if (craftRecipe != null)
+                float seconds = craftRecipe != null ? manager!.Config.HutRecipeSecondsPerCraft : pickingLoose ? 1f : WorkSeconds;
+                float factor = manager!.WorkTimeFactor(colony, citizen);
+                // Strike-by-strike crafting (0.215.0, bug 8): skill and traits speed it up by a quarter at most.
+                if (craftRecipe == null && !pickingLoose && StrikeWork && !colony.FastCrafting)
+                    factor = System.Math.Max(factor, 1f / (1f + System.Math.Max(0f, manager.Config.StrikeMaxSpeedup)));
+                if (workTime < seconds * factor) return true;
+                EndWorkFollowing();
+                if (pickingLoose)
+                {
+                    pickingLoose = false;
+                    if (!manager.PickLoose(colony, hut, citizen, target)) MarkUnreachable(target);
+                }
+                else if (craftRecipe != null)
                 {
                     if (craftRecipe.Tool != null && Hand is { } hand && craftRecipe.Tool.SatisfiesAsIngredient(hand.Itemstack, false)) manager.WearTool(entity, hand);
                     manager.CraftHutRecipe(colony, hut, citizen, craftRecipe);

@@ -65,7 +65,10 @@ public partial class ColonyManager
         if (Config.CharcoalPitBySize && hut.CharcoalPits.Count > want && hut.CharcoalPits.RemoveAll(p => p.Stage == 0 && hut.CharcoalPits.Count > 1) > 0) MarkDirty(colony);
         if (hut.CharcoalPits.Count < want)
         {
-            foreach (var spot in FindPitSpots(colony, hut, want - hut.CharcoalPits.Count, 1, OldPitDepth))
+            // Charcoal pit markers in the design (0.214.3): the pit starts at the markers; StartPit sizes and places it.
+            var marks = CharcoalMarks(hut);
+            var spots = marks.Count > 0 ? marks.Take(want - hut.CharcoalPits.Count).ToList() : FindPitSpots(colony, hut, want - hut.CharcoalPits.Count, 1, OldPitDepth);
+            foreach (var spot in spots)
             {
                 hut.CharcoalPits.Add(new CharcoalPit { Pos = spot });
                 MarkDirty(colony);
@@ -317,6 +320,77 @@ public partial class ColonyManager
 
     static int PitPiles(int w, int d) => w * w * d - 1;
 
+    // ---- Charcoal pit markers (0.214.3, Aaron 5 Dec 08:16) ------------------------------------------------------
+
+    /// <summary>
+    /// The Charcoal pit markers of the hut's design, as world spots (the top ground block of each square the pit may
+    /// use). Empty before the hut has a level, or when the design has none: the burner then picks its own spot.
+    /// </summary>
+    public List<BlockPos> CharcoalMarks(Building hut)
+    {
+        if (hut.Level < 1 || !Config.CharcoalPitBySize) return new List<BlockPos>();
+        foreach (int level in Enumerable.Range(1, Math.Max(hut.Level, Blueprints.MaxLevel(hut))).OrderBy(l => l == hut.Level ? 0 : 1))
+        {
+            if (Blueprints.Get(hut, level)?.CharcoalSpots is { Count: > 0 } spots)
+                return spots.Select(at => hut.HutPos.AddCopy(at.Dx + hut.XOffset, at.Dy + hut.YOffset, at.Dz + hut.ZOffset)).ToList();
+        }
+        return new List<BlockPos>();
+    }
+
+    /// <summary>True when every top square of a pit this wide, centred on top (as PitCells lays it out), is a marker.</summary>
+    static bool SquareInMarks(HashSet<BlockPos> marks, BlockPos top, int width)
+    {
+        int half = (width - 1) / 2, rest = width / 2;
+        for (int dx = -half; dx <= rest; dx++)
+        for (int dz = -half; dz <= rest; dz++)
+            if (!marks.Contains(top.AddCopy(dx, 0, dz))) return false;
+        return true;
+    }
+
+    /// <summary>The deepest pit the game lights: its pit block's maxSize (11 in 1.22), counted with the pit block's own layer.</summary>
+    int GamePitMaxSize => Math.Max(1, CharcoalPitBlock?.Attributes?["maxSize"].AsInt(11) ?? 11);
+
+    /// <summary>
+    /// With markers: every pit shape that fits them, smallest first and wide before deep (a pit goes deeper than one
+    /// less than its width only once it is as wide as the markers allow). Empty without markers.
+    /// </summary>
+    List<(int W, int D)> MarkerPitShapes(Building hut)
+    {
+        var marks = CharcoalMarks(hut);
+        if (marks.Count == 0) return new List<(int W, int D)>();
+        var set = marks.ToHashSet();
+        int maxW = 1;
+        for (int w = 2; w <= 11; w++) if (marks.Any(m => SquareInMarks(set, m, w))) maxW = w;
+        int maxD = GamePitMaxSize;
+        var shapes = new List<(int W, int D)>();
+        for (int w = 1; w <= maxW; w++)
+        for (int d = 1; d <= maxD; d++)
+        {
+            if (PitPiles(w, d) < 1) continue;
+            if (d > Math.Max(1, w - 1) && w < maxW) continue;
+            shapes.Add((w, d));
+        }
+        return shapes.OrderBy(sh => PitPiles(sh.W, sh.D)).ThenByDescending(sh => sh.W).ToList();
+    }
+
+    /// <summary>Where a pit of this shape goes in the markers: the spot nearest the middle of the marked area where it fits and the ground is good.</summary>
+    BlockPos? MarkerPitSpot(Colony colony, Building hut, int width, int depth)
+    {
+        var marks = CharcoalMarks(hut);
+        if (marks.Count == 0) return null;
+        var set = marks.ToHashSet();
+        double cx = marks.Average(m => m.X), cz = marks.Average(m => m.Z);
+        var ba = sapi.World.BlockAccessor;
+        int half = (width - 1) / 2, rest = width / 2;
+        foreach (var top in marks.OrderBy(m => (m.X - cx) * (m.X - cx) + (m.Z - cz) * (m.Z - cz)))
+        {
+            if (!SquareInMarks(set, top, width)) continue;
+            if (!CanWorkAt(colony, top.AddCopy(-half, -depth, -half)) || !CanWorkAt(colony, top.AddCopy(rest, 1, rest))) continue;
+            if (GoodPitSpot(ba, top, width, depth)) return top.Copy();
+        }
+        return null;
+    }
+
     /// <summary>The blocks of the pit, top layer first (the old one-wide pits: the pit block, then the piles below it).</summary>
     public List<BlockPos> PitCells(CharcoalPit pit)
     {
@@ -368,6 +442,14 @@ public partial class ColonyManager
         int affordPiles = (BurnerFirewood(colony, hut, burner) + spare) / FirewoodPerPile();
         int target = Math.Min(needPiles, affordPiles);
         if (target < 1) return null;
+        if (MarkerPitShapes(hut) is { Count: > 0 } marked)
+        {
+            // With markers (0.214.3, Aaron: a 5 by 5 area, 8 charcoal needed = a 2 by 2 pit, 40 = bigger): the smallest
+            // shape that gives what is needed, wide before deep, and never more piles than the firewood to hand.
+            var afford = marked.Where(sh => PitPiles(sh.W, sh.D) <= affordPiles).ToList();
+            if (afford.Count == 0) return null;
+            return afford.FirstOrDefault(sh => PitPiles(sh.W, sh.D) >= needPiles) is { W: > 0 } enough ? enough : afford[afford.Count - 1];
+        }
         var fits = PitShapes.Where(s => s.W <= Math.Max(1, Config.CharcoalPitMaxWidth) && s.D <= Math.Max(1, Config.CharcoalPitMaxDepth)).ToList();
         if (fits.Count == 0) return PitShapes[0];
         var best = fits[0];
@@ -382,9 +464,12 @@ public partial class ColonyManager
     public bool StartPit(Colony colony, Building hut, CitizenRecord burner, CharcoalPit pit, int width, int depth)
     {
         var ba = sapi.World.BlockAccessor;
-        foreach (var shape in PitShapes.Where(s => PitPiles(s.W, s.D) <= PitPiles(width, depth)).Reverse())
+        var marked = MarkerPitShapes(hut);
+        var shapes = marked.Count > 0 ? marked : PitShapes.ToList();
+        foreach (var shape in shapes.Where(s => PitPiles(s.W, s.D) <= PitPiles(width, depth)).Reverse())
         {
-            BlockPos? spot = GoodPitSpot(ba, pit.Pos, shape.W, shape.D) && CanWorkAt(colony, pit.Pos) ? pit.Pos
+            BlockPos? spot = marked.Count > 0 ? MarkerPitSpot(colony, hut, shape.W, shape.D)
+                : GoodPitSpot(ba, pit.Pos, shape.W, shape.D) && CanWorkAt(colony, pit.Pos) ? pit.Pos
                 : FindPitSpots(colony, hut, 1, shape.W, shape.D, pit).FirstOrDefault();
             if (spot == null) continue;
             pit.Pos = spot.Copy();

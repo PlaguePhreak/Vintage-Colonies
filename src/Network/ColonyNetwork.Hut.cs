@@ -58,6 +58,25 @@ public partial class ColonyNetwork
                 Manager.SetCollect(colony, building, packet.Text[..bar], packet.Text[(bar + 1)..] == "1");
                 return null;
             }
+            case ColonyAction.SetCollectLimit:
+            {
+                if (!ColonyManager.HasCollectTab(building.Type)) return "createacolony:bad-building";
+                int bar = packet.Text.LastIndexOf('|');
+                if (bar <= 0 || !int.TryParse(packet.Text[(bar + 1)..], out int limit)) return "createacolony:bad-building";
+                Manager.SetCollectLimit(colony, building, packet.Text[..bar], limit);
+                return null;
+            }
+            case ColonyAction.SetReplant:
+            {
+                var parts = packet.Text.Split('|');
+                if (parts.Length == 2 && parts[0] == "showall")
+                {
+                    building.ReplantShowAll = parts[1] == "1";
+                    return null;
+                }
+                if (parts.Length != 3) return "createacolony:bad-building";
+                return Manager.SetReplant(colony, building, parts[0], parts[1], parts[2] == "1");
+            }
             case ColonyAction.SetMinStock:
             {
                 int bar = packet.Text.LastIndexOf('|');
@@ -173,6 +192,18 @@ public partial class ColonyNetwork
             snapshot.CollectKeys = kinds.Select(k => k.Key).ToList();
             snapshot.CollectStacks = kinds.Select(k => k.Sample.ToBytes()).ToList();
             snapshot.CollectOff = Manager.CollectOffKeys(building);
+            snapshot.CollectLimits = kinds.Select(k => Manager.CollectLimit(building, k.Key)).ToList();
+            snapshot.CollectHave = kinds.Select(k => snapshot.CollectLimits[kinds.IndexOf(k)] > 0 ? Manager.CollectHave(colony, building, k.Key) : 0).ToList();
+        }
+        if (building.Type == BuildingTypes.Forester)
+        {
+            snapshot.IsForester = true;
+            var rows = Manager.ReplantRows(colony, building);
+            snapshot.ReplantWoods = rows.Select(r => r.Wood).ToList();
+            snapshot.ReplantStacks = rows.Select(r => r.Sample.ToBytes()).ToList();
+            snapshot.ReplantOff = building.ReplantOff.ToList();
+            snapshot.PlantMoreOff = building.PlantMoreOff.ToList();
+            snapshot.ReplantShowAll = building.ReplantShowAll;
         }
 
         if (!ColonyManager.IsGuardPost(building.Type)) return;

@@ -22,14 +22,53 @@ public class AiTaskSettlerForester : AiTaskSettlerWorker
     protected override string HutType => BuildingTypes.Forester;
     protected override EnumTool Tool => EnumTool.Axe;
     protected override ItemMatch Stock => ColonyManager.IsTreeSeed;
-    protected override float WorkSeconds => clearingBush ? manager!.Config.ForesterSecondsPerBush : manager!.Config.ForesterSecondsPerTree;
+    protected override float WorkSeconds => planting ? 2f : clearingBush || byHand ? manager!.Config.ForesterSecondsPerBush : manager!.Config.ForesterSecondsPerTree;
 
     /// <summary>True while the work is a bush, not a tree.</summary>
     bool clearingBush;
+    /// <summary>0.215.0 (test 6, bug 3): breaking leaves by hand, with no axe yet.</summary>
+    bool byHand;
+    /// <summary>0.215.0 (bug 3): planting a spare seed near other trees.</summary>
+    bool planting;
+
+    protected override bool WorkNeedsTool => !byHand && !planting;
+
+    /// <summary>
+    /// No axe yet (0.215.0, test 6, bug 3, Aaron): it breaks leaves by hand for sticks and tree seeds, as a player does,
+    /// and plants its spare seeds near other trees, while the axe it asked for is made.
+    /// </summary>
+    protected override bool PlanWithoutTool(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
+    {
+        var m = manager!;
+        m.EnsureTreeSeedRequest(colony, hut, citizen);
+        byHand = planting = clearingBush = false;
+        if (PlanPlanting(colony, citizen, hut)) return true;
+        if (m.FindHandLeaves(colony, hut, entity.Pos.XYZ, IsUnreachable) is { } leaves)
+        {
+            byHand = true;
+            workRange = 2.5f;
+            SetStatus("forester-by-hand");
+            return GoWork(leaves);
+        }
+        if (!m.StillSearching(hut, "trees") && m.FindTree(colony, hut, IsUnreachable) == null) m.ForesterGoFurther(hut);
+        return false;
+    }
+
+    /// <summary>A spare seed of a "Plant more of" kind goes in the ground near other trees (bug 3).</summary>
+    bool PlanPlanting(Colony colony, CitizenRecord citizen, Building hut)
+    {
+        if (manager!.PlantSpotNearTrees(colony, hut, citizen, IsUnreachable) is not { } spot) return false;
+        planting = true;
+        workRange = 2.5f;
+        SetStatus("forester-planting");
+        return GoWork(spot);
+    }
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
+        byHand = planting = false;
         manager!.EnsureTreeSeedRequest(colony, hut, citizen);
+        if (PlanPlanting(colony, citizen, hut)) return true;
         var tree = manager!.FindTree(colony, hut, IsUnreachable);
         var bush = manager.FindBush(colony, hut, IsUnreachable);
         // Whichever is nearer the hut, so the bushes around it get cleared as the forest is worked.
@@ -57,6 +96,18 @@ public class AiTaskSettlerForester : AiTaskSettlerWorker
 
     protected override void DoWork(Colony colony, CitizenRecord citizen, Building hut)
     {
+        if (planting)
+        {
+            planting = false;
+            if (!manager!.PlantMoreAt(colony, hut, citizen, target)) MarkUnreachable(target);
+            return;
+        }
+        if (byHand)
+        {
+            byHand = false;
+            if (!manager!.ClearLeavesByHand(colony, hut, citizen, entity, target)) MarkUnreachable(target);
+            return;
+        }
         var axe = Hand;
         if (axe == null || !HoldsTool) return;
         if (clearingBush)
@@ -67,9 +118,11 @@ public class AiTaskSettlerForester : AiTaskSettlerWorker
         }
         string? wood = manager!.FellTree(colony, hut, citizen, entity, target, axe);
         SyncHand(); // an axe that broke on the last log must vanish from the model too
-        if (wood != null || entity.World.BlockAccessor.GetBlock(target).Id == 0) manager.Replant(colony, citizen, target, wood);
-        if (wood != null) manager.PlantSpareSeed(colony, citizen, target, wood);
+        // The Replanting tab decides what goes on the stump and what is planted beside it (0.215.0).
+        if (wood != null || entity.World.BlockAccessor.GetBlock(target).Id == 0) manager.Replant(colony, citizen, target, wood, hut);
+        if (wood != null) manager.PlantSpareSeed(colony, citizen, target, wood, hut);
     }
 
-    protected override string DescribeWork() => Lang.Get(clearingBush ? "createacolony:activity-forester-bush" : "createacolony:activity-forester-fell");
+    protected override string DescribeWork() => Lang.Get(planting ? "createacolony:activity-forester-plant" : byHand ? "createacolony:activity-forester-hand"
+        : clearingBush ? "createacolony:activity-forester-bush" : "createacolony:activity-forester-fell");
 }

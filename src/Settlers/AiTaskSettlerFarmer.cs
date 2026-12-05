@@ -88,6 +88,9 @@ public class AiTaskSettlerFarmer : AiTaskSettlerWorker
         return pos.ToVec3d().Add(0.5, 0, 0.5);
     }
 
+    // Bug 28 (0.215.6): the farmer keeps after a crop eater while it swings.
+    protected override Vintagestory.API.Common.Entities.Entity? MovingTarget => work == FieldWork.Chase && pestId != 0 ? entity.World.GetEntityById(pestId) : null;
+
     protected override bool CloseEnough() => work == FieldWork.Chase && entity.World.GetEntityById(pestId) is { } e
         ? entity.Pos.DistanceTo(e.Pos.XYZ) <= workRange + 0.5
         : base.CloseEnough();

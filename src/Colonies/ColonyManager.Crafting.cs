@@ -74,6 +74,27 @@ public partial class ColonyManager
         if (!colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == code)) AddRequest(colony, code, quantity, chest.Pos, tag);
     }
 
+    /// <summary>
+    /// 0.215.5 (test 6.1, bug 25): true when the hut already has an open request this recipe part takes, by the part's
+    /// own code (game:soil-*) or by a code the part accepts (game:soil-low-none). Before, the packed dirt recipe asked
+    /// for 30 soil twice, once by each code, as soon as one low fertility soil turned up.
+    /// </summary>
+    public bool HutAlreadyAsks(Colony colony, Building hut, CraftingRecipeIngredient part)
+    {
+        string tag = RequestTag(hut);
+        string? own = part.Code?.ToString();
+        foreach (var r in colony.Requests)
+        {
+            if (r.RequestedBy != tag || r.Remaining <= 0) continue;
+            if (r.ItemCode == own) return true;
+            if (r.ItemCode.Contains('*') || r.ItemCode.Contains('|')) continue;
+            var code = new AssetLocation(r.ItemCode);
+            CollectibleObject? thing = (CollectibleObject?)sapi.World.GetItem(code) ?? sapi.World.GetBlock(code);
+            if (thing != null && part.SatisfiesAsIngredient(new ItemStack(thing), false)) return true;
+        }
+        return false;
+    }
+
     /// <summary>The code of something matching in the warehouse, so a worker can ask couriers for it; null when there is none.</summary>
     public string? CodeInWarehouse(Colony colony, ItemMatch match)
     {

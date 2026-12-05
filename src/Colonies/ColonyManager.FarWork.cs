@@ -75,7 +75,8 @@ public partial class ColonyManager
                         if (citizen.LastSeenPos is { } last && FarFromPlayers(players, last, GlobalConstants.DefaultSimulationRange)) KeepAround(want, last, size);
                         continue;
                     }
-                    bool far = FarFromPlayers(players, entity.Pos.XYZ, entity.SimulationRange);
+                    // The game's own range, not the settler's (0.215.0 raised that to SettlerSeenRange, for being seen).
+                    bool far = FarFromPlayers(players, entity.Pos.XYZ, GlobalConstants.DefaultSimulationRange);
                     CheckLand(citizen, entity);
                     // Back near a player after being far out (0.212.1, Aaron: roamers glided and vanished while working
                     // until the game was restarted): everything about the settler is sent to the players again.
@@ -127,8 +128,37 @@ public partial class ColonyManager
         {
             var center = new Vec3d(column.X * size + size / 2, 0, column.Y * size + size / 2);
             if (players.Any(p => HorizontalDistanceSq(p.Pos.XYZ, center) <= releaseSq)) continue;
-            sapi.WorldManager.UnloadChunkColumn(column.X, column.Y);
+            ReleaseColumn(column);
             releasingColumns.Remove(column);
+        }
+    }
+
+    static System.Reflection.MethodInfo? unforceMethod;
+    static bool unforceLooked;
+
+    /// <summary>
+    /// 0.215.2 (test 6.1, bug 15): lets the game unload a column the mod kept loaded. The game's WorldAPI.UnloadChunkColumn
+    /// throws the land away without saving it, so a settler that had walked through it stayed in the saved copy
+    /// ("duplicate entityid" when it loaded again) and anything changed there since the last autosave came back (felled
+    /// trees, picked-up clay). Now the column only leaves the game's keep-loaded list, and the game unloads it its own
+    /// way, saving first, once no player is near. If that cannot be done, the land is left loaded rather than lost.
+    /// </summary>
+    void ReleaseColumn(Vec2i column)
+    {
+        if (!unforceLooked)
+        {
+            unforceLooked = true;
+            unforceMethod = sapi.World.GetType().GetMethod("RemoveChunkColumnFromForceLoadedList",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new[] { typeof(long) }, null);
+            if (unforceMethod == null) Mod.Logger.Warning("[createacolony] [land] cannot hand far land back to the game; it stays loaded until the game is restarted");
+        }
+        try
+        {
+            unforceMethod?.Invoke(sapi.World, new object[] { sapi.WorldManager.MapChunkIndex2D(column.X, column.Y) });
+        }
+        catch (System.Exception e)
+        {
+            Mod.Logger.Warning("[createacolony] [land] could not hand land back to the game: " + e.Message);
         }
     }
 

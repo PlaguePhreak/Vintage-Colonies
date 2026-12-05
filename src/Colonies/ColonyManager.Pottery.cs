@@ -262,7 +262,7 @@ public partial class ColonyManager
     /// Shapes the next layer of the piece on the clay forming block to match its recipe. When the last
     /// layer matches, the raw piece goes into the potter's inventory, as it would into a player's.
     /// </summary>
-    public bool FormLayer(Colony colony, Building hut, CitizenRecord potter)
+    public bool FormLayer(Colony colony, Building hut, CitizenRecord potter, bool fast = true)
     {
         var ba = sapi.World.BlockAccessor;
         if (hut.FormPos == null || ba.GetBlockEntity(hut.FormPos) is not BlockEntityClayForm form || form.SelectedRecipe is not { } recipe) return false;
@@ -272,12 +272,15 @@ public partial class ColonyManager
         if (layer < 16)
         {
             int added = 0;
-            for (int x = 0; x < 16; x++)
-            for (int z = 0; z < 16; z++)
+            // 0.215.0 (bug 8): a short row of voxels per step, as a player's clicks; Fast crafting does the whole layer.
+            int budget = fast ? int.MaxValue : Math.Max(1, Config.PotterVoxelsPerStep);
+            for (int x = 0; x < 16 && budget > 0; x++)
+            for (int z = 0; z < 16 && budget > 0; z++)
             {
                 if (form.Voxels[x, layer, z] == target[x, layer, z]) continue;
                 added += target[x, layer, z] ? 1 : -1;
                 form.Voxels[x, layer, z] = target[x, layer, z];
+                budget--;
             }
             form.AvailableVoxels = Math.Max(0, form.AvailableVoxels - added);
             form.MarkDirty(true);

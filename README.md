@@ -12,6 +12,79 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Patch 0.215.6 (during Test 6.1)
+
+- Bug 28, hunter stood still while swinging: hunters and farmers now keep walking after the animal and keep facing it during the swing. The blow lands if it is in reach when the swing ends; if it gets more than 2 blocks out of reach the swing stops and the chase goes on. A hunter drawing a bow turns to follow the animal (gives up beyond 4 blocks out of range).
+- Bug 29, hunter ran from her prey: a Hunter hurt by an animal that is not a predator fights it, whether it is on her hunting list or not. She runs only from wolves, bears, hyenas, drifters and other monsters, or once under half health. No "keep away" spot is set when her prey hurts her, so the kill is still skinned.
+- Bug 30, hunter's knife and weapons: with no knife she fetches one from her hut, any other hut (the Craftsman's too), the Town Hall or the Warehouse; with none anywhere her hut asks the Craftsman for one. A spear, blade or bow under a fifth of its durability is swapped the same way for a fresh one, and her hut asks for a new weapon when there is none.
+- Bug 24, charred roots: after putting roots on the fire the Gatherer stays by it until the batch is done, taking each roasted root off as it is done, and puts on only the fuel that batch needs (also when fetching fuel). Gives up after 20 real minutes (config GathererWatchMinutes).
+- Bug 26, few cattails: with a day or more of food, requested reed tops (for binding and so on) come before food. While reeds within 100 blocks of the Gatherer's Hut still have tops she may cut, she does not go further than 300 blocks (configs CattailUrgentFoodDays, ReedsNearBlocks, FarTripCapBlocks). A reed whose tops are asked for is cut, not dug up for its root.
+- Bug 27, request churn: a hut's request (sticks, pine logs) no longer closes and opens again every 10 seconds. It closes only when that many more have come into the hut since it opened, so the worker fetches what another hut holds.
+
+## Patch 0.215.5 (during Test 6.1)
+
+- Bug 25, soil for packed dirt never dug: the Gatherer takes requested things in request order (most urgent, then oldest), then nearest. Grass is cut first only when the dry grass was asked for first. Before, grass always won, so soil waited forever.
+- A hut no longer asks twice for one recipe part (30 soil by game:soil-* and 30 more by game:soil-low-none).
+- A worker walks to another hut for its request only when that hut can spare 8 or all it still needs (config WorkerFetchFromHutMin). Before, the Craftsman walked over for 1 soil at a time.
+
+## Patch 0.215.4 (during Test 6.1)
+
+- Craftsman knapping no longer stops with chips left: chips shut in by the head's shape (6 in the middle of the flint arrowhead) are knocked off last. A stone left half done on the ground is finished after the restart.
+- Gatherer collects enough for every open request of a thing (added up) before heading home, or until her pack is full. Before, a 1-item request sent her home with 1.
+- Huts no longer list recipes that take a made thing apart again (hay bale to dry grass, reed basket or reed chest to cattail tops, roofing to thatch). Dry grass and thatch come from gathering.
+- Gatherer tends her fire pit only at the start of her day (first 1.5 h: roots and fuel on, up to 32 roots at once) and the end (last 2 h before bed: roasted roots off, fire fed again), not in the middle of her work. Config GathererFireMorningHours, GathererFireEveningHours, GathererRoastBatch.
+- Craftsman does the most urgent thing first, knapped or crafted. Before, all knapping came before all recipes, so the Builder's packed dirt and reed chests waited behind arrowheads kept in stock.
+
+## Patch 0.215.3 (during Test 6.1)
+
+- Bug 22 widened (Aaron): any fire pit that goes out with anything still to cook on it (food, roots, a pot) is fed and lit again by whoever uses it: the Gatherer and settlers cooking at home. Anything finished on it is taken off first, even while raw food still sits on the cold fire. Things a cooking fire never finishes (ore, clay) are left alone.
+
+## Patch 0.215.2 (during Test 6.1)
+
+Aaron 5 Dec 11:27, "lets add all these fixes now" (Test world 6 doc, section "Patch during test 6.1"). Not tested in game yet.
+
+- Bug 15, settlers vanishing far out ("duplicate entityid"): the mod handed far-away land back by throwing it away unsaved, so an old copy of a settler stayed in the saved land, and changes out there since the last autosave were lost (felled trees, picked-up clay). Now the game unloads that land itself and saves it first.
+- Bug 20: the Town Hall's Settings > Town page is split into Colony, Messages and Testing pages.
+- Bug 21: a settler's head and face no longer go black when a hat goes on or off; the look is redrawn a moment later.
+- Bug 22: a fire pit that went out with raw food on it gets fuel (cheapest first) and is lit again.
+- Bug 23: the Craftsman asks for any soil for packed dirt (the recipe takes any soil, which was never asked for).
+
+## Hotfix 0.215.1 (Test 6.1)
+
+- A Town Hall saved before 0.215.0 failed to load its new storage and the game threw away its block data (log: "Failed loading blockentity TownHall"). It now gets an empty storage instead. The colony itself was never touched, and the mod re-links the Town Hall block by itself.
+- The Craftsman fetched 4 dry grass for a recipe that takes more, put them back and fetched them again (1377 times). The new "make it yourself" step (bug 7) now only fetches when the hut holds enough for one craft, as the other recipe step already did.
+
+## Test 6.1 patch (0.215.0)
+
+Not tested in game yet. Aaron paused test 6 on 5 Dec at 10:21 and asked for every approved fix in one patch; the same world goes on as Test 6.1. Save-compatible. The full list is the "Patch at the test 6 pause" section of the Test world 6 document.
+
+- Bugs 2-7: workers gather loose sticks, flint, stones and dry grass they wait on; a Forester with no axe clears leaves by hand for sticks and seeds and plants seeds near trees; the Gatherer heads home once it carries enough for an open request; other huts' requests and tools a worker waits on come before stock; tool requests before build requests; a hut makes what it needs itself instead of asking for it.
+- Bug 9 tools wear when cutting grass; bug 12 herself/himself; bug 14 fire pits take any fuel the game allows, cheapest first, charcoal left for smiths; bug 16 everything a dug block drops goes in the pack and loose drops nearby are picked up; bug 17 baskets and clothes come from the hut that made them.
+- Bug 10: Town Hall storage (sneak + right-click the Town Hall, 25 slots) and 3 days of bread for new colonies (Town Hall switch "Starting food"; off for older colonies).
+- Bug 11: a hut's keep amount gives way when another hut asks and it can make more itself. If a hut still waits over 2 game hours, the log says which huts hold the item and why.
+- Bug 13: settlers eat with the player's hand-to-mouth movement, the eating sound and crumbs.
+- Bug 15: settlers are now sent to players up to 256 blocks away (the game's own limit is 128, which is why Ingrid "vanished"). The "duplicate entityid" warning is the game dropping an old saved copy; it is harmless.
+- Step-in 2 and designs: the Forester's area grows by itself up to 200 blocks; Forester Replanting tab; settlers wake when the sun rises and go to bed at 8 pm (config FixedSleepHours for the old fixed hours); "keep up to" limits on the Allowed to collect tab.
+- Bug 8, crafting you can watch (Town Hall switch "Fast crafting", off by default; one strike a second; skill and traits make it at most 25% faster):
+  - Blacksmith: each piece's strikes are worked out once by the game's own anvil moves (hit, upset, split, another ingot when metal runs short) and the piece on the anvil shows the shape after every strike. 42 of the game's 44 smithing recipes reach the exact shape; the anvil base and anvil top lose metal on the way and are finished by the last strike (the log says so). The ingots stay in the smith's pack until the last strike. Half-done work stays on the anvil for its smith for a game day.
+  - Mending (Smithing Plus): the broken piece lies on the anvil and gets its metal back voxel by voxel.
+  - Craftsman: lays the stone on the ground as a real knapping stone with the recipe picked and knocks off one chip per strike; loose pieces break off as in the game.
+  - Potter: shapes clay a short row (4 voxels) per step instead of a whole layer.
+
+## Five more Default Test1 builds (0.214.4)
+
+Aaron's exports of 5 Dec 08:35, imported as they are into the Default Test1 pack (testbuilds1): Charcoal Burner's Hut level 1 (12x7x11, a 5 by 5 patch of Charcoal pit markers), Miner's Hut level 1 (10x8x10), Prospector's Hut level 1 (7x7x7), Sawmill level 1 (7x8x7) and Chicken Coop level 1 (10x4x11, 7 hen boxes, 3 small troughs, a wattle fence with 2 gates; export 08:38). Each has its hut block, a Front of build marker and buried Ground floor markers. The Miner's Hut has no Mine marker, so the miner picks its own shaft spot as before.
+
+## Charcoal pit marker (0.214.3)
+
+Not tested in game yet. Aaron asked 5 Dec 08:12; his rules 08:16-08:17.
+
+- New marker block "Charcoal pit marker" (charcoal top). Put it in the ground layer of a Charcoal Burner's Hut build, in place of each ground block the burner may dig out. The builder leaves that ground alone.
+- Touching markers are the pit area, for example 5 by 5. The burner digs a square pit inside it, as wide as the need asks and never wider than the markers, and as deep as the game's charcoal pit allows (11, counting the pit block's layer).
+- Small need, small pit; wide before deep: 8 charcoal gives a 2 by 2 pit one deep, 40 a 3 by 3 one deep, 300 a 5 by 5 three deep. It only goes deeper than the markers are wide once it is as wide as they allow.
+- The pit sits as near the middle of the markers as the ground allows (soil, sand, gravel or rock, nothing that burns beside it).
+- Before the hut has a level, or with no markers in the design, the burner picks its own spot as before.
+
 ## Code review fixes (0.214.2)
 
 Not tested in game yet. Fixes from the code review of 0.213.x and 0.214.0 (review doc NtrhZpKv2Mutzb4ykNhFyq), approved by Aaron on 5 Dec 07:49 and 07:54. Config version 33.

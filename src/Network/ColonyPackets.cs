@@ -541,6 +541,16 @@ public class HutSnapshot
     [ProtoMember(160)] public List<string> CollectKeys = new();
     [ProtoMember(161)] public List<byte[]> CollectStacks = new();
     [ProtoMember(162)] public List<string> CollectOff = new();
+    /// <summary>0.215.0: "keep up to" per CollectKeys row (0 = no limit), and what the colony has of each now.</summary>
+    [ProtoMember(5304)] public List<int> CollectLimits = new();
+    [ProtoMember(5305)] public List<int> CollectHave = new();
+    /// <summary>0.215.0 Replanting tab of a Forester's Hut: tree woods, a seed of each, and the unticked woods of each list.</summary>
+    [ProtoMember(5301)] public List<string> ReplantWoods = new();
+    [ProtoMember(5302)] public List<byte[]> ReplantStacks = new();
+    [ProtoMember(5303)] public List<string> ReplantOff = new();
+    [ProtoMember(5306)] public List<string> PlantMoreOff = new();
+    [ProtoMember(5307)] public bool ReplantShowAll;
+    [ProtoMember(5308)] public bool IsForester;
     // 300-319: the Church and work stations (ColonyManager.Church.cs, ColonyManager.Stations.cs).
     [ProtoMember(300)] public bool IsChurch;
     /// <summary>The share of wages given to the church (0, 5 or 10), and the coins in the Church's storage.</summary>
@@ -830,6 +840,9 @@ public class ColonySnapshot
     [ProtoMember(4208)] public int WinterDressed;
     [ProtoMember(4209)] public int WinterPeople;
     [ProtoMember(4210)] public bool WinterPrep;
+    [ProtoMember(5310)] public bool StartingFood;
+    [ProtoMember(5311)] public bool StartingFoodGiven;
+    [ProtoMember(5312)] public bool FastCrafting;
     [ProtoMember(4211)] public bool WinterPrepping;
     [ProtoMember(4212)] public int WinterFoodWorkers;
     [ProtoMember(4213)] public int WinterFoodDays;
@@ -1173,10 +1186,18 @@ public enum ColonyAction
     SetEnterMessages = 3704,
     /// <summary>Winter (0.190.0): settlers get ready in autumn by themselves, "1" or "0"; officers.</summary>
     SetWinterPrep = 4200,
+    /// <summary>0.215.0 starting food switch, "1" or "0"; officers. Turning it on puts the food in once.</summary>
+    SetStartingFood = 5310,
+    /// <summary>0.215.0 Fast crafting switch, "1" or "0"; officers.</summary>
+    SetFastCrafting = 5312,
     /// <summary>Test settings (0.196.0), officers: Text "unhurt|1" or "enemies|1" (0 turns off).</summary>
     SetTestSafety = 4500,
     /// <summary>The Mayor tab (0.199.0), officers: Text as ColonyManager.MayorAction, or "show" / "hide" for the plan's outline.</summary>
-    MayorAction = 4800
+    MayorAction = 4800,
+    /// <summary>0.215.0 Replanting tab of a Forester's Hut (officers): Text "replant|wood|1", "more|wood|0", "showall|1".</summary>
+    SetReplant = 5301,
+    /// <summary>0.215.0 Allowed to collect tab (officers): Text "key|n", keep up to n (0 = no limit).</summary>
+    SetCollectLimit = 5304
 }
 
 /// <summary>One kind a Market sells, for its For sale tab.</summary>

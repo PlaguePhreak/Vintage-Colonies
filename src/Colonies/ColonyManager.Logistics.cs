@@ -253,11 +253,12 @@ public partial class ColonyManager
 
         var warehouse = WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList();
 
-        foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
+        // Food first, then tools, then other huts' work, then builds (0.215.0, ColonyManager.RequestRank.cs).
+        foreach (var request in RequestsInOrder(colony))
         {
             if (request.LeasedByCitizenId != 0 && request.LeaseUntilTotalHours > now) continue;
             if (RequestHeld(request) != null) continue;
-            if (CountItems(warehouse, Matcher(request.ItemCode)) <= 0 && SpareForRequest(colony, request) == null) continue;
+            if (!CanServe(colony, request, warehouse)) continue;
 
             request.LeasedByCitizenId = courier.CitizenId;
             request.LeaseUntilTotalHours = now + RequestLeaseHours;
@@ -265,6 +266,17 @@ public partial class ColonyManager
             return request;
         }
         return null;
+    }
+
+    /// <summary>
+    /// True when the warehouse, or another hut's spare things, hold some of what the request asks for that the
+    /// requests served before it leave over (0.215.0, bug 6).
+    /// </summary>
+    bool CanServe(Colony colony, DeliveryRequest request, List<BlockEntityContainer> warehouse)
+    {
+        var match = Matcher(request.ItemCode);
+        if (TakeableFor(colony, request, warehouse, match) > 0) return true;
+        return SpareForRequest(colony, request) is { } spare && TakeableFor(colony, request, new[] { spare.Chest }, spare.Spare) > 0;
     }
 
     /// <summary>Gives a courier another request it brings along on the same trip (same chest to deliver to).</summary>
@@ -392,7 +404,7 @@ public partial class ColonyManager
         double warehouseWait = courier ? Config.WorkerFetchesAfterHours : 0;
         double hutWait = courier ? Config.WorkerFetchesFromHutsHours : 0;
         List<BlockEntityContainer>? warehouse = null;
-        foreach (var request in colony.Requests.OrderBy(r => r.RequestId))
+        foreach (var request in RequestsInOrder(colony))
         {
             if (request.Remaining <= 0) continue;
             if (!requestSeen.TryGetValue(request.RequestId, out double since)) requestSeen[request.RequestId] = since = now;
@@ -402,11 +414,41 @@ public partial class ColonyManager
             if (colony.WarehousePos != null && (!courier || Config.WorkerFetchesAfterHours > 0) && now - since >= warehouseWait)
             {
                 warehouse ??= WarehouseContainers(colony).Cast<BlockEntityContainer>().ToList();
-                if (SoonestToSpoil(warehouse, match) is { } chest) return (request, chest, match, false);
+                if (SoonestToSpoil(warehouse, match) is { } chest && TakeableFor(colony, request, warehouse, match) > 0) return (request, chest, match, false);
             }
-            if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare) return (request, spare.Chest, spare.Spare, true);
+            if (Config.WorkersFetchFromHuts && now - since >= hutWait && SpareForRequest(colony, request) is { } spare
+                && TakeableFor(colony, request, new[] { spare.Chest }, spare.Spare) >= Math.Max(1, Math.Min(request.Remaining, Config.WorkerFetchFromHutMin)))
+                return (request, spare.Chest, spare.Spare, true);
+            if (now - since >= 2) LogWhyWaiting(colony, request, hut);
         }
         return null;
+    }
+
+    readonly HashSet<long> waitLogged = new();
+
+    /// <summary>
+    /// 0.215.0 (test 6, bug 11, cause not confirmed): once per request that has waited 2 game hours, the log says which
+    /// other huts hold what it asks for and why each keeps it, so the next test shows the reason.
+    /// </summary>
+    void LogWhyWaiting(Colony colony, DeliveryRequest request, Building asker)
+    {
+        if (!waitLogged.Add(request.RequestId)) return;
+        var match = Matcher(request.ItemCode);
+        var parts = new List<string>();
+        foreach (var hut in colony.Buildings.Where(b => b != asker && IsWorkerHut(b.Type) && HasOwnStorage(b.Type) && !b.IsStation))
+        {
+            var storage = HutStorage(colony, hut).ToList();
+            int have = CountItems(storage, s => match(s));
+            if (have == 0) continue;
+            var spare = SpareForOthers(colony, hut);
+            int free = CountItems(storage, s => match(s) && spare(s));
+            var sample = storage.SelectMany(c => c.Inventory).FirstOrDefault(s => !s.Empty && match(s.Itemstack))?.Itemstack;
+            string why = free > 0 ? "spare " + free : sample != null && IsMinStock(hut, sample) ? "kept as Minimum stock"
+                : sample != null && HasHutRecipes(hut.Type) && HutRecipeInputs(colony, hut)(sample) ? "kept for its own recipes" : "kept for its worker";
+            parts.Add($"{hut.Type} holds {have} ({why})");
+        }
+        Mod.Logger.Notification("[requests] {0}: {1} for {2} has waited 2 game hours; {3}", request.RequestId, request.ItemCode, asker.Type,
+            parts.Count == 0 ? "no other hut holds any" : string.Join(", ", parts));
     }
 
     /// <summary>
@@ -435,14 +477,28 @@ public partial class ColonyManager
     /// the hut's storage already holds as many as it still asks for. Things the worker brought home himself or a
     /// player put in left the request open (5 sticks asked for with 35 in the hut).
     /// </summary>
+    /// <summary>What the hut held of a request's thing (and how many had been delivered) when the request was first seen (bug 27).</summary>
+    readonly Dictionary<(string Colony, int Request), (int Have, int Delivered)> tidyBaseline = new();
+
     void TidyHutRequests(Colony colony)
     {
+        if (tidyBaseline.Count > 5000) tidyBaseline.Clear();
         foreach (var request in colony.Requests.Where(r => r.RequestedBy.StartsWith("building:") && r.LeasedByCitizenId == 0 && r.Remaining > 0).ToList())
         {
             if (ParseToolCode(request.ItemCode) != null || RequestHut(colony, request) is not { } hut) continue;
             if (hut.Type == BuildingTypes.Builder || !IsWorkerHut(hut.Type) || RequestTag(hut) != request.RequestedBy) continue;
-            if (CountItems(HutStorage(colony, hut).ToList(), Matcher(request.ItemCode)) >= request.Remaining)
+            int have = CountItems(HutStorage(colony, hut).ToList(), Matcher(request.ItemCode));
+            // 0.215.6 (test 6.1, bug 27): a request is for what the hut lacks on top of what it already holds (the
+            // Craftsman asked for 5 more sticks with 25 in the hut for a 30-stick plan). It closes only once that much
+            // more has come in since it was opened, by hand or from the worker; before, it closed at once and opened
+            // again every 10 seconds, and the worker never fetched the sticks lying in the Gatherer's Hut.
+            var key = (colony.ColonyId, request.RequestId);
+            if (!tidyBaseline.TryGetValue(key, out var start)) tidyBaseline[key] = start = (have, request.Delivered);
+            if (have - start.Have >= request.Remaining + (request.Delivered - start.Delivered))
                 CancelRequest(colony, request, "the hut already has it in its storage");
+            // 0.215.0 (test 6, bug 7): a hut never asks for what it makes itself (older saves have such requests).
+            else if (request.Delivered == 0 && OwnMakeFor(colony, hut, Matcher(request.ItemCode)) is { } own && IsOwnRecipeInput(colony, hut, own))
+                CancelRequest(colony, request, "the hut makes it itself");
         }
     }
 }

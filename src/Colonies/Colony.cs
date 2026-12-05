@@ -334,6 +334,24 @@ public class Building
     [ProtoMember(8)] public int BuilderCitizenId;
     /// <summary>How far, in blocks, the worker of a Forester's or Farmer's Hut goes out; 0 uses the config default.</summary>
     [ProtoMember(9)] public int WorkRadius;
+    /// <summary>
+    /// A Forester's Hut: how far its forester goes for trees now (0.215.0, test 6 step-in 2). Grows by itself, step by step
+    /// up to ForesterMaxRadius, while no trees are in reach, also past a Work area set by hand. 0 = not grown.
+    /// </summary>
+    [ProtoMember(5300)] public int ForesterReach;
+    /// <summary>A Forester's Hut, Replanting tab (0.215.0): tree kinds (wood names) NOT ticked under "Replant with". Empty = all ticked.</summary>
+    [ProtoMember(5301)] public List<string> ReplantOff = new();
+    /// <summary>A Forester's Hut, Replanting tab: tree kinds NOT ticked under "Plant more of". Empty = all ticked (Aaron 09:43).</summary>
+    [ProtoMember(5302)] public List<string> PlantMoreOff = new();
+    /// <summary>A Forester's Hut, Replanting tab: show every tree type the game has, not only seeds the colony has.</summary>
+    [ProtoMember(5303)] public bool ReplantShowAll;
+    /// <summary>
+    /// Allowed to collect tab, "keep up to" (0.215.0, Aaron 10:18): the numbers a player set, by row key (0 = no limit).
+    /// A key not here uses the default (ColonyManager.DefaultCollectLimit).
+    /// </summary>
+    [ProtoMember(5304)] public Dictionary<string, int> CollectLimits = new();
+    /// <summary>0.215.0 (bug 8): where the Craftsman's knapping stone lies on the ground while a piece is knapped, or null.</summary>
+    [ProtoMember(5305)] public BlockPos? KnapPos;
     /// <summary>A guard goes along with this hut's worker.</summary>
     [ProtoMember(10)] public bool Escort;
     /// <summary>A Farmer's Hut's farmer leaves berry bushes and fruit trees alone.</summary>
@@ -1150,6 +1168,14 @@ public class Colony
     [ProtoMember(3711)] public bool AutoHiring;
     /// <summary>Settlers with no home move into homes with free beds by themselves.</summary>
     [ProtoMember(3712)] public bool AutoHousing;
+    // 5310-5319: starting food (0.215.0, ColonyManager.StartingFood.cs).
+    /// <summary>The Town Hall switch for starting food: on for new colonies, off for colonies founded before 0.215.0.</summary>
+    [ProtoMember(5310)] public bool StartingFood;
+    /// <summary>The starting food has been put in the Town Hall (once per colony).</summary>
+    [ProtoMember(5311)] public bool StartingFoodGiven;
+    /// <summary>0.215.0 (bug 8): the Town Hall's Fast crafting switch. Off: settlers smith, knap, shape clay and mend
+    /// tools strike by strike on the real anvil, knapping stone and clay, as a player does. On: the older quick way.</summary>
+    [ProtoMember(5312)] public bool FastCrafting;
     // 4500-4509: test settings (0.196.0, ColonyManager.TestSafety.cs).
     /// <summary>Settlers take no damage, so none can die.</summary>
     [ProtoMember(4500)] public bool SettlersUnhurt;

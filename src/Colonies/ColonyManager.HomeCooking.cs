@@ -216,7 +216,36 @@ public partial class ColonyManager
     public static bool FireHasFood(BlockEntityFirepit pit) =>
         !pit.outputSlot.Empty && pit.outputSlot.Itemstack.Collectible.NutritionProps != null;
 
+    /// <summary>
+    /// 0.215.3 (test 6.1, bug 22, Aaron): true when the fire pit went out with anything still on it that a fire cooks:
+    /// raw food, roots, a pot of food. Whoever uses that fire feeds it and lights it again, as a player would.
+    /// Things a cooking fire never finishes (ore, clay) are left alone, so no fuel is burned for nothing.
+    /// </summary>
+    public static bool FireWentOutWithFood(BlockEntityFirepit pit) =>
+        !pit.IsBurning && pit.inputSlot.Itemstack is { } input
+        && (input.Block is BlockCookingContainer
+            || input.Collectible.CombustibleProps is { SmeltedStack: not null, SmeltingType: EnumSmeltType.Cook or EnumSmeltType.Convert or EnumSmeltType.Bake });
+
+    /// <summary>
+    /// 0.215.4 (test 6.1, Aaron): true in the first GathererFireMorningHours after the settler gets up and in the last
+    /// GathererFireEveningHours before bedtime, the times a Gatherer sees to her fire pit: roots and fuel on in the
+    /// morning, roasted roots off and the fire fed again in the evening.
+    /// </summary>
+    public bool FireTendingTime(Colony colony, CitizenRecord citizen)
+    {
+        float hour = sapi.World.Calendar.HourOfDay;
+        float wake = (WakeHour(colony) + TraitAdd(citizen, "sleepEnd") + 24) % 24;
+        float bed = (BedHour + TraitAdd(citizen, "sleepStart") + 24) % 24;
+        float sinceWake = (hour - wake + 24) % 24, toBed = (bed - hour + 24) % 24;
+        return sinceWake <= Config.GathererFireMorningHours || toBed <= Config.GathererFireEveningHours;
+    }
+
+    /// <summary>True when the fire pit holds anything finished to take off (cooked food, or anything else in its output).</summary>
+    public static bool FireHasOutput(BlockEntityFirepit pit) => !pit.outputSlot.Empty;
+
     /// <summary>True when the fire pit can be fed or already burns, with what the settler carries or the home holds.</summary>
     public bool CanFuel(Colony colony, Building home, CitizenRecord citizen, BlockEntityFirepit pit) =>
-        pit.IsBurning || !pit.fuelSlot.Empty || PackCount(citizen, IsFirewood) > 0 || HomeSupply(colony, home, IsFirewood) != null;
+        pit.IsBurning || !pit.fuelSlot.Empty || PackCount(citizen, IsCookingFuel) > 0 || HomeSupply(colony, home, IsCookingFuel) != null
+        // 0.215.0 (bug 14): a Gatherer's Hut also burns the peat or sticks in its own storage.
+        || CountItems(HutStorage(colony, home), IsCookingFuel) > 0;
 }

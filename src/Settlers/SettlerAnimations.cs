@@ -167,6 +167,15 @@ public class SettlerAnimations : ModSystem
                 shelter.Remove("blendMode");
             }
         }
+        // 0.215.0 (test 6, bug 13): the player starts its eating by animation code alone ("eat"), with no entry in
+        // player.json, so the villager's hand on the belly stayed. When the player's hand-to-mouth eating was copied
+        // into the settler shapes, "eat" now plays it.
+        if (PlayerAnimations.Contains("eat"))
+        {
+            foreach (var old in target.OfType<JObject>().Where(a => (string?)a["code"] == "eat").ToList()) old.Remove();
+            if (!source.OfType<JObject>().Any(a => (string?)a["code"] == "eat"))
+                target.Add(new JObject { ["code"] = "eat", ["animation"] = "eat", ["weight"] = 5 });
+        }
         var have = new HashSet<string>(target.Select(a => (string?)a["code"] ?? "").Where(c => c.Length > 0));
         int added = 0;
         foreach (var anim in source.OfType<JObject>())

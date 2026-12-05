@@ -21,6 +21,11 @@ public class ColonyConfig
     /// <summary>Settlers that arrive when a colony is founded (rolled between min and max).</summary>
     public int StartingSettlersMin = 3;
     public int StartingSettlersMax = 4;
+    /// <summary>
+    /// 0.215.0 (test 6, bug 10, Aaron): a new colony starts with this many days of bread for each starting settler,
+    /// in the Town Hall's storage (0 = none). The Town Hall's Starting food switch can also give it later, once.
+    /// </summary>
+    public double StartingFoodDays = 3;
 
     public int MaxConcurrentPathRequestsPerColony = 4;
 
@@ -41,7 +46,19 @@ public class ColonyConfig
     public float StarvationDamagePerHour = 0.5f;
 
     // Sleep
+    /// <summary>Bedtime with fixed hours (FixedSleepHours on). With the sun (the default since 0.215.0) bedtime is SunBedHour.</summary>
     public float SleepStartHour = 21f;
+    /// <summary>
+    /// 0.215.0 (test 6, Aaron): false (default) = settlers get up when the sun is over the horizon at the Town Hall, which
+    /// moves through the year (about 4:30 in May, about 8 in deep winter), and go to bed at SunBedHour. True = the old
+    /// fixed hours, SleepStartHour to SleepEndHour. Traits still shift both, and guards on night watch keep their own.
+    /// </summary>
+    public bool FixedSleepHours = false;
+    /// <summary>Bedtime when settlers wake with the sun (0.215.0, Aaron: 8 pm all year).</summary>
+    public float SunBedHour = 20f;
+    /// <summary>With the sun, settlers never get up before this hour or after SunLatestWake (far north or south).</summary>
+    public float SunEarliestWake = 3f;
+    public float SunLatestWake = 9.5f;
     /// <summary>
     /// A colony's starting kit (0.201.0): the first settler who needs one of these tools and finds none is handed a
     /// flint one from the Town Hall, once per tool and colony. Empty: no kit. Off since 0.206.0 (Aaron: scrapped
@@ -98,6 +115,7 @@ public class ColonyConfig
     /// home, whatever its work status says (0.209.0, Aaron: 2 game hours). 0: off.
     /// </summary>
     public double StuckRescueHours = 2;
+    /// <summary>Getting-up hour with fixed hours (FixedSleepHours on); with the sun it follows sunrise.</summary>
     public float SleepEndHour = 6f;
     /// <summary>A settler that cannot find a path to its bed but is this close (blocks) gets into it anyway, instead of sleeping on the floor.</summary>
     public float BedFindWayRange = 16f;
@@ -252,6 +270,8 @@ public class ColonyConfig
     public int ForesterSeedReserve = 8;
     /// <summary>A forester plants spare tree seeds beside trees it fells that are at least this many blocks from every colony building (0.210.0, Aaron: 50 to 100). 0 turns it off.</summary>
     public int ForesterPlantAway = 50;
+    /// <summary>0.215.0 (test 6, bug 3, Aaron): a forester with spare seeds walks out and plants them near other trees, not only on stumps.</summary>
+    public bool ForesterPlantsNearTrees = true;
     /// <summary>
     /// The forester also clears wild bushes and leaves standing on the ground near its hut (the leaves give sticks).
     /// The Allowed to collect tab still counts: a wood turned off there is left alone.
@@ -576,6 +596,14 @@ public class ColonyConfig
     /// colony building, so it does not tidy away stones placed on purpose.
     /// </summary>
     public bool GathererPicksUpStones = true;
+    /// <summary>
+    /// 0.215.0 (test 6, bug 2, Aaron): a worker waiting for loose sticks, flint or stones its hut asked for picks them up
+    /// itself when they lie within WorkerLooseRadius blocks of it, as a player would.
+    /// </summary>
+    public bool WorkersPickUpLoose = true;
+    public int WorkerLooseRadius = 24;
+    /// <summary>Seconds between looks for loose things, per worker (the look reads the ground around it).</summary>
+    public float WorkerLooseLookSeconds = 20f;
     /// <summary>The gatherer cuts the tops off cattails, papyrus and tule, the way a knife does, leaving the plant.</summary>
     public bool GathererCutsReeds = true;
     /// <summary>When the colony runs low on food the gatherer digs up reeds for their roots and roasts them on a fire pit by its hut.</summary>
@@ -945,6 +973,12 @@ public class ColonyConfig
     public bool SupportAllies = true;
     /// <summary>Default for new colonies' "Militia fights raids" switch (0.214.0): armed, healthy, grown settlers gather at the Town Hall and fight raiders.</summary>
     public bool MilitiaFightsRaids = true;
+    /// <summary>
+    /// 0.215.0 (test 6, bug 15): players see settlers up to this many blocks away, when their own view distance shows that
+    /// land. The game's default for creatures is 128, which made far settlers vanish. Settlers within this range of a
+    /// player also keep moving as creatures near players do.
+    /// </summary>
+    public int SettlerSeenRange = 256;
     /// <summary>A settler coming back near a player after being far out has its position sent again (0.214.0, test 5 bug 1).</summary>
     public bool ResendPositionNearPlayer = true;
     /// <summary>A Farmer whose walks keep failing against a wooden fence near its farm puts a gate in it (0.214.0, test 5 bug 3; a gate, not a gap, since 0.214.2).</summary>
@@ -1013,6 +1047,22 @@ public class ColonyConfig
     public int CookBatch = 4;
     /// <summary>Firewood a cook puts in the fire pit at once.</summary>
     public int CookFirewood = 4;
+    /// <summary>
+    /// 0.215.4 (test 6.1, Aaron): the Gatherer sees to her fire pit only at the start and the end of her day, so it no
+    /// longer cuts her gathering short. Hours after she gets up, and hours before bedtime, when she may tend it.
+    /// </summary>
+    public float GathererFireMorningHours = 1.5f;
+    public float GathererFireEveningHours = 2f;
+    /// <summary>Roots the Gatherer puts on the fire at once (0.215.4): the whole stack roasts together while she is out.</summary>
+    public int GathererRoastBatch = 32;
+    /// <summary>Bug 24 (0.215.6): the longest the Gatherer stands by a batch of roots on the fire, in real minutes.</summary>
+    public float GathererWatchMinutes = 20f;
+    /// <summary>Bug 26 (0.215.6): with at least this many days of food, requested reed tops come before food.</summary>
+    public double CattailUrgentFoodDays = 1;
+    /// <summary>Bug 26: reeds this close to the Gatherer's Hut with tops to cut keep the gatherer from far trips.</summary>
+    public int ReedsNearBlocks = 100;
+    /// <summary>Bug 26: the farthest a gatherer goes from its hut while near reeds still have tops (0 = no cap).</summary>
+    public int FarTripCapBlocks = 300;
     /// <summary>Firewood the cook puts on the fire for a pot meal (0.213.22): a stew cooks longer than a grilled piece.</summary>
     public int CookMealFirewood = 8;
     /// <summary>The Smelter takes unburnt fuel off the fire pit after the last pour, the Blacksmith out of the forge once the ingots are hot (0.213.22).</summary>
@@ -1114,6 +1164,19 @@ public class ColonyConfig
     };
     /// <summary>Extra hammer strikes a blacksmith takes to beat the slag out of a bloom, on top of those for its size.</summary>
     public int BloomExtraStrikes = 4;
+
+    // Crafting you can watch (0.215.0, test 6 bug 8). With the Town Hall's Fast crafting switch off (the default)
+    // smithing, knapping, clay forming and tool repair go one strike at a time on the real anvil, knapping stone and clay.
+    /// <summary>Seconds per strike (or clay step) when crafting strike by strike, as a player clicks about once a second.</summary>
+    public float StrikeSeconds = 1.0f;
+    /// <summary>Most a settler's skill and traits can speed up strike-by-strike crafting (0.25 = a quarter faster).</summary>
+    public float StrikeMaxSpeedup = 0.25f;
+    /// <summary>Clay voxels the potter adds or takes away per step (a short row, as a player does with a bigger brush).</summary>
+    public int PotterVoxelsPerStep = 4;
+    /// <summary>Most strikes a smithing plan may take; a piece not done by then is finished by the last strike.</summary>
+    public int SmithPlanMaxStrikes = 400;
+    /// <summary>Game hours a half-done piece stays on the anvil for its smith before another smith may take the anvil.</summary>
+    public double AnvilWorkKeepHours = 24;
 
     // Blacksmith
     /// <summary>Seconds a blacksmith takes to load or fuel the forge, or take the hot ingots out.</summary>
@@ -2005,6 +2068,11 @@ public class ColonyConfig
     /// (0.209.0, Aaron): straight away while the colony has no Courier.
     /// </summary>
     public bool WorkersFetchFromHuts = true;
+    /// <summary>
+    /// 0.215.5 (test 6.1, bug 25): a worker walks to another hut for its request only when that hut can spare this
+    /// many, or all the request still needs. Before, the Craftsman walked to the Gatherer's Hut for 1 soil at a time.
+    /// </summary>
+    public int WorkerFetchFromHutMin = 8;
     /// <summary>With a Courier in the colony, a worker still goes to another hut himself after waiting this many game hours (0.209.0).</summary>
     public double WorkerFetchesFromHutsHours = 24;
     /// <summary>

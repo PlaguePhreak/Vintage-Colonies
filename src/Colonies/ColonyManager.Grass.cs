@@ -21,6 +21,10 @@ public partial class ColonyManager
     static readonly AssetLocation DryGrassCode = new("game:drygrass");
 
     /// <summary>How much more dry grass the colony needs than it has, 0 when none; worked out at most every 5 seconds.</summary>
+    /// <summary>RequestOrderOf for dry grass (0.215.5): int.MaxValue when no open request asks for it.</summary>
+    public int GrassRequestOrder(Colony colony) =>
+        sapi.World.GetItem(DryGrassCode) is { } dry ? RequestOrderOf(colony, new[] { new ItemStack(dry) }) : int.MaxValue;
+
     public int GrassShort(Colony colony)
     {
         if (!Config.GathererCutsGrass) return 0;
@@ -112,6 +116,8 @@ public partial class ColonyManager
             ba.MarkBlockDirty(pos);
         }
         StoreHarvest(colony, hut, worker, drops, pos);
+        // 0.215.0 (test 6, bug 9, Aaron): the knife wears by one per cut, as for a player.
+        WearCarriedTool(colony, worker, s => IsKnife(s));
         int got = drops.Where(d => d.Collectible.Code == DryGrassCode).Sum(d => d.StackSize);
         if (grassShort.TryGetValue(colony.ColonyId, out var cached)) grassShort[colony.ColonyId] = (cached.Ms, Math.Max(0, cached.Short - got));
         AddStat(hut, "grass-cut");
