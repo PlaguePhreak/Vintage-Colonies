@@ -25,12 +25,17 @@ public class AiTaskSettlerSawyer : AiTaskSettlerWorker
     protected override string Job => Jobs.Sawyer;
     protected override string HutType => BuildingTypes.Sawmill;
     protected override EnumTool Tool => EnumTool.Saw;
-    protected override bool WorkNeedsTool => recipe?.Tool != null;
+    protected override bool WorkNeedsTool => recipe?.Tool != null && !manager!.TakesOtherTools(recipe);
     protected override ItemMatch Stock => _ => false;
     protected override float WorkSeconds => manager!.Config.SawmillSecondsPerCraft;
 
     /// <summary>It carries the wood for what it is making.</summary>
-    protected override bool AlsoKeeps(ItemStack stack) => kind?.IsInput(stack) == true;
+    protected override bool AlsoKeeps(ItemStack stack) => kind?.IsInput(stack) == true
+        || kind?.Recipes.Any(r => manager!.TakesOtherTools(r) && (r.Tool?.SatisfiesAsIngredient(stack, false) == true || r.Tool2?.SatisfiesAsIngredient(stack, false) == true)) == true;
+
+    /// <summary>The tools of a recipe that is not made with a saw (the fruit press: a hammer and a chisel) are carried.</summary>
+    bool ToolsAtHand(CitizenRecord citizen, ColonyManager.SawRecipe r) =>
+        !manager!.TakesOtherTools(r) || manager.CarriesTool(citizen, r.Tool, Hand?.Itemstack) && manager.CarriesTool(citizen, r.Tool2, Hand?.Itemstack);
 
     protected override string WorkAnimation(ItemSlot? hand) => HoldsTool ? base.WorkAnimation(hand) : "interactstatic";
 
@@ -49,7 +54,7 @@ public class AiTaskSettlerSawyer : AiTaskSettlerWorker
         // Make something the wood is on hand for.
         foreach (var want in wanted)
         {
-            var ready = want.Recipes.FirstOrDefault(r => m.HasSawInputs(citizen, r));
+            var ready = want.Recipes.FirstOrDefault(r => m.HasSawInputs(citizen, r) && ToolsAtHand(citizen, r));
             if (ready == null) continue;
             kind = want;
             recipe = ready;
@@ -63,6 +68,12 @@ public class AiTaskSettlerSawyer : AiTaskSettlerWorker
                 1, m.Config.SawmillBatch);
             foreach (var r in want.Recipes)
             {
+                // A hammer and a chisel for the fruit press: from the hut storage, or asked for.
+                if (!ToolsAtHand(citizen, r))
+                {
+                    kind = want;
+                    if (FetchTaughtTool(colony, citizen, hut, storage, want, r)) return true;
+                }
                 // Wood in the hut storage: fetch what is missing.
                 foreach (var (part, quantity) in r.Inputs)
                 {
@@ -95,7 +106,7 @@ public class AiTaskSettlerSawyer : AiTaskSettlerWorker
     {
         var m = manager!;
         if (recipe == null) return;
-        if (recipe.Tool != null && Hand is { } hand && HoldsTool) m.WearTool(entity, hand);
+        if (recipe.Tool != null && !m.TakesOtherTools(recipe) && Hand is { } hand && HoldsTool) m.WearTool(entity, hand);
         entity.World.PlaySoundAt(new AssetLocation("sounds/block/planks"), target.X + 0.5, target.Y + 0.5, target.Z + 0.5, null, true, 16);
         m.SawCraft(colony, hut, citizen, recipe);
     }

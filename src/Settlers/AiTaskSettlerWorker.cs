@@ -299,7 +299,7 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
     /// The tools a taught recipe takes that the worker does not carry: it walks to the hut storage for one there,
     /// or asks couriers to bring one from the warehouse. True when it walks to get one.
     /// </summary>
-    bool FetchTaughtTool(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, ColonyManager.SawKind want, ColonyManager.SawRecipe recipe)
+    protected bool FetchTaughtTool(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, ColonyManager.SawKind want, ColonyManager.SawRecipe recipe)
     {
         var m = manager!;
         foreach (var tool in new[] { recipe.Tool, recipe.Tool2 })
@@ -314,6 +314,8 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
                 return FetchSupplies(chest.Pos, fits, 1);
             }
             if (m.CodeInWarehouse(colony, fits) is { } code) m.EnsureCraftRequest(colony, hut, code, 1);
+            // None anywhere: ask for one by kind, so the hut that makes it gets the order (0.213.10).
+            else if (m.ToolAskCode(tool) is { } ask) m.EnsureCraftRequest(colony, hut, ask, 1);
         }
         return false;
     }

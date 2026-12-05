@@ -1103,6 +1103,11 @@ public class ColonyConfig
     public string[] SawmillWoodParts = { "log", "logsection", "debarkedlog", "plank", "planks", "plankslab", "firewood", "stick", "supportbeam" };
     /// <summary>The tools a sawyer's recipe may take, by the first part of the code. Recipes with any other tool are left to players.</summary>
     public string[] SawmillToolParts = { "saw" };
+    /// <summary>
+    /// Things the sawyer may also make although they are not wood alone, as item or block codes (0.213.10, Aaron: the
+    /// fruit press takes resin, fat and a metal rod, with a hammer and a chisel). Up to two tools of any kind.
+    /// </summary>
+    public string[] SawmillExtraOutputs = { "game:fruitpress-*" };
     /// <summary>Recipes that take more pieces of wood than this are left to players.</summary>
     public int SawmillMaxInputs = 16;
     /// <summary>The most times over the sawyer fetches or asks couriers for the wood of one recipe at once.</summary>

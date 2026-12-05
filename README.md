@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## The Sawyer makes the fruit press (0.213.10)
+
+"Fruit press" is on the Sawmill tab. It takes 9 boards, 2 resin, 1 rendered fat and 1 metal rod, with a hammer and a chisel. The Sawyer fetches the parts and tools from its hut storage, or asks for them. Settlers do not use the press yet.
+
 ## Crocks on shelves (0.213.9)
 
 The game's own shelves inside a Cook's Hut are now kitchen shelves. The cook puts filled crocks and bowls of food on them, eight to a shelf, before using chests. Settlers eat from them and the cook takes the empties back to refill. Couriers bring spare filled crocks from the Warehouse when a shelf has room. Shelves outside a Cook's Hut are left alone.

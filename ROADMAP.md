@@ -139,6 +139,7 @@ Things marked *(tested)* have been tried in game. Everything else is built but s
 - Gatherer: one on/off row per ore on Allowed to collect; a requested ore is always taken (0.212.5, 4 Dec 2026, not tested yet)
 - Settlers on an upper floor or in a cellar take the ladder first on a long walk (0.212.6, 4 Dec 2026, not tested yet)
 - Charcoal Burner takes every layer of charcoal from a pit, not 1 per pile (0.212.7, 4 Dec 2026, not tested yet)
+- The Sawyer makes the fruit press (0.213.10, 5 Dec 2026, not tested yet)
 - The game's shelves in a Cook's Hut hold filled crocks and bowl meals (0.213.9, 5 Dec 2026, not tested yet)
 - Fix: filling in a mine on a hillside no longer fills the open air beside it (0.213.8, 4 Dec 2026, not tested yet)
 - Fix: workers take a tool from the tool bar into the hand again (0.213.7, 4 Dec 2026, not tested yet)
