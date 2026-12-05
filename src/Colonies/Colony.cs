@@ -1079,6 +1079,8 @@ public class Colony
     [ProtoMember(80)] public bool? SelfDefence;
     /// <summary>Colony militia: settlers with a weapon come to help a nearby settler who is attacked. Null until changed, so the server config decides.</summary>
     [ProtoMember(81)] public bool? SupportAllies;
+    /// <summary>Colony militia (0.214.0): armed settlers gather at the Town Hall and fight raiders. Null until changed, so the server config decides.</summary>
+    [ProtoMember(82)] public bool? MilitiaFightsRaids;
     /// <summary>Raids (Town Hall Settings tab): 0 on, 1 off, 2 only when an officer presses Start raid.</summary>
     [ProtoMember(3200)] public int RaidMode;
     /// <summary>Raid size: 0 smaller, 1 normal, 2 bigger.</summary>

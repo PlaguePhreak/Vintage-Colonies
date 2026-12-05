@@ -198,7 +198,7 @@ public partial class ColonyNetwork : ModSystem
             ColonyAction.RecallCitizen => RecallCitizen(colony, role, packet.CitizenId),
             ColonyAction.SetColonyBanner or ColonyAction.ReplaceBanners or ColonyAction.SetBannerOnNew => BannerAction(player, colony, role, packet),
             ColonyAction.SetPermadeath => SetPermadeath(colony, role, packet.Text == "1"),
-            ColonyAction.SetSelfDefence or ColonyAction.SetSupportAllies => SetMilitia(colony, role, packet),
+            ColonyAction.SetSelfDefence or ColonyAction.SetSupportAllies or ColonyAction.SetMilitiaRaids => SetMilitia(colony, role, packet),
             ColonyAction.SetGuardRanged => SetGuardRanged(colony, role, packet),
             ColonyAction.SetRaidMode or ColonyAction.SetRaidSize or ColonyAction.StartRaid or ColonyAction.SetRaidRace => RaidAction(colony, role, packet),
             ColonyAction.SetBailiffRule => SetBailiffRule(player, colony, role, packet.Text),
@@ -403,6 +403,7 @@ public partial class ColonyNetwork : ModSystem
     {
         if (role < ColonyRole.Officer) return "createacolony:denied-officer";
         if (packet.Action == ColonyAction.SetSelfDefence) colony.SelfDefence = packet.Text == "1";
+        else if (packet.Action == ColonyAction.SetMilitiaRaids) colony.MilitiaFightsRaids = packet.Text == "1";
         else colony.SupportAllies = packet.Text == "1";
         return null;
     }
@@ -978,6 +979,7 @@ public partial class ColonyNetwork : ModSystem
             RaidRaces = ColonyManager.RaidRaces.Where(r => Manager.Config.RaidFactions.Contains(r)).ToList(),
             RaidRacesOff = colony.RaidRacesOff.ToList(),
             SupportAllies = Manager.SupportAllies(colony),
+            MilitiaFightsRaids = Manager.MilitiaFightsRaids(colony),
             FreeBeds = Manager.FreeBeds(colony),
             WandererDays = config.Wanderers ? Manager.WandererEveryDays(colony) : 0,
             WanderersNeedFreeBed = config.WanderersNeedFreeBed,

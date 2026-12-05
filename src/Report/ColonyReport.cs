@@ -331,6 +331,11 @@ public class ColonyReportSystem : ModSystem
             foreach (var line in manager.WalkSummary(colony)) sb.AppendLine(line);
         });
 
+        Section(sb, "Raids", () =>
+        {
+            foreach (var line in manager.RaidReportLines(colony)) sb.AppendLine(line);
+        });
+
         Section(sb, "Mayor and Bailiff", () =>
         {
             foreach (var line in manager.OfficeLines(colony)) sb.AppendLine(line);

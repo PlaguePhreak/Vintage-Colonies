@@ -60,6 +60,8 @@
 					{ "code": "settlerfirefight", "animation": "sprint", "priority": 3.1, "movespeed": 0.03 },
 					// Freezing (cold for hours): goes to warm up by a fire, see AiTaskSettlerWarmUp (0.210.4).
 					{ "code": "settlerwarmup", "animation": "walk", "priority": 2.9, "movespeed": 0.02 },
+					// In a raid with "Militia fights raids" on: armed settlers gather at the Town Hall and fight (0.214.0), see AiTaskSettlerMilitia.
+					{ "code": "settlermilitia", "animation": "sprint", "priority": 3.05, "movespeed": 0.03 },
 					{ "code": "settlershelter", "animation": "walk", "priority": 3.0, "movespeed": 0.025 },
 					{ "code": "settlersleep", "animation": "walk", "priority": 2.0, "movespeed": 0.018 },
 					{ "code": "settlereat", "animation": "walk", "priority": 1.5, "movespeed": 0.02 },

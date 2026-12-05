@@ -149,7 +149,7 @@ public partial class ColonyManager
     /// </summary>
     public bool FightsBack(Colony colony, CitizenRecord citizen, EntityAgent settler, bool helping = false)
     {
-        if (!(helping ? SupportAllies(colony) : SelfDefence(colony))) return false;
+        if (!(helping ? SupportAllies(colony) || MilitiaEngaged(colony, settler) : SelfDefence(colony))) return false;
         if (citizen.JobCode == Jobs.Guard || citizen.IsDowned || citizen.IsChild || citizen.Visitor) return false;
         if (settler.GetBehavior<EntityBehaviorHealth>() is { } hp && hp.Health < hp.MaxHealth * Config.FightBackMinHealth) return false;
         // A Hunter keeps at it until under half its health (Aaron, 3 Dec), then runs.

@@ -75,6 +75,7 @@ public class CreateAColonyModSystem : ModSystem
         AiTaskRegistry.Register<AiTaskRestlessRaid>("restlessraid");
         AiTaskRegistry.Register<AiTaskSettlerDefend>("settlerdefend");
         AiTaskRegistry.Register<AiTaskSettlerShelter>("settlershelter");
+        AiTaskRegistry.Register<AiTaskSettlerMilitia>("settlermilitia");
         AiTaskRegistry.Register<AiTaskSettlerSleep>("settlersleep");
         AiTaskRegistry.Register<AiTaskSettlerEat>("settlereat");
         AiTaskRegistry.Register<AiTaskSettlerCourier>("settlercourier");

@@ -929,6 +929,12 @@ public class ColonyConfig
     public float FightBackChaseDistance = 6f;
     /// <summary>Default for new colonies' Support allies switch (Colony militia tab): armed settlers help a settler being attacked nearby.</summary>
     public bool SupportAllies = true;
+    /// <summary>Default for new colonies' "Militia fights raids" switch (0.214.0): armed, healthy, grown settlers gather at the Town Hall and fight raiders.</summary>
+    public bool MilitiaFightsRaids = true;
+    /// <summary>A raider that stands still a minute is taken away out of sight, or moved on a few blocks in sight (0.214.0, test 5).</summary>
+    public bool RaidMoveStillRaiders = true;
+    /// <summary>How far from where a militia settler stands (or from the Town Hall) it goes for a raider.</summary>
+    public float MilitiaEngageRadius = 32f;
     /// <summary>Armed settlers this close to a settler being attacked come to help, when Support allies is on.</summary>
     public float SupportAllyRadius = 32f;
     /// <summary>Any grown settler without a weapon is handed a spare one from the Warehouse or the Town Hall's storage (0.202.0).</summary>

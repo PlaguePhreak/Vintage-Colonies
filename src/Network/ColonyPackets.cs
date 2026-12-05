@@ -837,6 +837,7 @@ public class ColonySnapshot
     [ProtoMember(4215)] public int WinterFoodWorkerFeeds;
     [ProtoMember(4216)] public int WinterFirewoodDays;
     [ProtoMember(61)] public bool SupportAllies;
+    [ProtoMember(62)] public bool MilitiaFightsRaids;
     /// <summary>The Bailiff tab (110-119): the bailiff's name ("" for none) and whether they are on duty (BailiffState), the rules, the ledger and the estate report.</summary>
     [ProtoMember(110)] public string BailiffName = "";
     [ProtoMember(111)] public int BailiffState;
@@ -1113,6 +1114,7 @@ public enum ColonyAction
     /// <summary>Colony militia switches (officers); Text is "1" or "0".</summary>
     SetSelfDefence = 140,
     SetSupportAllies = 141,
+    SetMilitiaRaids = 142,
     /// <summary>Colony militia tab (officers): the guard with CitizenId fights with a bow or sling ("1") or up close ("0").</summary>
     SetGuardRanged = 3100,
     /// <summary>Town Hall Settings (officers): raids on ("0"), off ("1") or only when sent ("2"), in Text.</summary>

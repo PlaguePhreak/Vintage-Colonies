@@ -56,7 +56,7 @@ public partial class ColonyManager
             or ColonyAction.SetMarkerGroup or ColonyAction.RemoveMarkers or ColonyAction.RemoveMarker or ColonyAction.MarkRemovedAgain or ColonyAction.SetGatherMode or ColonyAction.SetExploreMode or ColonyAction.SetGardenUse or ColonyAction.SetGardenMix or ColonyAction.SendNestParty or ColonyAction.RecallNestParty
             or ColonyAction.SetCollect or ColonyAction.RenameBuilding or ColonyAction.LinkMineHut or ColonyAction.UnlinkMineHut => RankPerm.HutSettings,
         ColonyAction.Rename or ColonyAction.SetAnyWoodOrStone or ColonyAction.SetColonyBanner or ColonyAction.ReplaceBanners or ColonyAction.SetBannerOnNew
-            or ColonyAction.SetSelfDefence or ColonyAction.SetSupportAllies or ColonyAction.SetRaidMode or ColonyAction.SetRaidSize or ColonyAction.StartRaid
+            or ColonyAction.SetSelfDefence or ColonyAction.SetSupportAllies or ColonyAction.SetMilitiaRaids or ColonyAction.SetRaidMode or ColonyAction.SetRaidSize or ColonyAction.StartRaid
             or ColonyAction.SetBailiffRule or ColonyAction.SetTithe or ColonyAction.SetMarketRule or ColonyAction.StartResearch or ColonyAction.PauseResearch
             or ColonyAction.SetAutoHiring or ColonyAction.SetAutoHousing or ColonyAction.SetEnterMessages or ColonyAction.SetWinterPrep or ColonyAction.SetTestSafety or ColonyAction.MayorAction => RankPerm.TownSettings,
         ColonyAction.WelcomeVisitor or ColonyAction.TurnAwayVisitor => RankPerm.Visitors,

@@ -52,6 +52,10 @@ public partial class ColonyManager
         /// <summary>Undead raids (ColonyManager.Undead): gone for the day, back at AttackAtHours; warned of it again.</summary>
         public bool Resting;
         public bool WarnedAgain;
+        /// <summary>When the raider positions were last written to the log (ms).</summary>
+        public long LastLogMs;
+        /// <summary>Where each raider stood and since when (ms), to find ones standing still (0.214.0, test 5 bug).</summary>
+        public readonly Dictionary<long, (Vec3d At, long Since)> Still = new();
     }
 
     readonly Dictionary<string, ActiveRaid> raids = new();
@@ -76,7 +80,8 @@ public partial class ColonyManager
     }
 
     /// <summary>Settlers who aren't guards stay home while a raid is on its way or under way.</summary>
-    public bool HidesFromRaid(Colony colony, CitizenRecord citizen) => citizen.JobCode != Jobs.Guard && RaidOn(colony) is { Fleeing: false, Resting: false };
+    public bool HidesFromRaid(Colony colony, CitizenRecord citizen) => citizen.JobCode != Jobs.Guard && RaidOn(colony) is { Fleeing: false, Resting: false }
+        && !MilitiaCalled(colony, citizen); // the militia stands up instead (0.214.0)
 
     int GrownSettlers(Colony colony) => colony.Citizens.Count(c => c.Alive && !c.IsChild && !c.Visitor);
 
@@ -239,8 +244,21 @@ public partial class ColonyManager
             SpawnRaiders(colony, raid);
             raid.Attacking = true;
             TellMembers(colony, "createacolony:raid-attack-" + raid.Faction);
+            // Report lines (0.214.0, test 5): a raid leaves a trail in the log.
+            Mod.Logger.Notification("[createacolony] [raid] {0}: {1} raid of {2} from the {3}, gathering at {4}", colony.Name, raid.Faction, raid.Spawned, raid.Side, raid.Gather.AsBlockPos.ToLocalPosition(sapi));
             return;
         }
+
+        // Where each raider is, once a game minute of real time (0.214.0, test 5 report lines).
+        long nowMs = sapi.World.ElapsedMilliseconds;
+        if (nowMs - raid.LastLogMs >= 60_000)
+        {
+            raid.LastLogMs = nowMs;
+            var spots = raid.Raiders.Select(id => sapi.World.GetEntityById(id)).Where(e => e != null && e.Alive)
+                .Select(e => e!.GetName() + " at " + e!.Pos.AsBlockPos.ToLocalPosition(sapi)).ToList();
+            Mod.Logger.Notification("[createacolony] [raid] {0}: {1} raiders left, {2} killed, {3} gone: {4}", colony.Name, raid.Raiders.Count, raid.Killed, raid.Escaped, string.Join("; ", spots));
+        }
+        RaidersStandingStill(colony, raid);
 
         foreach (long id in raid.Raiders.ToList())
         {
@@ -282,6 +300,67 @@ public partial class ColonyManager
         if (raid.Raiders.Count == 0) EndRaid(colony, raid);
     }
 
+    /// <summary>
+    /// Raiders that stood still (test 5, 4 Dec: "the raiders just stand there"): one that has not moved 2 blocks in a
+    /// minute is taken away when no player is within 48 blocks to see it, else it is moved a few blocks on towards the
+    /// nearest settler or the Town Hall, so it gets going again.
+    /// </summary>
+    void RaidersStandingStill(Colony colony, ActiveRaid raid)
+    {
+        if (!Config.RaidMoveStillRaiders) return;
+        long now = sapi.World.ElapsedMilliseconds;
+        foreach (long id in raid.Raiders.ToList())
+        {
+            if (sapi.World.GetEntityById(id) is not EntityAgent { Alive: true } e) continue;
+            if (!raid.Still.TryGetValue(id, out var still) || still.At.SquareDistanceTo(e.Pos.XYZ) > 2 * 2)
+            {
+                raid.Still[id] = (e.Pos.XYZ.Clone(), now);
+                continue;
+            }
+            if (now - still.Since < 60_000) continue;
+            raid.Still[id] = (e.Pos.XYZ.Clone(), now);
+            bool seen = sapi.World.AllOnlinePlayers.Any(p => p.Entity != null && p.Entity.Pos.SquareDistanceTo(e.Pos.XYZ) < 48 * 48);
+            if (!seen)
+            {
+                Mod.Logger.Notification("[createacolony] [raid] {0} stood still a minute at {1} out of sight: taken away", e.GetName(), e.Pos.AsBlockPos.ToLocalPosition(sapi));
+                raid.Loot.Remove(id);
+                e.Die(EnumDespawnReason.Removed);
+                raid.Raiders.Remove(id);
+                raid.Still.Remove(id);
+                raid.Escaped++;
+                continue;
+            }
+            // Towards the nearest settler it could go for, else the Town Hall.
+            var target = colony.Citizens.Where(c => c.Alive && !c.IsDowned).Select(c => sapi.World.GetEntityById(c.EntityId)).Where(s => s != null && s.Alive)
+                .OrderBy(s => s!.Pos.SquareDistanceTo(e.Pos.XYZ)).Select(s => s!.Pos.XYZ).FirstOrDefault() ?? RaidTarget(raid);
+            double dx = target.X - e.Pos.X, dz = target.Z - e.Pos.Z, len = Math.Sqrt(dx * dx + dz * dz);
+            if (len < 3) continue;
+            var column = new BlockPos((int)Math.Floor(e.Pos.X + dx / len * 4), (int)e.Pos.Y, (int)Math.Floor(e.Pos.Z + dz / len * 4), e.Pos.Dimension);
+            if (FreeSpotNear(e, column, 3) is { } spot)
+            {
+                e.TeleportToDouble(spot.X, spot.Y, spot.Z);
+                Mod.Logger.Notification("[createacolony] [raid] {0} stood still a minute: moved on to {1}", e.GetName(), spot.AsBlockPos.ToLocalPosition(sapi));
+            }
+        }
+    }
+
+    /// <summary>The report's lines on the raid going on now, or the next one (0.214.0, test 5 report lines).</summary>
+    public List<string> RaidReportLines(Colony colony)
+    {
+        var lines = new List<string> { "Status: " + RaidStatus(colony), $"Raids so far: {colony.RaidsTotal}, won {colony.RaidsWon}", "Militia fights raids: " + (MilitiaFightsRaids(colony) ? "on" : "off") };
+        if (RaidOn(colony) is not { } raid) return lines;
+        lines.Add($"Raid now: {raid.Faction} from the {raid.Side}, {raid.Spawned} came, {raid.Killed} killed, {raid.Escaped} gone, {(raid.Attacking ? "attacking" : "on the way")}{(raid.Fleeing ? ", running off" : "")}");
+        foreach (long id in raid.Raiders)
+        {
+            if (sapi.World.GetEntityById(id) is not { } e) { lines.Add($"- raider {id}: not loaded"); continue; }
+            string still = raid.Still.TryGetValue(id, out var s) ? $", still for {(sapi.World.ElapsedMilliseconds - s.Since) / 1000} s" : "";
+            lines.Add($"- {e.GetName()} at {e.Pos.AsBlockPos.ToLocalPosition(sapi)}{(e.Alive ? "" : " (dead)")}{still}");
+        }
+        foreach (var c in colony.Citizens.Where(c => c.Alive && militiaEngaged.Contains(c.EntityId)))
+            lines.Add($"- militia {c.Name} is fighting");
+        return lines;
+    }
+
     bool OffColonyLand(Colony colony, Entity e, int margin)
     {
         var pos = e.Pos;
@@ -291,6 +370,8 @@ public partial class ColonyManager
     void EndRaid(Colony colony, ActiveRaid raid)
     {
         raids.Remove(colony.ColonyId);
+        Mod.Logger.Notification("[createacolony] [raid] {0}: raid over, {1} came, {2} killed, {3} gone", colony.Name, raid.Spawned, raid.Killed, raid.Escaped);
+        foreach (var c in colony.Citizens) militiaEngaged.Remove(c.EntityId);
         bool won = raid.Killed > 0 && raid.Killed >= raid.Escaped;
         if (won)
         {
@@ -372,6 +453,8 @@ public partial class ColonyManager
         if (RaidOf(entity) is not { } raid) return;
         raid.Raiders.Remove(entity.EntityId);
         raid.Killed++;
+        string by = source?.GetCauseEntity()?.GetName() ?? source?.Type.ToString() ?? "unknown";
+        Mod.Logger.Notification("[createacolony] [raid] raider {0} killed by {1} at {2}", entity.GetName(), by, entity.Pos.AsBlockPos.ToLocalPosition(sapi));
         var at = entity.Pos.XYZ.Add(0, 0.5, 0);
         if (raid.Loot.Remove(entity.EntityId, out var stolen))
         {

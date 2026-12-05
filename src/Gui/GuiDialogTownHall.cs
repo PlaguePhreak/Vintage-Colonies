@@ -166,6 +166,7 @@ public class GuiDialogTownHall : GuiDialog
         SingleComposer.GetSwitch("permadeath")?.SetValue(snapshot.Permadeath);
         SingleComposer.GetSwitch("selfdefence")?.SetValue(snapshot.SelfDefence);
         SingleComposer.GetSwitch("supportallies")?.SetValue(snapshot.SupportAllies);
+        SingleComposer.GetSwitch("militiaraids")?.SetValue(snapshot.MilitiaFightsRaids);
         SingleComposer.GetSwitch("banneronnew")?.SetValue(snapshot.BannerOnNew);
         SingleComposer.GetSwitch("bailiffjobs")?.SetValue(snapshot.BailiffGivesJobs);
         SingleComposer.GetSwitch("bailiffrent")?.SetValue(snapshot.BailiffCollectsRent);
@@ -1199,7 +1200,8 @@ public class GuiDialogTownHall : GuiDialog
         y = composer.Section(Lang.Get("createacolony:militia-settings"), y, Width);
         if (people.Any(c => c.Job == Jobs.Guard)) y = composer.Text(Lang.Get("createacolony:militia-ranged-hint"), GuiKit.Muted(), 0, y, Width, 8);
         y = MilitiaSwitch(composer, "selfdefence", ColonyAction.SetSelfDefence, snapshot.SelfDefence, "militia-selfdefence", "militia-selfdefence-hint", y);
-        MilitiaSwitch(composer, "supportallies", ColonyAction.SetSupportAllies, snapshot.SupportAllies, "militia-supportallies", "militia-supportallies-hint", y);
+        y = MilitiaSwitch(composer, "supportallies", ColonyAction.SetSupportAllies, snapshot.SupportAllies, "militia-supportallies", "militia-supportallies-hint", y);
+        MilitiaSwitch(composer, "militiaraids", ColonyAction.SetMilitiaRaids, snapshot.MilitiaFightsRaids, "militia-raids", "militia-raids-hint", y);
     }
 
     /// <summary>One militia switch with its name and a line on what it does; officers can flip it. Returns the y below it.</summary>
