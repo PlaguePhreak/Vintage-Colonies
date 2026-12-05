@@ -91,9 +91,9 @@ public partial class ColonyManager
         foreach (var c in colony.Citizens.Where(c => c.Alive && !c.Visitor))
         {
             var mine = CarriedItems(c).Where(s => ToolFits(s, tool, 0)).ToList();
-            if (mine.Count > 0 && mine.Max(s => s.Collectible.ToolTier) < 2) stone++;
+            if (mine.Count > 0 && !mine.Any(IsMetalTool)) stone++;
         }
-        return stone > 0 && CountItems(stores, s => ToolFits(s, tool, 2)) < stone;
+        return stone > 0 && CountItems(stores, s => ToolFits(s, tool, 0) && IsMetalTool(s)) < stone;
     }
 
     /// <summary>Every kind of fired tool mold in the game, by what it casts ("pickaxe", "axe", "anvil"...).</summary>

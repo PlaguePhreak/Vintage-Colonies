@@ -23,12 +23,15 @@ public partial class ColonyManager
         var code = stack.Collectible.Code;
         if (crushRecipes.TryGetValue(code, out var known)) return known;
         (GridRecipe, CraftingRecipeIngredient, CraftingRecipeIngredient)? found = null;
-        if (!IsSmeltable(stack))
+        // Never metal that is already made: the game's ingot + chisel recipe gives metal bits, and since any tool
+        // counted as the hammer (0.213.2) the smelter chopped her own ingots back into bits (0.213.13, test 5 day 76).
+        bool madeMetal = code.Path.StartsWith("ingot-") || code.Path.StartsWith("metal");
+        if (!IsSmeltable(stack) && !madeMetal)
         {
             foreach (var recipe in sapi.World.GridRecipes)
             {
                 var output = recipe.Output?.ResolvedItemStack;
-                if (output == null || recipe.ResolvedIngredients == null || !IsSmeltable(output)) continue;
+                if (output == null || recipe.ResolvedIngredients == null || !IsSmeltable(output) || output.Collectible.Code.Path.StartsWith("metalbit")) continue;
                 var parts = recipe.ResolvedIngredients.Where(i => i != null).Select(i => i!).ToList();
                 if (parts.Count != 2) continue;
                 // The game names the hammer by tag ("tool-hammer"), with no item code: any tool part will do (0.213.2).

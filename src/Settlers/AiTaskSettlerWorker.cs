@@ -183,9 +183,9 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
         {
             nextBetterToolMs = entity.World.ElapsedMilliseconds + 60_000;
             var mine = new[] { Hand?.Itemstack }.Concat(manager.CarriedItems(citizen)).Where(s => IsToolStack(s)).ToList();
-            if (mine.Count > 0 && mine.Max(s => s!.Collectible.ToolTier) < 2)
+            if (mine.Count > 0 && !mine.Any(ColonyManager.IsMetalTool))
             {
-                bool Better(ItemStack s) => IsToolStack(s) && s.Collectible.ToolTier >= 2;
+                bool Better(ItemStack s) => IsToolStack(s) && ColonyManager.IsMetalTool(s);
                 var better = manager.MetalToolChest(colony, Better);
                 if (better != null)
                 {
@@ -651,11 +651,13 @@ public abstract class AiTaskSettlerWorker : SettlerTaskBase
             return;
         }
         // The better tool goes in the hand: a copper axe in the pack beats the flint one held (0.213.0).
-        int held = WantsInHand(hand.Itemstack) ? hand.Itemstack!.Collectible.ToolTier : -1;
+        // Rank, not the bare tier: hoes and shovels have no tier in the game, so metal counts 10 more (0.213.13).
+        static int Rank(ItemStack s) => s.Collectible.ToolTier + (ColonyManager.IsMetalTool(s) ? 10 : 0);
+        int held = WantsInHand(hand.Itemstack) ? Rank(hand.Itemstack!) : -1;
         // The tool bar counts too (0.213.7: since 0.213.0 a tool on the tool bar was never taken in the hand again).
-        int packed = manager!.CarriedItems(citizen).Where(s => WantsInHand(s)).Select(s => s.Collectible.ToolTier).DefaultIfEmpty(-1).Max();
+        int packed = manager!.CarriedItems(citizen).Where(s => WantsInHand(s)).Select(Rank).DefaultIfEmpty(-1).Max();
         if (held >= 0 && packed <= held) return;
-        var tool = manager!.TakeFromPack(colony, citizen, s => WantsInHand(s) && s.Collectible.ToolTier == packed, 1);
+        var tool = manager!.TakeFromPack(colony, citizen, s => WantsInHand(s) && Rank(s) == packed, 1);
         if (tool == null) return;
         PutAwayHand(colony, citizen);
         hand.Itemstack = tool;

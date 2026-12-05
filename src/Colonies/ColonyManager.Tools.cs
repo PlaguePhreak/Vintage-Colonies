@@ -32,6 +32,16 @@ public partial class ColonyManager
     /// True for a tool of this type and at least this tier. A prospecting pick never counts as a pickaxe,
     /// so builders and miners leave it for the prospector.
     /// </summary>
+    static readonly string[] StoneToolParts = { "flint", "stone", "obsidian", "chert", "granite", "andesite", "basalt", "peridotite", "bone", "wood", "horn" };
+
+    /// <summary>
+    /// True for a metal tool. The game gives hoes, shovels and some other tools no tool tier at all (a copper hoe is
+    /// tier 0, read from the game's hoe.json and shovel.json), so the tier alone cannot tell flint from copper
+    /// (0.213.13: the Smelter cast copper hoes without end and the farmer never took one).
+    /// </summary>
+    public static bool IsMetalTool(ItemStack? stack) => stack?.Collectible?.Tool != null
+        && (stack.Collectible.ToolTier >= 2 || !stack.Collectible.Code.Path.Split('-').Any(p => StoneToolParts.Contains(p)));
+
     public static bool ToolFits(ItemStack? stack, EnumTool type, int tier) =>
         stack != null && stack.Collectible.Tool == type && stack.Collectible.ToolTier >= tier && !IsProspectingPick(stack)
         // Tailor's Delight's needles and awls count as hammers to the game, but nobody can build or smith with one.

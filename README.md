@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Smelter: no more endless hoes, ingots stay ingots (0.213.13)
+
+Not tested in game yet.
+
+- The Smelter cast copper hoes without end and the Farmer never took one. The game gives hoes and shovels no tool tier, so the mod could not tell a copper hoe from a flint one. It now tells metal tools by what they are made of.
+- The Smelter chopped her own copper ingots back into copper bits. She now only breaks ore chunks.
+
 ## Mash for the animals and a home with a garden (0.213.12)
 
 Not tested in game yet.
