@@ -300,6 +300,10 @@ public class Building
     [ProtoMember(4917)] public List<BlockPos> SetDownStations = new();
     /// <summary>What a Gatherer's Hut has found to gather (0.214.0, test 5 bug 11): kept over a restart, checked again before use.</summary>
     [ProtoMember(4918)] public List<BlockPos> GatherFound = new();
+    /// <summary>Barrels the tanner soaks with beeswax (0.214.0, Langstroth parts): planks into hive sides, linen into waxed linen.</summary>
+    [ProtoMember(4919)] public List<WaxSoak> WaxSoaks = new();
+    /// <summary>The wood an Apiary's Langstroth hives are made of (0.214.0): picked once from the planks the colony has.</summary>
+    [ProtoMember(4920)] public string HiveWood = "";
     /// <summary>Auto housing: false when this home's beds are given out by hand only.</summary>
     [ProtoMember(3702, IsRequired = true)] public bool TakesAutoResidents = true;
     /// <summary>A Composter's Hut: its compost heap, how much rot and dry grass is on it (ColonyManager.Composting.cs).</summary>
@@ -522,6 +526,19 @@ public class Building
 /// One charcoal pit of a Charcoal Burner's Hut: the ground block at its top (Pos), whether it burns, and the blocks
 /// dug out of it, top first, so they go back once the charcoal is taken out.
 /// </summary>
+/// <summary>A barrel the tanner filled for a beeswax soak (0.214.0): what comes out, how many and when.</summary>
+[ProtoContract]
+public class WaxSoak
+{
+    [ProtoMember(1)] public BlockPos Pos = new BlockPos(0);
+    /// <summary>The code of what goes in with the beeswax (game:plank-oak), so a barrel emptied by hand is noticed.</summary>
+    [ProtoMember(2)] public string Input = "";
+    [ProtoMember(3)] public string Output = "";
+    [ProtoMember(4)] public int Count;
+    /// <summary>In-game hours when it is done.</summary>
+    [ProtoMember(5)] public double ReadyHours;
+}
+
 [ProtoContract]
 public class CharcoalPit
 {

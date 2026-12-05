@@ -62,6 +62,7 @@ public class AiTaskSettlerSawyer : AiTaskSettlerWorker
             return GoWork(hut.HutPos);
         }
 
+        bool waitingSides = false;
         foreach (var want in wanted)
         {
             int batches = System.Math.Clamp((m.CraftWant(colony, hut, want.Key) - m.SawStock(colony, hut, want, citizen)) / System.Math.Max(1, want.Sample.StackSize) + 1,
@@ -97,8 +98,14 @@ public class AiTaskSettlerSawyer : AiTaskSettlerWorker
                 SetStatus("sawmill-waiting-wood");
                 return false;
             }
+            // Langstroth parts (0.214.0): the waxed sides are asked for even when nobody has any yet, so the Tanner soaks them.
+            if (m.LangstrothSidesWanted(want, batches) is { } sides && m.PackCount(citizen, s => s.Collectible.Code.ToString() == sides.Code) < sides.Count)
+            {
+                m.EnsureCraftRequest(colony, hut, sides.Code, sides.Count);
+                waitingSides = true;
+            }
         }
-        SetStatus("sawmill-needs-wood");
+        SetStatus(waitingSides ? "sawmill-waiting-sides" : "sawmill-needs-wood");
         return false;
     }
 

@@ -222,7 +222,8 @@ public class AiTaskSettlerCook : AiTaskSettlerWorker
         // Candles (0.210.2): a pot of beeswax and flax fibres, while the colony has fewer than CookCandleKeep.
         candleFetch = false;
         int candlesShort = m.Config.CookCandleKeep - m.CandleStock(colony, hut, citizen);
-        if (candlesShort > 0)
+        // Hives first, then candles (0.214.0, Aaron): while a beeswax soak for the Langstroth hives waits, the wax is left for it.
+        if (candlesShort > 0 && !m.BeeswaxForHives(colony))
         {
             if (m.CandlePlan(colony, hut, citizen, storage, candlesShort) is { } candles)
             {

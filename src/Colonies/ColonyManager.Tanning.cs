@@ -295,6 +295,6 @@ public partial class ColonyManager
     ItemMatch TannerHutJunk(Colony colony, Building hut)
     {
         var recipeInputs = HutRecipeInputs(colony, hut);
-        return s => !IsKnife(s) && !IsBucket(s) && !IsTanSolid(s) && !recipeInputs(s);
+        return s => !IsKnife(s) && !IsBucket(s) && !IsTanSolid(s) && !recipeInputs(s) && !IsWaxSoakInput(colony, s);
     }
 }

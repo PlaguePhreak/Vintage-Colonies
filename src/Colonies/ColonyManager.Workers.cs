@@ -462,6 +462,7 @@ public partial class ColonyManager
         if (hut.Type == BuildingTypes.Butcher) lines.AddRange(ButcherInfo(colony, hut));
         if (IsHerderHut(hut.Type)) lines.Add(HerderInfo(hut));
         if (hut.Type == BuildingTypes.Tannery) lines.Add(TannerInfo(hut));
+        if (hut.Type == BuildingTypes.Tannery && WaxSoakInfo(hut) is { } waxLine) lines.Add(waxLine);
         if (hut.Type == BuildingTypes.Apiary) lines.AddRange(ApiaryInfo(colony, hut));
         if (hut.Type == BuildingTypes.Graveyard) lines.AddRange(GraveyardInfo(colony, hut));
         if (hut.Type == BuildingTypes.Market) lines.AddRange(MarketInfo(colony, hut));

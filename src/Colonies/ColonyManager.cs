@@ -369,6 +369,13 @@ public partial class ColonyManager : ModSystem
             if ((config.MayorBuildOrder ?? Array.Empty<string>()).SequenceEqual(ColonyConfig.MayorBuildOrder209)) config.MayorBuildOrder = ColonyConfig.NewMayorBuildOrder();
             // Fresh start (Aaron, 3 Dec): a hurt settler goes home to recover at half its health (was 0.4).
             if (Math.Abs(config.RecoverBelowHealth - 0.4f) < 0.001f) config.RecoverBelowHealth = 0.5f;
+            // Langstroth hives (0.214.0): the Sawmill makes the parts, the Tanner soaks the sides.
+            config.SawmillExtraOutputs = (config.SawmillExtraOutputs ?? Array.Empty<string>()).Union(ColonyConfig.LangstrothSawParts).ToArray();
+            if (config.MayorMakers != null)
+            {
+                foreach (var (type, patterns) in new ColonyConfig().MayorMakers.Where(kv => kv.Key is "sawmill" or "tannery"))
+                    config.MayorMakers[type] = (config.MayorMakers.GetValueOrDefault(type) ?? Array.Empty<string>()).Union(patterns).ToArray();
+            }
             // V32MORE
         }
         config.ConfigVersion = ColonyConfig.CurrentConfigVersion;

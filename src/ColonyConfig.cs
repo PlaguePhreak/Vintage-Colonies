@@ -483,6 +483,11 @@ public class ColonyConfig
     // Tanner (ColonyManager.Tanning.cs)
     /// <summary>How far from the Tannery, in blocks, the tanner uses barrels.</summary>
     public int TannerBarrelRadius = 8;
+    /// <summary>
+    /// The tanner also does beeswax soaks that some hut asks for (0.214.0): planks into From Golden Combs Langstroth
+    /// sides for the Sawmill, linen into waxed linen for the Apiary's frame liners. Off: players make those.
+    /// </summary>
+    public bool TannerWaxSoaks = true;
     /// <summary>How far from a barrel, in blocks, the tanner looks for water.</summary>
     public int TannerWaterRadius = 32;
     /// <summary>Litres of water the tanner carries in its bucket each trip.</summary>
@@ -541,6 +546,15 @@ public class ColonyConfig
     public int ApiaryPotMaxYield = 5;
     /// <summary>The Apiary level the beekeeper starts working Langstroth hives (From Golden Combs): frames, the Frame Rack and brood boxes.</summary>
     public int ApiaryLangstrothLevel = 4;
+    /// <summary>
+    /// With the Apiary's hive type set to Langstroth the beekeeper sets the hives up itself (0.214.0): it asks the Sawmill
+    /// for the parts, stacks them and puts the bees of a skep in. Off: players set them up, as before.
+    /// </summary>
+    public bool ApiaryBuildsLangstroth = true;
+    /// <summary>How many Langstroth hives the beekeeper sets up at one Apiary (within its hive limit).</summary>
+    public int ApiaryLangstrothHives = 2;
+    /// <summary>The most supers it puts on one hive; one to start, another each time the frames are half full (Aaron: more as it fills).</summary>
+    public int ApiaryLangstrothMaxSupers = 3;
     /// <summary>A lined frame with this many uses left or fewer is repaired with waxed flax twine.</summary>
     public int ApiaryFrameRepairAt = 8;
     /// <summary>Honeycomb from one frame, and a new frame's uses, when the From Golden Combs settings cannot be read.</summary>
@@ -1151,7 +1165,11 @@ public class ColonyConfig
     /// Things the sawyer may also make although they are not wood alone, as item or block codes (0.213.10, Aaron: the
     /// fruit press takes resin, fat and a metal rod, with a hammer and a chisel). Up to two tools of any kind.
     /// </summary>
-    public string[] SawmillExtraOutputs = { "game:fruitpress-*" };
+    public string[] SawmillExtraOutputs = { "game:fruitpress-*", "fromgoldencombs:langstrothbase-*", "fromgoldencombs:langstrothsuper-closed-*",
+        "fromgoldencombs:langstrothbroodtop-*", "fromgoldencombs:beeframe-*-empty", "fromgoldencombs:framerack-*" };
+    /// <summary>The From Golden Combs Langstroth parts the Sawmill makes (0.214.0, Aaron: "the Sawyer hammers the parts"), added to SawmillExtraOutputs.</summary>
+    public static readonly string[] LangstrothSawParts = { "fromgoldencombs:langstrothbase-*", "fromgoldencombs:langstrothsuper-closed-*",
+        "fromgoldencombs:langstrothbroodtop-*", "fromgoldencombs:beeframe-*-empty", "fromgoldencombs:framerack-*" };
     /// <summary>Recipes that take more pieces of wood than this are left to players.</summary>
     public int SawmillMaxInputs = 16;
     /// <summary>The most times over the sawyer fetches or asks couriers for the wood of one recipe at once.</summary>
@@ -2435,7 +2453,7 @@ public class ColonyConfig
     {
         ["forester"] = new[] { "game:log-*", "game:firewood", "game:stick", "game:debarkedlog-*" },
         ["gatherer"] = new[] { "game:clay-*", "game:drygrass", "game:cattailtops", "game:cattailroot", "game:flint", "game:peatbrick", "game:papyrustops", "game:stone-*", "game:berry-*", "game:mushroom-*" },
-        ["sawmill"] = new[] { "game:plank-*", "game:supportbeam-*" },
+        ["sawmill"] = new[] { "game:plank-*", "game:supportbeam-*", "fromgoldencombs:langstrothbase-*", "fromgoldencombs:langstrothsuper-*", "fromgoldencombs:langstrothbroodtop-*", "fromgoldencombs:beeframe-*", "fromgoldencombs:framerack-*" },
         ["quarry"] = new[] { "game:rock-*", "game:stone-*", "game:cobblestone-*", "game:stonebricks-*" },
         ["miner"] = new[] { "game:ore-*", "game:nugget-*" },
         ["smelter"] = new[] { "game:ingot-*", "game:metalbit-*" },
@@ -2447,7 +2465,7 @@ public class ColonyConfig
         ["farmer"] = new[] { "game:grain-*", "game:vegetable-*", "game:seeds-*", "game:flaxfibers", "game:flaxtwine" },
         ["hunter"] = new[] { "game:redmeat-raw", "game:bushmeat-raw", "game:poultry-raw", "game:hide-*", "game:fat" },
         ["cook"] = new[] { "game:bread-*", "game:redmeat-cooked", "game:bushmeat-cooked", "game:poultry-cooked" },
-        ["tannery"] = new[] { "game:leather-*" },
+        ["tannery"] = new[] { "game:leather-*", "fromgoldencombs:langstrothside-*", "game:linen-waxed-*", "fromgoldencombs:waxedflaxtwine" },
         ["tailor"] = new[] { "game:clothes-*" },
         ["fisher"] = new[] { "game:fish-*" }
     };

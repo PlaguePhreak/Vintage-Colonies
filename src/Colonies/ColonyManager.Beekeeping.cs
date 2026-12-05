@@ -49,6 +49,9 @@ public partial class ColonyManager
         public bool EmptyBrood;
         /// <summary>Frames in a Langstroth hive: full ones, lined ones worn down to the repair point, empty (unlined) ones, and free frame spots in its supers.</summary>
         public int FullFrames, WornFrames, EmptyFrames, Room;
+        /// <summary>Langstroth (0.214.0): a base set down with nothing on it yet; a hive with no brood box on top; how many supers it has.</summary>
+        public bool BaseOnly, NoBrood;
+        public int Supers;
     }
 
     /// <summary>What a beekeeper found around its Apiary, worked out at most every few seconds.</summary>
@@ -106,7 +109,8 @@ public partial class ColonyManager
         if (IsSkepStack(s)) return true;
         if (s.Collectible.Code.Domain != GoldenCombsModId) return false;
         string first = s.Collectible.FirstCodePart();
-        return first is "hivetop" or "ceramicbroodpot" or "beeframe" or "frameliner" or "waxedflaxtwine";
+        return first is "hivetop" or "ceramicbroodpot" or "beeframe" or "frameliner" or "waxedflaxtwine"
+            or "langstrothbase" or "langstrothsuper" or "langstrothbroodtop" or "langstrothbrood" or "framerack";
     }
 
     /// <summary>True when the skep at the spot is full of honey. Read from the saved hive, so it works with From Golden Combs too.</summary>
@@ -204,6 +208,9 @@ public partial class ColonyManager
                     case "ceramicbroodpot":
                         found.Add(new ApiaryHive { Pos = new BlockPos(x, y, z) });
                         break;
+                    case "langstrothbase":
+                        found.Add(new ApiaryHive { Pos = new BlockPos(x, y, z), Langstroth = true, BaseOnly = true });
+                        break;
                     case "langstrothstack":
                         // One hive for each stack: the bottom one holds the hive.
                         if (ba.GetBlock(new BlockPos(x, y - 1, z)).FirstCodePart() != "langstrothstack") found.Add(new ApiaryHive { Pos = new BlockPos(x, y, z), Langstroth = true });
@@ -218,8 +225,8 @@ public partial class ColonyManager
                 }
             }
         }, true);
-        found = found.Where(h => !h.Langstroth || LangstrothStacks(h.Pos).Count > 0).ToList();
-        foreach (var hive in found.Where(h => h.Langstroth)) ReadLangstroth(hive);
+        found = found.Where(h => !h.Langstroth || h.BaseOnly || LangstrothStacks(h.Pos).Count > 0).ToList();
+        foreach (var hive in found.Where(h => h.Langstroth && !h.BaseOnly)) ReadLangstroth(hive);
         scan.Broods = scan.Broods.Where(b => b.EmptyBrood).OrderBy(h => h.Pos.DistanceSqTo(c.X, c.Y, c.Z)).ToList();
         found = found.Where(h => h.Skep || h.Langstroth || IsBroodPot(ba.GetBlockEntity(h.Pos))).ToList();
         foreach (var hive in found)

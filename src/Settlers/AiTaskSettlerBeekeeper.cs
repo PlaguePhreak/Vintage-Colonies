@@ -20,7 +20,7 @@ namespace CreateAColony.Settlers;
 /// </summary>
 public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
 {
-    enum Work { None, Harvest, Scrape, PutTop, Fill, Lift, Place, SetSwarm, SetWild, LiftWild, TakeFrames, Rack, PutFrames, Brood, SetPot }
+    enum Work { None, Harvest, Scrape, PutTop, Fill, Lift, Place, SetSwarm, SetWild, LiftWild, TakeFrames, Rack, PutFrames, Brood, SetPot, SetBase, AddSuper, AddBrood, SetRack, Liners }
 
     Work work;
 
@@ -31,12 +31,12 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
     protected override EnumTool Tool => EnumTool.Knife;
     protected override ItemMatch Stock => _ => false;
     protected override float WorkSeconds => manager!.Config.BeekeeperSecondsPerTask;
-    protected override bool WorkNeedsTool => work == Work.Scrape || work == Work.Rack && rackScrapes;
+    protected override bool WorkNeedsTool => work == Work.Scrape || work == Work.Rack && rackScrapes || work == Work.Liners;
 
     bool rackScrapes;
 
     /// <summary>Keeps the skeps and honey pots it sets out, and bees it carries home.</summary>
-    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsHivePart(stack);
+    protected override bool AlsoKeeps(ItemStack stack) => ColonyManager.IsHivePart(stack) || ColonyManager.IsWaxedLinen(stack);
 
     protected override bool PlanWork(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage)
     {
@@ -72,6 +72,14 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                 work = Work.Brood;
                 SetStatus("beekeeper-brood");
                 return GoWork(brood.Pos);
+            }
+            // A Langstroth hive it is setting up (0.214.0): a brood box made from a super and a brood top gets these bees.
+            if (m.BuildsLangstroth(hut) && m.PackCount(citizen, ColonyManager.IsLangSuper) > 0 && m.PackCount(citizen, ColonyManager.IsBroodTop) > 0
+                && hives.FirstOrDefault(h => h.Langstroth && h.NoBrood && !h.BaseOnly && !h.LoneBrood) is { } open)
+            {
+                work = Work.AddBrood;
+                SetStatus("beekeeper-lang-brood");
+                return GoWork(open.Pos);
             }
             // The hive spots of the design first (0.213.31, Beehive markers), then anywhere fitting near the hut.
             if ((m.DesignHiveSpot(colony, hut) ?? m.SkepSpot(colony, hut.HutPos, 2, System.Math.Max(3, radius - 1), 4, 4)) is { } spot && !IsUnreachable(spot))
@@ -130,8 +138,11 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
             else m.EnsureCraftRequest(colony, hut, ColonyManager.GoldenCombsModId + ":ceramicbroodpot-*-notop", 1);
         }
 
-        // Langstroth hives: frames out, to the Frame Rack, and back in.
+        // Langstroth hives it sets up itself (0.214.0): base, supers, brood box and the Frame Rack.
         string? frameNote = null;
+        if (m.BuildsLangstroth(hut) && PlanLangstroth(colony, citizen, hut, storage, scan, hives, count, limit, ref frameNote, out bool langWalk)) return langWalk;
+
+        // Langstroth hives: frames out, to the Frame Rack, and back in.
         if (langstroth && PlanFrames(colony, citizen, hut, storage, scan, hives, ref frameNote, out bool frameWalk)) return frameWalk;
 
         // Full skeps: harvested, unless that would take the last colony.
@@ -272,6 +283,32 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
             if (!liner && langs.Any(h => h.EmptyFrames > 0) && Supply(colony, hut, storage, ColonyManager.IsFrameLiner, want, out walks)) return true;
             int room = langs.Sum(h => h.Room);
             if (room > 0 && Supply(colony, hut, storage, ColonyManager.IsLinedFrame, System.Math.Min(room, ColonyManager.FramesPerSuperCount), out walks)) return true;
+            // Frames for the supers it set up (0.214.0): empty frames from the Sawmill, lined at the Frame Rack with liners it
+            // cuts from waxed linen (the Tanner waxes it).
+            if (room > 0 && m.BuildsLangstroth(hut) && m.PackCount(citizen, ColonyManager.IsLinedFrame) == 0)
+            {
+                if (m.PackCount(citizen, ColonyManager.IsEmptyFrame) == 0)
+                {
+                    if (Supply(colony, hut, storage, ColonyManager.IsEmptyFrame, System.Math.Min(room, ColonyManager.FramesPerSuperCount), out walks)) return true;
+                    m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("frame", m.HiveWood(colony, hut)), System.Math.Min(room, ColonyManager.FramesPerSuperCount));
+                    note = "beekeeper-lang-frames";
+                }
+                else if (!liner)
+                {
+                    if (m.PackCount(citizen, ColonyManager.IsWaxedLinen) > 0)
+                    {
+                        work = Work.Liners;
+                        workRange = 2.5f;
+                        SetStatus("beekeeper-liners");
+                        walks = GoWork(hut.HutPos);
+                        return true;
+                    }
+                    if (Supply(colony, hut, storage, ColonyManager.IsFrameLiner, m.Config.BeekeeperFrameRequest, out walks)) return true;
+                    if (Supply(colony, hut, storage, ColonyManager.IsWaxedLinen, 2, out walks)) return true;
+                    m.EnsureCraftRequest(colony, hut, "game:linen-waxed-down", 2);
+                    note = "beekeeper-lang-liners";
+                }
+            }
         }
 
         if (!m.PackFull(citizen) && langs.FirstOrDefault(h => h.FullFrames > 0 || twine && h.WornFrames > 0 || liner && h.EmptyFrames > 0) is { } hive)
@@ -284,6 +321,135 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                 return true;
             }
             note = "beekeeper-no-rack";
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Setting up Langstroth hives (0.214.0), in order: a super on a bare base, a brood box with bees on a hive that has
+    /// none, a new base while it has fewer hives than config ApiaryLangstrothHives, a Frame Rack, and another super on a
+    /// hive whose frames are half full. Parts come from the hut storage, or are asked of the Sawmill. True when there is
+    /// work (walks is then the plan).
+    /// </summary>
+    bool PlanLangstroth(Colony colony, CitizenRecord citizen, Building hut, List<BlockEntityContainer> storage, ColonyManager.ApiaryScan scan,
+        List<ColonyManager.ApiaryHive> hives, int count, int limit, ref string? note, out bool walks)
+    {
+        var m = manager!;
+        walks = false;
+        var langs = hives.Where(h => h.Langstroth && !h.LoneBrood).ToList();
+        string wood = m.HiveWood(colony, hut);
+        int Have(ItemMatch match) => m.PackCount(citizen, match);
+        bool Fetch(ItemMatch match, int want, out bool w)
+        {
+            w = false;
+            if (m.PackFull(citizen) || storage.FirstOrDefault(c => !IsUnreachable(c.Pos) && c.Inventory.Any(s => !s.Empty && match(s.Itemstack))) is not { } chest) return false;
+            SetStatus("beekeeper-fetching");
+            w = FetchSupplies(chest.Pos, match, want);
+            return true;
+        }
+
+        // A bare base: a super on it.
+        if (langs.FirstOrDefault(h => h.BaseOnly) is { } bare)
+        {
+            if (Have(ColonyManager.IsLangSuper) > 0)
+            {
+                work = Work.AddSuper;
+                SetStatus("beekeeper-lang-super");
+                walks = GoWork(bare.Pos);
+                return true;
+            }
+            if (Fetch(ColonyManager.IsLangSuper, 2, out walks)) return true;
+            m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("super", wood), 2);
+            note = "beekeeper-lang-parts";
+        }
+        // A hive with no brood box: one made from an empty super and a brood top, with the bees of a skep.
+        else if (langs.FirstOrDefault(h => h.NoBrood && !h.BaseOnly) is { } open)
+        {
+            bool super = Have(ColonyManager.IsLangSuper) > 0, top = Have(ColonyManager.IsBroodTop) > 0, bees = Have(ColonyManager.IsColonySkepStack) > 0;
+            if (super && top && bees)
+            {
+                work = Work.AddBrood;
+                SetStatus("beekeeper-lang-brood");
+                walks = GoWork(open.Pos);
+                return true;
+            }
+            if (!super && Fetch(ColonyManager.IsLangSuper, 1, out walks)) return true;
+            if (!top && Fetch(ColonyManager.IsBroodTop, 1, out walks)) return true;
+            if (!super) m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("super", wood), 1);
+            if (!top) m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("broodtop", wood), 1);
+            if (super && top && !bees)
+            {
+                if (Fetch(ColonyManager.IsColonySkepStack, 1, out walks)) return true;
+                // A spare skep colony from the Work area (one always stays).
+                var skeps = hives.Where(h => h.Skep && h.Colony && !h.Full).ToList();
+                if (skeps.Count >= 2 && !m.PackFull(citizen))
+                {
+                    work = Work.Lift;
+                    SetStatus("beekeeper-moving");
+                    walks = GoWork(skeps[skeps.Count - 1].Pos);
+                    return true;
+                }
+                note = "beekeeper-lang-bees";
+            }
+            else note = "beekeeper-lang-parts";
+        }
+        // A new hive.
+        else if (langs.Count < m.Config.ApiaryLangstrothHives && count < limit)
+        {
+            if (Have(ColonyManager.IsLangBase) > 0)
+            {
+                int radius = m.GatherRadius(hut);
+                if ((m.DesignHiveSpot(colony, hut) ?? m.SkepSpot(colony, hut.HutPos, 2, System.Math.Max(3, radius - 1), 4, 4)) is { } spot && !IsUnreachable(spot))
+                {
+                    work = Work.SetBase;
+                    SetStatus("beekeeper-lang-base");
+                    walks = GoWork(spot);
+                    return true;
+                }
+                note = "beekeeper-no-spot";
+            }
+            else if (Fetch(ColonyManager.IsLangBase, 1, out walks)) return true;
+            else
+            {
+                // Everything for one hive at once, so the Sawmill and the Tanner can start on all of it.
+                m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("base", wood), 1);
+                m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("super", wood), 2);
+                m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("broodtop", wood), 1);
+                m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("frame", wood), ColonyManager.FramesPerSuperCount);
+                note = "beekeeper-lang-parts";
+            }
+        }
+
+        // The Frame Rack, once there is a hive.
+        if (scan.Rack == null && langs.Count > 0)
+        {
+            if (Have(ColonyManager.IsFrameRack) > 0)
+            {
+                if (m.SkepSpot(colony, hut.HutPos, 1, 4, 3, 3) is { } rackSpot && !IsUnreachable(rackSpot))
+                {
+                    work = Work.SetRack;
+                    SetStatus("beekeeper-lang-rack");
+                    walks = GoWork(rackSpot);
+                    return true;
+                }
+            }
+            else if (Fetch(ColonyManager.IsFrameRack, 1, out walks)) return true;
+            else m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("rack", wood), 1);
+        }
+
+        // More supers as the hive fills: all spots have frames and half of them are full.
+        if (langs.FirstOrDefault(h => !h.BaseOnly && !h.NoBrood && h.Room == 0 && h.Supers > 0 && h.Supers < m.Config.ApiaryLangstrothMaxSupers
+            && h.FullFrames * 2 >= h.Supers * ColonyManager.FramesPerSuperCount) is { } filling)
+        {
+            if (Have(ColonyManager.IsLangSuper) > 0)
+            {
+                work = Work.AddSuper;
+                SetStatus("beekeeper-lang-super");
+                walks = GoWork(filling.Pos);
+                return true;
+            }
+            if (Fetch(ColonyManager.IsLangSuper, 1, out walks)) return true;
+            m.EnsureCraftRequest(colony, hut, ColonyManager.LangCode("super", wood), 1);
         }
         return false;
     }
@@ -374,6 +540,21 @@ public class AiTaskSettlerBeekeeper : AiTaskSettlerWorker
                 break;
             case Work.Brood:
                 if (!m.FillBroodBox(colony, hut, citizen, target)) MarkUnreachable(target);
+                break;
+            case Work.SetBase:
+                if (!m.SetLangstrothBase(colony, hut, citizen, target)) MarkUnreachable(target);
+                break;
+            case Work.AddSuper:
+                m.AddLangstrothSuper(colony, hut, citizen, target);
+                break;
+            case Work.AddBrood:
+                m.AddLangstrothBrood(colony, hut, citizen, target);
+                break;
+            case Work.SetRack:
+                if (!m.SetFrameRack(colony, hut, citizen, target)) MarkUnreachable(target);
+                break;
+            case Work.Liners:
+                if (m.MakeFrameLiners(colony, hut, citizen, entity, Hand)) SyncHand();
                 break;
             case Work.LiftWild:
                 if (m.LiftSkep(colony, citizen, hut, target))
