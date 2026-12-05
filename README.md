@@ -18,6 +18,7 @@ Not tested in game yet.
 
 - Herders and families with home hens put pressed mash in the troughs before grain or any other feed, so grain is kept for people (config FeedFirst).
 - Default Test1: Residence level 1 is Aaron's new export with 16 Garden markers in the fenced garden.
+- Default Test1: a second home design, Large garden, with 52 Garden markers. You pick it with Next type when placing a Residence. The Mayor picks one of the two at random for each new home.
 
 ## Juice and cider at the Cook's Hut (0.213.11)
 

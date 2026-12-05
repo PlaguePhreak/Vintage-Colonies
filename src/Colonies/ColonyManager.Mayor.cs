@@ -1123,6 +1123,11 @@ public partial class ColonyManager
         string style = ColonyStyle(colony);
         var probe = new Building { Type = type, Style = style };
         string variant = Blueprints.VariantFor(Blueprints.StyleFor(probe), type, "");
+        // Homes: any of the pack's home designs, so the families' homes differ (0.213.12, Aaron: "the colony will have 2 home designs").
+        if (type == BuildingTypes.Residence && Blueprints.Variants(Blueprints.StyleFor(probe), type) is { Count: > 1 } homes)
+        {
+            variant = homes[sapi.World.Rand.Next(homes.Count)];
+        }
         var spot = FindSpot(colony, type, style, variant);
         if (spot == null) return null;
         return new MayorPlan
