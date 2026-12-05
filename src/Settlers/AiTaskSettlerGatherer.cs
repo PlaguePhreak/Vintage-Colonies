@@ -79,7 +79,8 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         }
         if (pit == null || IsUnreachable(pit.Pos)) return false;
         workRange = 2.5f;
-        if (ColonyManager.FireHasFood(pit) && pit.inputSlot.Empty)
+        // 0.215.3 (bug 22, Aaron): anything finished on the fire is taken off, also while raw food still sits on a cold fire.
+        if (ColonyManager.FireHasOutput(pit) && (pit.inputSlot.Empty || !pit.IsBurning) && !m.PackFull(citizen))
         {
             fireWork = FireWork.Collect;
             SetStatus("roots-collect");
@@ -87,7 +88,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
         }
         // 0.215.2 (test 6.1, bug 22): a fire that went out with raw food still on it is fed and lit again, as a player
         // would; before, a cold pit with one raw tule root on it was left alone for good.
-        if (!pit.IsBurning && !pit.inputSlot.Empty && !ColonyManager.FireHasFood(pit))
+        if (ColonyManager.FireWentOutWithFood(pit))
         {
             roasting = true; // the fuel it fetches for this stays in its pack
             if (!m.CanFuel(colony, hut, citizen, pit))
@@ -281,7 +282,7 @@ public class AiTaskSettlerGatherer : AiTaskSettlerWorker
             var work = fireWork;
             fireWork = FireWork.None;
             if (entity.World.BlockAccessor.GetBlockEntity(target) is not BlockEntityFirepit pit) return;
-            if (work == FireWork.Collect && ColonyManager.FireHasFood(pit)) m.EmptyFirepit(colony, citizen, pit);
+            if (work == FireWork.Collect && ColonyManager.FireHasOutput(pit)) m.EmptyFirepit(colony, citizen, pit);
             else if (work == FireWork.Relight && !pit.IsBurning) m.FuelFirepit(colony, citizen, pit);
             else if (work == FireWork.Cook && pit.inputSlot.Empty
                 && m.PackItems(citizen).FirstOrDefault(m.IsCookableRoot) is { } root && m.KitchenKindOf(root) is { } kind)

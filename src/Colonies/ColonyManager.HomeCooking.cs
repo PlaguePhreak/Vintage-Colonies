@@ -216,6 +216,19 @@ public partial class ColonyManager
     public static bool FireHasFood(BlockEntityFirepit pit) =>
         !pit.outputSlot.Empty && pit.outputSlot.Itemstack.Collectible.NutritionProps != null;
 
+    /// <summary>
+    /// 0.215.3 (test 6.1, bug 22, Aaron): true when the fire pit went out with anything still on it that a fire cooks:
+    /// raw food, roots, a pot of food. Whoever uses that fire feeds it and lights it again, as a player would.
+    /// Things a cooking fire never finishes (ore, clay) are left alone, so no fuel is burned for nothing.
+    /// </summary>
+    public static bool FireWentOutWithFood(BlockEntityFirepit pit) =>
+        !pit.IsBurning && pit.inputSlot.Itemstack is { } input
+        && (input.Block is BlockCookingContainer
+            || input.Collectible.CombustibleProps is { SmeltedStack: not null, SmeltingType: EnumSmeltType.Cook or EnumSmeltType.Convert or EnumSmeltType.Bake });
+
+    /// <summary>True when the fire pit holds anything finished to take off (cooked food, or anything else in its output).</summary>
+    public static bool FireHasOutput(BlockEntityFirepit pit) => !pit.outputSlot.Empty;
+
     /// <summary>True when the fire pit can be fed or already burns, with what the settler carries or the home holds.</summary>
     public bool CanFuel(Colony colony, Building home, CitizenRecord citizen, BlockEntityFirepit pit) =>
         pit.IsBurning || !pit.fuelSlot.Empty || PackCount(citizen, IsCookingFuel) > 0 || HomeSupply(colony, home, IsCookingFuel) != null

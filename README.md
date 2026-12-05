@@ -12,6 +12,10 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Patch 0.215.3 (during Test 6.1)
+
+- Bug 22 widened (Aaron): any fire pit that goes out with anything still to cook on it (food, roots, a pot) is fed and lit again by whoever uses it: the Gatherer and settlers cooking at home. Anything finished on it is taken off first, even while raw food still sits on the cold fire. Things a cooking fire never finishes (ore, clay) are left alone.
+
 ## Patch 0.215.2 (during Test 6.1)
 
 Aaron 5 Dec 11:27, "lets add all these fixes now" (Test world 6 doc, section "Patch during test 6.1"). Not tested in game yet.
