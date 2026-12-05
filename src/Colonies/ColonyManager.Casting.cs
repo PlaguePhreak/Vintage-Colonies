@@ -113,6 +113,15 @@ public partial class ColonyManager
             // The tools on the list: one for the colony while it has no metal one.
             // A hammer for the Smelter's Hut itself while it has ore chunks to break and none to break them with (0.213.1).
             else if (type == "hammer" && HammerForCrushing(colony)) wanted = true;
+            // A hammer each for the Smelter and every Blacksmith (0.213.21): one hammer in the colony was held by the
+            // Smelter, so a new Blacksmith waited for a hammer that was never cast.
+            else if (type == "hammer" && smithy)
+            {
+                int users = colony.Citizens.Count(c => c.Alive && !c.Visitor && c.JobCode is Jobs.Smelter or Jobs.Blacksmith);
+                int have = CountItems(stores, s => ToolFits(s, EnumTool.Hammer, 0) && IsMetalTool(s))
+                    + colony.Citizens.Where(c => c.Alive && !c.Visitor).Sum(c => CarriedItems(c).Count(s => ToolFits(s, EnumTool.Hammer, 0) && IsMetalTool(s)));
+                wanted = have < Math.Max(1, users);
+            }
             else if (listed) wanted = !Has(s => s.Collectible.Tool == tool && s.Collectible.ToolTier >= 2 && (type != "prospectingpick") == !IsProspectingPick(s));
             // Every other mold (0.213.0): only when a hut asks for the tool, or a worker still uses a stone one.
             else wanted = ToolAskedFor(colony, tool.Value, stores) || FlintToReplace(colony, type, tool.Value, stores);

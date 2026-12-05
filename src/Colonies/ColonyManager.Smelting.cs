@@ -88,7 +88,8 @@ public partial class ColonyManager
     /// <summary>Fuel that burns hot enough to melt this; charcoal or coal for copper, firewood is enough for tin and lead.</summary>
     public static bool IsSmeltFuel(ItemStack s, int temperature) =>
         s.Collectible.CombustibleProps is { BurnDuration: > 0 } props && props.BurnTemperature >= temperature && s.Block == null
-        && !IsSmeltableStatic(s);
+        // Rot burns in the game (400 degrees, 6 seconds) but is no fuel for a smelter (0.213.21).
+        && s.Collectible.Code.Path != "rot" && !IsSmeltableStatic(s);
 
     static bool IsSmeltableStatic(ItemStack s) => s.Collectible.CombustibleProps?.SmeltedStack != null && s.Collectible.CombustibleProps.RequiresContainer;
 

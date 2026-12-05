@@ -12,6 +12,13 @@ domain (`assets/createacolony/`, block and item codes like `createacolony:townha
 (`ModConfig/createacolony.json`), the release zips (`createacolony_<version>.zip`) and all save data keys.
 Changing any of those would stop old worlds from loading their colonies, so leave them as they are.
 
+## Smelter no longer fetches rot as fuel; a hammer for the Blacksmith (0.213.21)
+
+Not tested in game yet.
+
+- Rot burns in the game, so the Smelter took it for fuel, carried it out of the hut and put it back, without end. Rot is no longer fuel, and the Smelter only fetches fuel it keeps in its pack (charcoal, coal, firewood).
+- With a Blacksmith's Hut the Smelter casts a hammer for each Smelter and Blacksmith. Before, one hammer in the colony was enough, and the Smelter held it.
+
 ## Blacksmith's Hut in the Default Test1 pack (0.213.20)
 
 - Aaron's Blacksmith's Hut level 1 (10 x 12 x 14, with a forge, a copper anvil, a barrel, 2 storage vessels and a tool rack) is in the Default Test1 pack, as exported.

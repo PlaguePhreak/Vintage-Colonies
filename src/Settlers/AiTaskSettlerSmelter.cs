@@ -406,7 +406,8 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
     bool FetchFuel(Colony colony, Building hut, List<BlockEntityContainer> storage, int heat)
     {
         var m = manager!;
-        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat);
+        // Only fuel the smelter keeps in its pack (0.213.21): anything else it fetched went straight back, forever.
+        ItemMatch hot = s => ColonyManager.IsSmeltFuel(s, heat) && (ColonyManager.IsSmeltFuel(s, m.Config.SmelterKeepFuelTemperature) || ColonyManager.IsFirewood(s));
         var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && hot(s.Itemstack)));
         if (chest != null)
         {
