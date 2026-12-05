@@ -257,6 +257,12 @@ public partial class ColonyManager
             for (int z = 0; z < 16; z++)
                 if (v[x, z] && !want.Voxels[x, 0, z] && (x == 0 || z == 0 || x == 15 || z == 15 || !v[x - 1, z] || !v[x + 1, z] || !v[x, z - 1] || !v[x, z + 1]))
                     chips.Add((x, z));
+        // 0.215.4 (test 6.1, Aaron): chips shut in by the head's shape (the six in the middle of the flint arrowhead)
+        // have no open side, so the edge rule never reached them and she stopped with 6 chips left. Those go last.
+        if (chips.Count == 0)
+            for (int x = 0; x < 16; x++)
+                for (int z = 0; z < 16; z++)
+                    if (v[x, z] && !want.Voxels[x, 0, z]) chips.Add((x, z));
         if (chips.Count > 0)
         {
             var (cx, cz) = chips[sapi.World.Rand.Next(chips.Count)];
