@@ -60,6 +60,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
         }
 
         m.FinishHeads(colony, hut, citizen);
+        m.RackSpareMolds(colony, hut);
         m.EnsureMoldRequests(colony, hut, citizen);
         // Ore chunks into nuggets (0.213.1): break what is here, and fetch chunks lying in other huts.
         m.CrushOre(colony, hut, citizen);
@@ -326,7 +327,7 @@ public class AiTaskSettlerSmelter : AiTaskSettlerWorker
             placingTool = type;
             return Go(Work.PlaceMold, spot, "smelter-placing-toolmold");
         }
-        var chest = storage.FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && Fits(s.Itemstack)));
+        var chest = storage.Concat(m.MoldRacks(hut)).FirstOrDefault(c => c.Inventory.Any(s => !s.Empty && Fits(s.Itemstack)));
         if (chest != null && !m.PackFull(citizen))
         {
             SetStatus("smelter-fetching-molds");

@@ -387,6 +387,14 @@ public class ColonyReportSystem : ModSystem
                                 : $"{liquid.StackSize / 100f:0.#} L of {liquid.Collectible.Code.Path}" + (since >= 0 && !manager.IsDrink(liquid) ? $", ripening for {api.World.Calendar.TotalHours - since:0} of {manager.Config.CookRipenHours:0} hours" : "")));
                         }
                     }
+                    if (b.Type == BuildingTypes.Smelter)
+                    {
+                        foreach (var rack in manager.MoldRacks(b))
+                        {
+                            sb.AppendLine($"    Mold rack at {rack.Pos.ToLocalPosition(api)}, {rack.Inventory.Count(s => !s.Empty)} of {rack.Inventory.Count} places: "
+                                + ColonyManager.StackList(rack.Inventory.Where(s => !s.Empty).Select(s => s.Itemstack)));
+                        }
+                    }
                     if (b.Type == BuildingTypes.Potter)
                     {
                         foreach (var kiln in manager.KilnsOf(b))

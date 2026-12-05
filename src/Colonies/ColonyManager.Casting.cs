@@ -145,6 +145,8 @@ public partial class ColonyManager
         moldsAsked[hut.BuildingId] = now;
         var stores = HutStorage(colony, hut).Cast<BlockEntityContainer>().ToList();
         if (stores.Count == 0) return;
+        // Molds standing in the hut's mold racks count as kept (0.213.13).
+        stores = stores.Concat(MoldRacks(hut)).ToList();
         var setOut = SmelterToolMolds(hut).Where(m => !m.Shattered).Select(m => MoldType(m.Block)).ToHashSet();
         bool Have(string type) => setOut.Contains(type)
             || CountItems(stores, s => IsToolMold(s) && MoldType(s.Block) == type) > 0
@@ -161,6 +163,42 @@ public partial class ColonyManager
             if (MoldCode(type) is not { } code || colony.Requests.Any(r => r.RequestedBy == tag && r.ItemCode == code)) continue;
             AddRequest(colony, code, 1, stores[0].Pos, tag);
             open++;
+        }
+    }
+
+    /// <summary>The game's mold racks in or by a Smelter's Hut (5 molds each).</summary>
+    public List<BlockEntityContainer> MoldRacks(Building hut) => InOrByHut<BlockEntityMoldRack>(hut).Cast<BlockEntityContainer>().ToList();
+
+    /// <summary>True when the game lets this stand on a mold rack.</summary>
+    static bool IsRackable(ItemStack s) => s.Collectible.Attributes?["moldrackable"].AsBool(false) == true;
+
+    /// <summary>
+    /// Tool molds lying in the hut's storage that are not needed now go onto the hut's mold racks, one to a place
+    /// (0.213.13, Aaron: "have them put moulds they dont use currently into them"). The smelter takes a mold off the
+    /// rack again when its tool is wanted. Ingot molds stay in the storage: they are in use all the time.
+    /// </summary>
+    public void RackSpareMolds(Colony colony, Building hut)
+    {
+        var racks = MoldRacks(hut);
+        if (racks.Count == 0) return;
+        var wanted = CastQueue(colony);
+        foreach (var chest in HutStorage(colony, hut))
+        {
+            foreach (var slot in chest.Inventory)
+            {
+                if (slot.Empty || !IsToolMold(slot.Itemstack) || !IsRackable(slot.Itemstack) || wanted.Contains(MoldType(slot.Itemstack.Block) ?? "")) continue;
+                while (slot.Itemstack is { StackSize: > 0 })
+                {
+                    var rack = racks.FirstOrDefault(r => r.Inventory.Any(s => s.Empty));
+                    if (rack == null) return;
+                    var free = rack.Inventory.First(s => s.Empty);
+                    free.Itemstack = slot.TakeOut(1);
+                    free.MarkDirty();
+                    slot.MarkDirty();
+                    rack.MarkDirty(true);
+                    chest.MarkDirty(true);
+                }
+            }
         }
     }
 
